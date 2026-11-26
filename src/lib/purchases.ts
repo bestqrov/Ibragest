@@ -1,0 +1,127 @@
+import "server-only";
+import mongoose, { Types } from "mongoose";
+import { connectDB } from "./db";
+import { nextNumber } from "./counter";
+import { applyStock } from "./stock";
+import { isValidQty, lineTotal } from "./saleCalc";
+import type { CurrentUser } from "./auth";
+import { Party } from "@/models/Party";
+import { Product } from "@/models/Product";
+import { Purchase } from "@/models/Purchase";
+
+export type PurchaseLineInput = { productId: string; quantity: number; unitCost: number; newSellingPrice: number | null };
+export type PurchaseError = "empty" | "invalidLine" | "productNotFound" | "supplierRequired" | "supplierNotFound" | "invalidPayment";
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export async function createPurchase(user: CurrentUser, input: {
+  supplierId: string | null; supplierInvoice: string; date: string; note: string; paid: number; lines: PurchaseLineInput[]; key: string;
+}): Promise<{ id: string; number: string } | { error: PurchaseError }> {
+  const { lines } = input;
+  if (!Array.isArray(lines) || !lines.length || lines.length > 500) return { error: "empty" };
+  for (const l of lines) {
+    if (!Types.ObjectId.isValid(l.productId) || !isValidQty(l.quantity) || !Number.isInteger(l.unitCost) || l.unitCost < 0
+      || (l.newSellingPrice !== null && (!Number.isInteger(l.newSellingPrice) || l.newSellingPrice < 0))) return { error: "invalidLine" };
+  }
+  if (!Number.isInteger(input.paid) || input.paid < 0) return { error: "invalidPayment" };
+  if (!/^[\w-]{8,64}$/.test(input.key)) return { error: "invalidPayment" };
+  await connectDB();
+  const dup = await Purchase.findOne({ idempotencyKey: input.key }).lean();
+  if (dup) return { id: String(dup._id), number: dup.number };
+
+  let out: { id: string; number: string } | { error: PurchaseError } = { error: "empty" };
+  await mongoose.connection.transaction(async (session) => {
+    let supplier: { _id: Types.ObjectId; name: string } | null = null;
+    if (input.supplierId) {
+      if (!Types.ObjectId.isValid(input.supplierId)) { out = { error: "supplierNotFound" }; return; }
+      supplier = await Party.findOne({ _id: input.supplierId, kind: "supplier" }, "name").session(session).lean();
+      if (!supplier) { out = { error: "supplierNotFound" }; return; }
+    }
+    const prods = await Product.find({ _id: { $in: lines.map((l) => new Types.ObjectId(l.productId)) } }, "reference name").session(session).lean();
+    const byId = new Map(prods.map((p) => [String(p._id), p]));
+    const items = [];
+    for (const l of lines) {
+      const p = byId.get(l.productId);
+      if (!p) { out = { error: "productNotFound" }; return; }
+      items.push({ productId: p._id, reference: p.reference, name: p.name, quantity: l.quantity, unitCost: l.unitCost, lineTotal: lineTotal({ quantity: l.quantity, unitPrice: l.unitCost }) });
+    }
+    const total = items.reduce((s, i) => s + i.lineTotal, 0);
+    const paid = Math.min(input.paid, total);
+    const remaining = total - paid;
+    if (remaining > 0 && !supplier) { out = { error: "supplierRequired" }; return; }
+    const date = input.date ? new Date(`${input.date}T12:00:00`) : new Date();
+    const number = await nextNumber("purchase", "BR-", session);
+    const [doc] = await Purchase.create([{
+      number, supplierId: supplier?._id ?? null, supplierName: supplier?.name ?? "", supplierInvoice: input.supplierInvoice.trim(),
+      date: Number.isNaN(date.getTime()) ? new Date() : date, items, total, paid, remaining, note: input.note.trim(),
+      createdBy: new Types.ObjectId(user.id), idempotencyKey: input.key,
+    }], { session });
+    await applyStock(items.map((i) => ({ productId: i.productId, delta: i.quantity, type: "purchase" as const, purchaseId: doc._id, docNumber: number })),
+      { session, allowNegative: true, userId: user.id });
+    // Dernier prix d'achat + nouveau prix de vente éventuel.
+    await Product.bulkWrite(lines.map((l) => ({
+      updateOne: {
+        filter: { _id: new Types.ObjectId(l.productId) },
+        update: { $set: { purchasePrice: l.unitCost, ...(l.newSellingPrice !== null ? { sellingPrice: l.newSellingPrice } : {}) } },
+      },
+    })), { session });
+    if (remaining > 0 && supplier) await Party.updateOne({ _id: supplier._id }, { $inc: { balance: remaining } }, { session });
+    out = { id: String(doc._id), number };
+  });
+  return out;
+}
+
+export async function listPurchases(f: { q?: string; from?: string; to?: string; page?: number }) {
+  await connectDB();
+  const filter: Record<string, unknown> = {};
+  const date: Record<string, Date> = {};
+  if (f.from) date.$gte = new Date(`${f.from}T00:00:00`);
+  if (f.to) date.$lte = new Date(`${f.to}T23:59:59.999`);
+  if (Object.keys(date).length) filter.date = date;
+  const term = f.q?.trim();
+  if (term) {
+    const re = new RegExp(escapeRe(term), "i");
+    filter.$or = [{ number: re }, { supplierName: re }, { supplierInvoice: re }, { "items.name": re }];
+  }
+  const size = 30;
+  const total = await Purchase.countDocuments(filter);
+  const pages = Math.max(1, Math.ceil(total / size));
+  const page = Math.min(Math.max(1, f.page ?? 1), pages);
+  const [docs, sums] = await Promise.all([
+    Purchase.find(filter).sort({ date: -1 }).skip((page - 1) * size).limit(size).lean(),
+    Purchase.aggregate([{ $match: filter }, { $group: { _id: null, t: { $sum: "$total" }, r: { $sum: "$remaining" } } }]),
+  ]);
+  return {
+    rows: docs.map((d) => ({
+      id: String(d._id), number: d.number, date: d.date.toISOString(), supplierName: d.supplierName, supplierInvoice: d.supplierInvoice,
+      total: d.total, paid: d.paid, remaining: d.remaining, count: d.items.length,
+    })),
+    total, page, pages, sumTotal: sums[0]?.t ?? 0, sumRemaining: sums[0]?.r ?? 0,
+  };
+}
+
+export async function getPurchase(id: string) {
+  if (!Types.ObjectId.isValid(id)) return null;
+  await connectDB();
+  const d = await Purchase.findById(id).lean();
+  if (!d) return null;
+  return {
+    id: String(d._id), number: d.number, date: d.date.toISOString(), supplierId: d.supplierId ? String(d.supplierId) : null,
+    supplierName: d.supplierName, supplierInvoice: d.supplierInvoice, note: d.note, total: d.total, paid: d.paid, remaining: d.remaining,
+    items: d.items.map((i) => ({ reference: i.reference ?? "", name: i.name ?? "", quantity: i.quantity, unitCost: i.unitCost, lineTotal: i.lineTotal })),
+  };
+}
+
+/** Recherche produit pour les formulaires d'achat et de mouvement de stock. */
+export async function searchProductsLite(q: string) {
+  await connectDB();
+  const term = q.trim().slice(0, 100);
+  if (!term) return [];
+  const byCode = await Product.findOne({ $or: [{ barcodes: term }, { packBarcode: term }] }, "reference name purchasePrice sellingPrice quantity stockManagementEnabled").lean();
+  const docs = byCode ? [byCode] : await Product.find({ $or: [{ name: new RegExp(escapeRe(term), "i") }, { reference: new RegExp(escapeRe(term), "i") }] },
+    "reference name purchasePrice sellingPrice quantity stockManagementEnabled").sort({ name: 1 }).limit(20).lean();
+  return docs.map((d) => ({
+    productId: String(d._id), reference: d.reference, name: d.name, purchasePrice: d.purchasePrice, sellingPrice: d.sellingPrice,
+    quantity: d.quantity, stockTracked: d.stockManagementEnabled,
+  }));
+}

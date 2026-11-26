@@ -1,0 +1,153 @@
+import "server-only";
+import mongoose, { Types } from "mongoose";
+import { connectDB } from "./db";
+import { nextNumber } from "./counter";
+import { parseMoney } from "./money";
+import { asMethod } from "./payMethods";
+import type { CurrentUser } from "./auth";
+import { Party } from "@/models/Party";
+import { Payment } from "@/models/Payment";
+import { Purchase } from "@/models/Purchase";
+import { Sale } from "@/models/Sale";
+
+export type PartyKind = "client" | "supplier";
+export type PartyRow = { id: string; code: string; name: string; activity: string; phone: string; balance: number; active: boolean };
+export type PartyView = PartyRow & { email: string; address: string; taxIds: string; notes: string; openingBalance: number };
+export type PartyErrors = Partial<Record<"name" | "code" | "openingBalance", "required" | "duplicate" | "invalidNumber">>;
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const PREFIX: Record<PartyKind, string> = { client: "C-", supplier: "F-" };
+
+export async function listParties(kind: PartyKind, f: { q?: string; debt?: boolean; page?: number } = {}) {
+  await connectDB();
+  const filter: Record<string, unknown> = { kind };
+  const term = f.q?.trim();
+  if (term) {
+    const re = new RegExp(escapeRe(term), "i");
+    filter.$or = [{ name: re }, { code: re }, { phone: re }];
+  }
+  if (f.debt) filter.balance = { $gt: 0 };
+  const size = 30;
+  const total = await Party.countDocuments(filter);
+  const pages = Math.max(1, Math.ceil(total / size));
+  const page = Math.min(Math.max(1, f.page ?? 1), pages);
+  const [docs, sum] = await Promise.all([
+    Party.find(filter).sort({ name: 1 }).skip((page - 1) * size).limit(size).lean(),
+    Party.aggregate([{ $match: { kind, balance: { $gt: 0 } } }, { $group: { _id: null, s: { $sum: "$balance" } } }]),
+  ]);
+  const rows: PartyRow[] = docs.map((d) => ({
+    id: String(d._id), code: d.code, name: d.name, activity: d.activity, phone: d.phone, balance: d.balance, active: d.active,
+  }));
+  return { rows, total, page, pages, totalDebt: sum[0]?.s ?? 0 };
+}
+
+/** Pour les listes déroulantes (caisse, achats, versements). */
+export async function partyOptions(kind: PartyKind) {
+  await connectDB();
+  return (await Party.find({ kind, active: true }, "name code balance").sort({ name: 1 }).limit(2000).lean())
+    .map((d) => ({ id: String(d._id), name: d.name, code: d.code, balance: d.balance }));
+}
+
+export async function getParty(kind: PartyKind, id: string): Promise<PartyView | null> {
+  if (!Types.ObjectId.isValid(id)) return null;
+  await connectDB();
+  const d = await Party.findOne({ _id: id, kind }).lean();
+  if (!d) return null;
+  return {
+    id: String(d._id), code: d.code, name: d.name, activity: d.activity, phone: d.phone, balance: d.balance, active: d.active,
+    email: d.email, address: d.address, taxIds: d.taxIds, notes: d.notes, openingBalance: d.openingBalance,
+  };
+}
+
+export type PartyInput = {
+  code: string; name: string; activity: string; phone: string; email: string; address: string; taxIds: string;
+  notes: string; openingBalance: string; active: boolean;
+};
+
+export async function saveParty(kind: PartyKind, id: string | null, input: PartyInput): Promise<{ id: string } | { errors: PartyErrors }> {
+  await connectDB();
+  const errors: PartyErrors = {};
+  const name = input.name.trim();
+  if (!name) errors.name = "required";
+  const neg = input.openingBalance.trim().startsWith("-");
+  const ob = parseMoney(input.openingBalance.trim().replace(/^-/, ""));
+  if (ob === null) errors.openingBalance = "invalidNumber";
+  const opening = (ob ?? 0) * (neg ? -1 : 1);
+  const selfId = id && Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null;
+  let code = input.code.trim();
+  if (code && (await Party.exists({ kind, code, _id: { $ne: selfId } }))) errors.code = "duplicate";
+  if (Object.keys(errors).length) return { errors };
+  if (!code) code = await nextNumber(`party-${kind}`, PREFIX[kind], undefined, 5);
+
+  const data = {
+    kind, code, name, activity: input.activity.trim(), phone: input.phone.trim(), email: input.email.trim(),
+    address: input.address.trim(), taxIds: input.taxIds.trim(), notes: input.notes.trim(), active: input.active,
+  };
+  if (selfId) {
+    const prev = await Party.findOne({ _id: selfId, kind }).lean();
+    if (!prev) return { errors: { name: "required" } };
+    await Party.updateOne({ _id: selfId }, { $set: { ...data, openingBalance: opening }, $inc: { balance: opening - prev.openingBalance } });
+    return { id: String(selfId) };
+  }
+  const doc = await Party.create({ ...data, openingBalance: opening, balance: opening });
+  return { id: String(doc._id) };
+}
+
+export type LedgerRow = { date: string; type: "opening" | "sale" | "purchase" | "payment" | "cancel"; number: string; id?: string; debit: number; credit: number; balance: number; note: string };
+
+/** Relevé : débit = augmente ce qu'il doit (client) / ce que nous devons (fournisseur). */
+export async function partyLedger(kind: PartyKind, id: string): Promise<LedgerRow[]> {
+  await connectDB();
+  const pid = new Types.ObjectId(id);
+  const party = await Party.findById(pid).lean();
+  if (!party) return [];
+  const events: Omit<LedgerRow, "balance">[] = [];
+  if (party.openingBalance) events.push({
+    date: party.createdAt.toISOString(), type: "opening", number: "", debit: Math.max(0, party.openingBalance), credit: Math.max(0, -party.openingBalance), note: "",
+  });
+  if (kind === "client") {
+    const sales = await Sale.find({ clientId: pid, status: { $in: ["completed", "cancelled"] } }).sort({ date: 1 }).lean();
+    for (const s of sales) {
+      const reste = s.payment?.reste ?? 0;
+      events.push({ date: s.date.toISOString(), type: "sale", number: s.saleNumber ?? "", id: String(s._id), debit: s.total, credit: s.payment?.paid ?? 0, note: "" });
+      if (s.status === "cancelled" && s.cancelledAt && reste > 0)
+        events.push({ date: s.cancelledAt.toISOString(), type: "cancel", number: s.saleNumber ?? "", id: String(s._id), debit: 0, credit: reste, note: "" });
+    }
+  } else {
+    const purchases = await Purchase.find({ supplierId: pid }).sort({ date: 1 }).lean();
+    for (const p of purchases) events.push({ date: p.date.toISOString(), type: "purchase", number: p.number, id: String(p._id), debit: p.total, credit: p.paid, note: p.supplierInvoice });
+  }
+  const pays = await Payment.find({ partyId: pid }).sort({ date: 1 }).lean();
+  for (const p of pays) events.push({ date: p.date.toISOString(), type: "payment", number: p.number, debit: 0, credit: p.amount, note: [p.method, p.reference, p.note].filter(Boolean).join(" · ") });
+  events.sort((a, b) => a.date.localeCompare(b.date));
+  let bal = 0;
+  return events.map((e) => ({ ...e, balance: (bal += e.debit - e.credit) }));
+}
+
+export type PaymentErrors = Partial<Record<"partyId" | "amount" | "date", "required" | "invalidNumber">>;
+
+export async function recordPayment(user: CurrentUser, kind: PartyKind, input: {
+  partyId: string; amount: string; method: string; reference: string; note: string; date: string;
+}): Promise<{ number: string } | { errors: PaymentErrors }> {
+  const errors: PaymentErrors = {};
+  if (!Types.ObjectId.isValid(input.partyId)) errors.partyId = "required";
+  const amount = parseMoney(input.amount);
+  if (!amount) errors.amount = amount === null ? "invalidNumber" : "required";
+  const date = input.date ? new Date(`${input.date}T12:00:00`) : new Date();
+  if (Number.isNaN(date.getTime())) errors.date = "invalidNumber";
+  const method = asMethod(input.method);
+  if (Object.keys(errors).length) return { errors };
+  await connectDB();
+  let number = "";
+  await mongoose.connection.transaction(async (session) => {
+    const p = await Party.findOneAndUpdate({ _id: input.partyId, kind }, { $inc: { balance: -amount! } }, { session });
+    if (!p) { errors.partyId = "required"; return; }
+    number = await nextNumber(`payment-${kind}`, kind === "client" ? "VC-" : "VF-", session);
+    await Payment.create([{
+      number, partyId: p._id, kind, amount: amount!, method, reference: input.reference.trim(), note: input.note.trim(), date,
+      createdBy: new Types.ObjectId(user.id),
+    }], { session });
+  });
+  if (Object.keys(errors).length) return { errors };
+  return { number };
+}

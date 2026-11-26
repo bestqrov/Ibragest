@@ -1,0 +1,480 @@
+"use client";
+
+import {
+  Check, ChevronsLeft, ChevronsRight, Contact, Delete, FilePlus2, List, LogOut, Pause, Recycle, Search, Trash2, Wallet,
+} from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { fmt, type Dict, type Lang } from "@/i18n/dictionaries";
+import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
+import { PAY_METHODS, type PayMethod } from "@/lib/payMethods";
+import { isValidQty, lineTotal, saleTotal } from "@/lib/saleCalc";
+import type { HeldSummary, PosProduct } from "@/lib/sales";
+import {
+  catalogAction, checkoutAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, searchAction,
+} from "./actions";
+
+type Line = PosProduct & { quantity: number };
+type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string } | null;
+type ClientOpt = { id: string; name: string; code: string; balance: number };
+
+const PAD = "bg-[#3b2f6e] hover:bg-[#4a3b88] active:bg-[#5a49a3] text-white disabled:opacity-40 disabled:hover:bg-[#3b2f6e]";
+
+export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canAddProduct, showCost, autoPrint, userName }: {
+  t: Dict; lang: Lang; initialCatalog: PosProduct[]; clients: ClientOpt[]; families: string[]; initialHeld: HeldSummary[];
+  canEditPrice: boolean; canAddProduct: boolean; showCost: boolean; autoPrint: boolean; userName: string;
+}) {
+  const c = t.caisse;
+  const V = c.v;
+  const money = (v: number) => formatMoney(v, lang);
+
+  // Panier
+  const [lines, setLines] = useState<Line[]>([]);
+  const [sel, setSel] = useState(-1);
+  const [heldId, setHeldId] = useState<string | null>(null);
+  const [clientId, setClientId] = useState("");
+  // Liste des articles
+  const [catalog, setCatalog] = useState(initialCatalog);
+  const [q, setQ] = useState("");
+  const [family, setFamily] = useState("");
+  const [fav, setFav] = useState(false);
+  const [sort, setSort] = useState("name");
+  // Saisie
+  const [scan, setScan] = useState("");
+  const [autoAdd, setAutoAdd] = useState(true);
+  const [pad, setPad] = useState("");
+  const [versement, setVersement] = useState("");
+  const [method, setMethod] = useState<PayMethod>("cash");
+  const [held, setHeld] = useState(initialHeld);
+  const [isReturn, setIsReturn] = useState(false);
+  const [pay, setPay] = useState<{ key: string } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [now, setNow] = useState<Date | null>(null);
+  const [pending, start] = useTransition();
+  const scanRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLInputElement>(null);
+  const seq = useRef(0);
+
+  useEffect(() => {
+    setAutoAdd(localStorage.getItem("ibragest.autoAdd") !== "0");
+    setNow(new Date());
+    const h = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(h);
+  }, []);
+
+  // F7 = liste des articles, F9 = encaisser
+  const total = useMemo(() => saleTotal(lines), [lines]);
+  const openPay = useCallback(() => { if (lines.length) setPay({ key: crypto.randomUUID() }); }, [lines.length]);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.key === "F7") { e.preventDefault(); listRef.current?.focus(); }
+      if (e.key === "F9") { e.preventDefault(); openPay(); }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [openPay]);
+
+  // Recharge la liste des articles quand un filtre change
+  useEffect(() => {
+    const id = ++seq.current;
+    const h = setTimeout(async () => {
+      const r = await catalogAction({ q, family, fav, sort });
+      if (id === seq.current) setCatalog(r);
+    }, 250);
+    return () => clearTimeout(h);
+  }, [q, family, fav, sort]);
+
+  const focusScan = () => setTimeout(() => scanRef.current?.focus(), 0);
+  const errText = (e: string, products?: string[]) =>
+    e === "insufficientStock" ? fmt(c.err.insufficientStock, { p: (products ?? []).join(", ") }) : (c.err as Record<string, string>)[e] ?? c.err.server;
+
+  const add = (p: PosProduct, qty = 1) => {
+    setMsg(null);
+    setLines((ls) => {
+      const i = ls.findIndex((l) => l.productId === p.productId && l.unitPrice === p.unitPrice);
+      if (i >= 0) { setSel(i); return ls.map((l, j) => (j === i ? { ...l, quantity: l.quantity + qty } : l)); }
+      setSel(ls.length);
+      return [...ls, { ...p, quantity: qty }];
+    });
+  };
+
+  const onScan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const term = scan.trim();
+    if (!term) return;
+    const r = await searchAction(term);
+    if (r.exact && autoAdd) { add(r.exact, r.exactQty); setScan(""); }
+    else { setQ(term); setScan(""); if (!r.results.length) setMsg({ kind: "err", text: c.noResult }); }
+    focusScan();
+  };
+
+  const padNumber = () => Number(pad.replace(",", "."));
+  const applyQty = () => {
+    if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
+    if (!pad || !isValidQty(padNumber())) return setMsg({ kind: "err", text: c.err.badNumber });
+    setLines(lines.map((l, i) => (i === sel ? { ...l, quantity: padNumber() } : l))); setPad(""); setMsg(null);
+  };
+  const applyPrice = () => {
+    if (!canEditPrice) return setMsg({ kind: "err", text: c.err.priceLocked });
+    if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
+    const v = parseMoney(pad);
+    if (!pad || v === null) return setMsg({ kind: "err", text: c.err.badNumber });
+    setLines(lines.map((l, i) => (i === sel ? { ...l, unitPrice: v } : l))); setPad(""); setMsg(null);
+  };
+  const press = (k: string) => {
+    if (k === "c") return setPad("");
+    if (k === "<") return setPad((p) => p.slice(0, -1));
+    if (k === "," && pad.includes(",")) return;
+    setPad((p) => (p + k).slice(0, 12));
+  };
+  const removeSel = () => {
+    if (sel < 0) return;
+    const next = lines.filter((_, i) => i !== sel);
+    setLines(next); setSel(Math.min(sel, next.length - 1));
+  };
+  const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setVersement(""); setMethod("cash"); setIsReturn(false); };
+  const payload = () => lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice }));
+
+  const pause = () => start(async () => {
+    if (!lines.length) return;
+    const r = await holdAction(payload(), clientId || null, heldId);
+    if ("error" in r) return setMsg({ kind: "err", text: errText(r.error!) });
+    reset(); setHeld(await listHeldAction()); setMsg(null); focusScan();
+  });
+  const resume = (id: string) => start(async () => {
+    if (lines.length) {
+      const r = await holdAction(payload(), clientId || null, heldId);
+      if ("error" in r) return setMsg({ kind: "err", text: errText(r.error!) });
+    }
+    const h = await openHeldAction(id);
+    if (h) { setLines(h.lines); setSel(h.lines.length - 1); setHeldId(h.id); setClientId(h.client?.id ?? ""); setMsg({ kind: "info", text: c.resumedHeld }); }
+    setHeld(await listHeldAction()); focusScan();
+  });
+  const removeHeld = (id: string) => start(async () => setHeld(await deleteHeldAction(id)));
+
+  // Montant versé : saisie du pavé numérique en priorité, sinon champ Versement, sinon le total exact.
+  const versementCents = versement.trim() === "" ? total : parseMoney(versement);
+  const rendu = Math.max(0, (versementCents ?? 0) - total);
+  const reste = Math.max(0, total - (versementCents ?? 0));
+
+  const doCheckout = (key: string, amount: number, m: PayMethod) => {
+    const win = autoPrint ? window.open("", "_blank") : null;
+    start(async () => {
+      const r = await checkoutAction({ lines: payload(), versement: isReturn ? 0 : amount, method: m, clientId: clientId || null, heldId, key, mode: isReturn ? "return" : "sale" });
+      if ("error" in r) { win?.close(); setMsg({ kind: "err", text: errText(r.error, "products" in r ? r.products : undefined) }); return; }
+      if (win) win.location.href = `/ticket/${r.id}?auto=1`;
+      setPay(null); reset();
+      setMsg({ kind: "ok", text: r.saleNumber.startsWith("R-") ? fmt(V.doneReturn, { n: r.saleNumber }) : fmt(c.done, { n: r.saleNumber, r: money(r.rendu) }), ticketId: r.id });
+      setHeld(await listHeldAction());
+      setCatalog(await catalogAction({ q, family, fav, sort }));
+      focusScan();
+    });
+  };
+  /** ✓ : validation directe avec le versement saisi (ou le pavé, ou le montant exact). */
+  const quickValidate = () => {
+    if (!lines.length) return;
+    if (isReturn) return doCheckout(crypto.randomUUID(), 0, method);
+    const amount = pad ? parseMoney(pad) : versementCents;
+    if (amount === null) return setMsg({ kind: "err", text: c.err.invalidPayment });
+    if (amount < total && !clientId) { setVersement(centsToInput(amount)); setPad(""); return openPay(); }
+    setPad("");
+    doCheckout(crypto.randomUUID(), amount, method);
+  };
+  const openEncaisser = () => {
+    if (pad) { const v = parseMoney(pad); if (v !== null) setVersement(centsToInput(v)); setPad(""); }
+    openPay();
+  };
+
+  const client = clients.find((x) => x.id === clientId);
+  const clock = now ? now.toLocaleTimeString(lang === "ar" ? "ar-MA" : "fr-MA", { numberingSystem: "latn" }) : "";
+  const dateStr = now ? now.toLocaleDateString(lang === "ar" ? "ar-MA" : "fr-MA", { numberingSystem: "latn" }) : "";
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#161a26] text-slate-100">
+      {/* ── En-tête ───────────────────────────────────────── */}
+      <header className="flex flex-wrap items-center gap-x-8 gap-y-3 border-b border-white/5 bg-[#1c2131] px-4 py-3">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2 text-xs text-slate-400">
+            <Link href="/" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-slate-300 hover:bg-white/10" title={V.back}>
+              <LogOut className="size-4 rotate-180 rtl:rotate-0" aria-hidden />{V.back}
+            </Link>
+            <span dir="ltr">{dateStr}</span>
+            <form action="/ventes" target="_blank" className="flex items-center gap-1">
+              <input name="q" placeholder={V.number} aria-label={V.searchSale} className="h-7 w-28 rounded-md border border-white/10 bg-white/5 px-2 text-xs text-white placeholder:text-slate-500" />
+              <button aria-label={V.searchSale} className="grid size-7 place-items-center rounded-md hover:bg-white/10"><Search className="size-4" aria-hidden /></button>
+            </form>
+          </div>
+          <div className="flex items-baseline gap-4">
+            <span className="text-3xl font-bold text-slate-300 sm:text-4xl">{V.total} :</span>
+            <span className={`text-4xl font-extrabold tabular-nums sm:text-5xl ${isReturn ? "text-amber-400" : "text-green-400"}`}>{isReturn && total ? "− " : ""}{money(total)}</span>
+          </div>
+        </div>
+        <div className="ms-auto flex flex-col items-end gap-2">
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-lg font-semibold tabular-nums" dir="ltr">{clock}</span>
+            <span className={`rounded-md px-5 py-1 text-lg font-bold italic shadow ${isReturn ? "bg-gradient-to-b from-amber-400 to-orange-600" : "bg-gradient-to-b from-rose-500 to-red-600"}`}>{isReturn ? V.retour : V.vente}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="client" className="text-xs text-slate-400">{c.client}</label>
+            <select id="client" value={clientId} onChange={(e) => setClientId(e.target.value)}
+              className="h-9 w-56 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:text-slate-900">
+              <option value="">{c.counter}</option>
+              {clients.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.code}){x.balance > 0 ? ` — ${money(x.balance)}` : ""}</option>)}
+            </select>
+            <Link href={clientId ? `/clients/${clientId}` : "/clients/new"} target="_blank" title={V.clientCard} aria-label={V.clientCard}
+              className="grid size-9 place-items-center rounded-md border border-white/10 bg-white/5 hover:bg-white/10">…</Link>
+            <label title={V.retourHint} className={`flex h-9 items-center gap-1.5 rounded-md px-2 text-sm ${isReturn ? "bg-amber-500/20 text-amber-300" : "text-slate-300"}`}>
+              <input type="checkbox" checked={isReturn} onChange={(e) => setIsReturn(e.target.checked)} className="size-4" />{V.retour}
+            </label>
+          </div>
+        </div>
+      </header>
+
+      {/* ── Corps : articles | pavé | vente ────────────────── */}
+      <div className="grid flex-1 gap-3 p-3 lg:grid-cols-[minmax(300px,30%)_220px_minmax(0,1fr)]">
+        {/* Colonne gauche : code-barres + liste des articles */}
+        <section className="flex min-h-0 flex-col gap-2 rounded-xl bg-[#1f2436] p-3">
+          <form onSubmit={onScan} className="flex items-center gap-2">
+            <input ref={scanRef} autoFocus value={scan} onChange={(e) => setScan(e.target.value)} placeholder={c.barcode} aria-label={c.barcode}
+              autoComplete="off" className="h-11 flex-1 rounded-md bg-slate-100 px-3 text-lg font-semibold text-slate-900 placeholder:text-slate-400" />
+            <button type="button" onClick={() => setAutoAdd((v) => { localStorage.setItem("ibragest.autoAdd", v ? "0" : "1"); return !v; })}
+              title={c.autoAddHint} aria-pressed={autoAdd}
+              className={`h-11 w-14 rounded-md text-sm font-bold ${autoAdd ? "bg-green-600 text-white" : "bg-white/10 text-slate-400"}`}>{autoAdd ? "ON" : "OFF"}</button>
+          </form>
+          <div className="flex items-center justify-between pt-1">
+            <h2 className="text-base font-semibold">{V.listF7}</h2>
+          </div>
+          <div className="flex gap-2">
+            <input ref={listRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder={V.search} aria-label={V.search}
+              className="h-9 min-w-0 flex-1 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white placeholder:text-slate-500" />
+            <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label={V.byName}
+              className="h-9 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:text-slate-900">
+              <option value="name">{V.byName}</option><option value="reference">{V.byRef}</option><option value="price">{V.byPrice}</option><option value="stock">{V.byStock}</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <select value={family} onChange={(e) => setFamily(e.target.value)} aria-label={V.allProducts}
+              className="h-9 min-w-0 flex-1 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:text-slate-900">
+              <option value="">{V.allProducts}</option>
+              {families.map((f) => <option key={f} value={f}>{f}</option>)}
+            </select>
+            <label className="flex items-center gap-1.5 text-sm text-amber-300"><input type="checkbox" checked={fav} onChange={(e) => setFav(e.target.checked)} className="size-4" />{c.favorites}</label>
+          </div>
+          <div className="min-h-64 flex-1 overflow-auto rounded-md bg-slate-50 text-slate-900 lg:max-h-[calc(100vh-330px)]">
+            <table className="w-full text-[13px]">
+              <thead className="sticky top-0 bg-slate-200 text-xs text-slate-700">
+                <tr>
+                  <th className="px-2 py-2 text-start">{V.article}</th>
+                  <th className="px-2 py-2 text-end">{c.qty}</th>
+                  {showCost && <th className="px-2 py-2 text-end">{V.purchase}</th>}
+                  <th className="px-2 py-2 text-end">{V.selling}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {catalog.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">{c.noResult}</td></tr>}
+                {catalog.map((p) => (
+                  <tr key={p.productId} onClick={() => { add(p); focusScan(); }} className="cursor-pointer border-b border-slate-200 hover:bg-blue-100">
+                    <td className="px-2 py-1.5">{p.name}</td>
+                    <td className={`px-2 py-1.5 text-end tabular-nums ${p.stockTracked && p.available <= 0 ? "text-red-600" : ""}`}>{p.stockTracked ? p.available : "—"}</td>
+                    {showCost && <td className="whitespace-nowrap px-2 py-1.5 text-end tabular-nums text-slate-500">{money(p.purchasePrice ?? 0)}</td>}
+                    <td className="whitespace-nowrap px-2 py-1.5 text-end font-semibold tabular-nums">{money(p.unitPrice)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Colonne centrale : pavé d'actions */}
+        <section className="grid content-start grid-cols-3 gap-1.5 rounded-xl bg-[#1f2436] p-2">
+          <button type="button" onClick={openEncaisser} disabled={!lines.length}
+            className={`col-span-3 flex h-16 flex-col items-center justify-center gap-0.5 rounded-lg font-semibold ${PAD}`}>
+            <span>{c.encaisser}</span><Wallet className="size-5 text-amber-300" aria-hidden />
+          </button>
+          <button type="button" onClick={applyQty} className={`h-14 rounded-lg text-lg font-bold ${PAD}`}>{c.qty}</button>
+          <button type="button" onClick={applyPrice} disabled={!canEditPrice} title={canEditPrice ? undefined : c.priceNoPerm} className={`h-14 rounded-lg text-lg font-bold ${PAD}`}>{c.price}</button>
+          {canAddProduct
+            ? <Link href="/articles/new" target="_blank" title={V.newProduct} aria-label={V.newProduct} className={`grid h-14 place-items-center rounded-lg ${PAD}`}><FilePlus2 className="size-7 text-green-400" aria-hidden /></Link>
+            : <span className={`h-14 rounded-lg ${PAD} opacity-40`} aria-hidden />}
+          <button type="button" onClick={quickValidate} disabled={!lines.length || pending} title={V.validate} aria-label={V.validate} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><Check className="size-10" strokeWidth={3} aria-hidden /></button>
+          <Link href="/ventes" target="_blank" title={V.salesList} aria-label={V.salesList} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><List className="size-9" aria-hidden /></Link>
+          <Link href={clientId ? `/clients/${clientId}` : "/clients"} target="_blank" title={V.clientCard} aria-label={V.clientCard} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><Contact className="size-9" aria-hidden /></Link>
+          <button type="button" onClick={() => setSel((s) => Math.max(0, s - 1))} disabled={!lines.length} aria-label={c.up} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><ChevronsLeft className="size-10 rtl:rotate-180" aria-hidden /></button>
+          <button type="button" onClick={pause} disabled={!lines.length || pending || isReturn} aria-label={c.pause} title={c.pause} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><Pause className="size-10" fill="currentColor" aria-hidden /></button>
+          <button type="button" onClick={() => setSel((s) => Math.min(lines.length - 1, s + 1))} disabled={!lines.length} aria-label={c.down} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><ChevronsRight className="size-10 rtl:rotate-180" aria-hidden /></button>
+          <button type="button" onClick={removeSel} disabled={sel < 0} aria-label={c.del} title={c.del} className={`grid h-14 place-items-center rounded-lg ${PAD}`}><Trash2 className="size-8" aria-hidden /></button>
+          <button type="button" onClick={() => { reset(); setMsg(null); }} disabled={!lines.length && !heldId} aria-label={V.clearCart} title={V.clearCart}
+            className={`col-span-2 grid h-14 place-items-center rounded-lg ${PAD}`}><Recycle className="size-8" aria-hidden /></button>
+          <output className="col-span-3 mt-1 flex h-11 items-center justify-end rounded-lg bg-black/40 px-3 font-mono text-2xl text-green-300" dir="ltr" aria-live="polite">{pad || "0"}</output>
+          {["7", "8", "9", "4", "5", "6", "1", "2", "3"].map((k) => (
+            <button key={k} type="button" onClick={() => press(k)} className={`h-14 rounded-lg text-3xl font-semibold ${PAD}`}>{k}</button>
+          ))}
+          <button type="button" onClick={() => press(",")} className={`h-14 rounded-lg text-3xl font-semibold ${PAD}`}>,</button>
+          <button type="button" onClick={() => press("0")} className={`h-14 rounded-lg text-3xl font-semibold ${PAD}`}>0</button>
+          <button type="button" onClick={() => press("c")} aria-label={V.clearPad} className={`h-14 rounded-lg text-3xl font-semibold ${PAD}`}>c</button>
+          <button type="button" onClick={() => press("<")} aria-label={V.backspace} className={`col-span-3 grid h-11 place-items-center rounded-lg ${PAD}`}><Delete className="size-6 rtl:-scale-x-100" aria-hidden /></button>
+        </section>
+
+        {/* Colonne droite : lignes de la vente, bons en attente, versement */}
+        <section className="flex min-h-0 flex-col gap-3">
+          <div className="min-h-64 flex-1 overflow-auto rounded-xl bg-slate-50 text-slate-900 lg:max-h-[calc(100vh-420px)]">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-[#2b2350] text-xs text-white">
+                <tr>
+                  <th className="w-20 px-3 py-2.5 text-end">{c.qty}</th>
+                  <th className="w-16 px-3 py-2.5 text-end">{V.colis}</th>
+                  <th className="px-3 py-2.5 text-start">{V.designation}</th>
+                  <th className="px-3 py-2.5 text-end">{V.selling}</th>
+                  <th className="px-3 py-2.5 text-end">{V.total}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.length === 0 && <tr><td colSpan={5} className="px-3 py-12 text-center text-slate-500">{c.emptyCart}</td></tr>}
+                {lines.map((l, i) => {
+                  const low = l.stockTracked && l.quantity > l.available;
+                  const colis = l.packQuantity > 1 ? Math.floor(l.quantity / l.packQuantity) : null;
+                  return (
+                    <tr key={i} onClick={() => setSel(i)} aria-selected={i === sel}
+                      className={`cursor-pointer border-b border-slate-200 ${i === sel ? "bg-blue-600 text-white" : "hover:bg-blue-50"}`}>
+                      <td className="px-3 py-2 text-end font-semibold tabular-nums">{l.quantity}</td>
+                      <td className="px-3 py-2 text-end tabular-nums">{colis ?? "—"}</td>
+                      <td className="px-3 py-2">{l.name}{low && <span className={`block text-xs ${i === sel ? "text-amber-200" : "text-amber-700"}`}>{fmt(c.stockLow, { n: String(l.available) })}</span>}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">{money(l.unitPrice)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-end font-semibold tabular-nums">{money(lineTotal(l))}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="rounded-xl border border-white/10 bg-[#1f2436] p-3">
+            <h2 className="mb-2 text-sm font-semibold">{c.held}</h2>
+            {held.length === 0 ? <p className="py-3 text-center text-sm text-slate-500">{V.heldEmpty}</p> : (
+              <ul className="flex max-h-28 flex-wrap gap-2 overflow-y-auto">
+                {held.map((h) => (
+                  <li key={h.id} className={`flex items-center gap-1 rounded-lg ps-3 ${h.id === heldId ? "bg-blue-600" : "bg-white/10"}`}>
+                    <button type="button" onClick={() => resume(h.id)} disabled={pending || h.id === heldId} className="py-1.5 text-start text-xs">
+                      <span className="block font-semibold tabular-nums">{money(h.total)}</span>
+                      <span className="text-slate-300">{h.clientName || new Date(h.date).toLocaleTimeString(lang === "ar" ? "ar-MA" : "fr-MA", { hour: "2-digit", minute: "2-digit", numberingSystem: "latn" })}</span>
+                    </button>
+                    <button type="button" onClick={() => removeHeld(h.id)} disabled={pending || h.id === heldId} aria-label={c.deleteHeld}
+                      className="grid size-8 place-items-center rounded-md text-slate-300 hover:text-red-400"><Trash2 className="size-4" aria-hidden /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-end justify-between gap-4 px-1">
+            <div className="flex flex-col gap-2">
+              {msg && (
+                <p role={msg.kind === "err" ? "alert" : "status"}
+                  className={`max-w-md rounded-lg px-3 py-2 text-sm ${msg.kind === "err" ? "bg-red-500/15 text-red-300" : msg.kind === "ok" ? "bg-green-500/15 text-green-300" : "bg-white/10 text-slate-200"}`}>
+                  {msg.text}{msg.ticketId && <> · <a href={`/ticket/${msg.ticketId}`} target="_blank" className="font-semibold underline">{c.printTicket}</a></>}
+                </p>
+              )}
+              <div role="radiogroup" aria-label={t.common.method} className="flex flex-wrap gap-1">
+                {PAY_METHODS.map((m) => (
+                  <button key={m} type="button" role="radio" aria-checked={method === m} onClick={() => setMethod(m)}
+                    className={`h-8 rounded-md px-3 text-xs font-medium ${method === m ? "bg-green-600 text-white" : "bg-white/10 text-slate-300 hover:bg-white/15"}`}>{t.common.methods[m]}</button>
+                ))}
+              </div>
+              <span className="text-sm font-semibold text-amber-400">{userName}</span>
+            </div>
+            <dl className="grid min-w-72 grid-cols-[auto_1fr] items-center gap-x-6 gap-y-1 text-xl font-bold">
+              <dt>{c.pay.versement} :</dt>
+              <dd className="text-end">
+                <input value={versement} onChange={(e) => setVersement(e.target.value)} placeholder={centsToInput(total)} inputMode="decimal" dir="ltr"
+                  aria-label={c.pay.versement} className="w-40 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-end text-xl font-bold text-green-400 placeholder:text-green-400/60" />
+              </dd>
+              <dt>{c.pay.rendu} :</dt><dd className="text-end tabular-nums text-green-400">{money(rendu)}</dd>
+              <dt>{c.pay.reste} :</dt><dd className={`text-end tabular-nums ${reste > 0 ? "text-amber-400" : "text-green-400"}`}>{money(reste)}</dd>
+            </dl>
+          </div>
+        </section>
+      </div>
+
+      {pay && (
+        <Modal title={c.pay.title} onClose={() => setPay(null)} closeLabel={c.close}>
+          <div className="flex flex-col gap-4 text-slate-900">
+            <div className="flex items-baseline justify-between"><span className="text-slate-600">{c.total}</span><span className="text-3xl font-bold tabular-nums">{isReturn ? "− " : ""}{money(total)}</span></div>
+            {isReturn ? (
+              <>
+                <p className="rounded-lg bg-amber-50 px-3 py-3 text-sm text-amber-900">
+                  {client ? fmt(V.returnClient, { a: money(total), c: client.name }) : fmt(V.returnCash, { a: money(total) })}
+                </p>
+                {msg?.kind === "err" && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{msg.text}</p>}
+                <div className="flex justify-end gap-2">
+                  <button type="button" className="btn" onClick={() => setPay(null)}>{c.pay.cancel}</button>
+                  <button type="button" className="btn h-12 border-amber-500 bg-amber-500 px-6 font-semibold text-white hover:bg-amber-600" onClick={() => doCheckout(pay.key, 0, method)} disabled={pending}>
+                    {pending ? c.pay.confirming : V.confirmReturn}
+                  </button>
+                </div>
+              </>
+            ) : (<>
+            <div role="radiogroup" aria-label={t.common.method} className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {PAY_METHODS.map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={method === m} onClick={() => setMethod(m)}
+                  className={`h-10 rounded-lg border text-sm font-medium ${method === m ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300"}`}>{t.common.methods[m]}</button>
+              ))}
+            </div>
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+              {c.pay.versement}
+              <input autoFocus inputMode="decimal" dir="ltr" value={versement} placeholder={centsToInput(total)} onChange={(e) => setVersement(e.target.value)}
+                onFocus={(e) => e.target.select()} className="input h-14 text-2xl font-semibold" />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn h-9" onClick={() => setVersement(centsToInput(total))}>{c.pay.exact}</button>
+              {[2000, 5000, 10000, 20000].filter((v) => v > total).slice(0, 3).map((v) => (
+                <button key={v} type="button" className="btn h-9" onClick={() => setVersement(centsToInput(v))}>{money(v)}</button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg bg-green-50 p-3"><div className="text-xs text-green-900">{c.pay.rendu}</div><div className="text-xl font-bold text-green-900 tabular-nums">{money(rendu)}</div></div>
+              <div className="rounded-lg bg-amber-50 p-3"><div className="text-xs text-amber-900">{c.pay.reste}</div><div className="text-xl font-bold text-amber-900 tabular-nums">{money(reste)}</div></div>
+            </div>
+            {reste > 0 && (client
+              ? <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm">{client.name} — {fmt(c.clientCredit, { r: money(reste) })}</p>
+              : <label className="flex flex-col gap-1.5 text-sm font-medium text-amber-900">{c.err.clientRequired}
+                  <select value={clientId} onChange={(e) => setClientId(e.target.value)} className="input h-10 text-sm">
+                    <option value="">—</option>
+                    {clients.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.code})</option>)}
+                  </select>
+                </label>)}
+            {msg?.kind === "err" && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{msg.text}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn" onClick={() => setPay(null)}>{c.pay.cancel}</button>
+              <button type="button" className="btn btn-primary h-12 px-6 font-semibold"
+                onClick={() => versementCents !== null && doCheckout(pay.key, versementCents, method)}
+                disabled={pending || versementCents === null || (reste > 0 && !clientId)}>
+                {pending ? c.pay.confirming : c.pay.confirm}
+              </button>
+            </div>
+            </>)}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+export function Modal({ title, onClose, closeLabel, children }: { title: string; onClose: () => void; closeLabel: string; children: React.ReactNode }) {
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
+        className="max-h-[90vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 sm:max-w-lg sm:rounded-2xl">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-bold text-slate-900">{title}</h2>
+          <button type="button" onClick={onClose} aria-label={closeLabel} className="text-slate-500 hover:text-slate-900">✕</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}

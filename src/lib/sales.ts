@@ -1,0 +1,301 @@
+import "server-only";
+import mongoose, { Types } from "mongoose";
+import { connectDB } from "./db";
+import { nextNumber } from "./counter";
+import { getSettings } from "./settings";
+import { applyStock, InsufficientStockError } from "./stock";
+import { isValidQty, lineTotal, saleTotal } from "./saleCalc";
+import type { CurrentUser } from "./auth";
+import { Party } from "@/models/Party";
+import { Product } from "@/models/Product";
+import { Sale } from "@/models/Sale";
+
+import { PAY_METHODS, type PayMethod } from "./payMethods";
+export { PAY_METHODS, type PayMethod };
+
+export type PosProduct = {
+  productId: string; reference: string; name: string; unitPrice: number; stockTracked: boolean; available: number;
+  packQuantity: number; purchasePrice?: number;
+};
+export type CartLineInput = { productId: string; quantity: number; unitPrice: number };
+export type HeldSummary = { id: string; date: string; total: number; count: number; clientName: string; by: string };
+export type SaleError =
+  | "empty" | "invalidLine" | "productNotFound" | "insufficientPayment" | "invalidPayment"
+  | "clientRequired" | "clientNotFound" | "priceLocked" | "insufficientStock" | "notFound" | "alreadyCancelled" | "server";
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+type ProductLean = {
+  _id: Types.ObjectId; reference: string; name: string; sellingPrice: number; purchasePrice: number;
+  stockManagementEnabled: boolean; quantity: number; packQuantity?: number; packBarcode?: string;
+};
+const FIELDS = "reference name sellingPrice purchasePrice stockManagementEnabled quantity packQuantity packBarcode";
+const toPos = (p: ProductLean): PosProduct => ({
+  productId: String(p._id), reference: p.reference, name: p.name, unitPrice: p.sellingPrice,
+  stockTracked: p.stockManagementEnabled, available: p.quantity, packQuantity: Math.max(1, p.packQuantity ?? 1),
+});
+
+/** Liste des articles de la caisse (colonne de gauche) : recherche, famille, favoris, tri. */
+export async function posCatalog(f: { q?: string; family?: string; fav?: boolean; sort?: string }, withCost: boolean): Promise<PosProduct[]> {
+  await connectDB();
+  const filter: Record<string, unknown> = {};
+  const term = f.q?.trim().slice(0, 100);
+  if (term) {
+    const re = new RegExp(escapeRe(term), "i");
+    filter.$or = [{ name: re }, { reference: re }, { barcodes: term }];
+  }
+  if (f.fav) filter.isFavorite = true;
+  if (f.family) {
+    const { Family } = await import("@/models/Family");
+    const fam = await Family.findOne({ name: f.family }, "_id").lean();
+    filter.familyId = fam?._id ?? null;
+  }
+  const sort: Record<string, 1 | -1> = f.sort === "reference" ? { reference: 1 } : f.sort === "price" ? { sellingPrice: 1 } : f.sort === "stock" ? { quantity: -1 } : { name: 1 };
+  const docs = await Product.find(filter, FIELDS).sort(sort).limit(300).lean<ProductLean[]>();
+  return docs.map((p) => ({ ...toPos(p), ...(withCost ? { purchasePrice: p.purchasePrice } : {}) }));
+}
+
+/** Code-barres exact (unité ou colis) d'abord ; sinon recherche par nom / référence. */
+export async function searchPos(q: string): Promise<{ exact: PosProduct | null; exactQty: number; results: PosProduct[] }> {
+  await connectDB();
+  const term = q.trim().slice(0, 100);
+  if (!term) return { exact: null, exactQty: 1, results: [] };
+  const byCode = await Product.findOne({ $or: [{ barcodes: term }, { packBarcode: term }] }, FIELDS).lean<ProductLean>();
+  if (byCode) {
+    const qty = byCode.packBarcode === term ? Math.max(1, byCode.packQuantity ?? 1) : 1;
+    return { exact: toPos(byCode), exactQty: qty, results: [toPos(byCode)] };
+  }
+  const re = new RegExp(escapeRe(term), "i");
+  const list = await Product.find({ $or: [{ name: re }, { reference: re }] }, FIELDS).sort({ name: 1 }).limit(40).lean<ProductLean[]>();
+  return { exact: null, exactQty: 1, results: list.map(toPos) };
+}
+
+export async function favoritesPos(): Promise<PosProduct[]> {
+  await connectDB();
+  return (await Product.find({ isFavorite: true }, FIELDS).sort({ name: 1 }).limit(80).lean<ProductLean[]>()).map(toPos);
+}
+
+async function buildItems(user: CurrentUser, lines: CartLineInput[], session?: mongoose.ClientSession) {
+  if (!Array.isArray(lines) || lines.length === 0 || lines.length > 500) return { error: "empty" as const };
+  for (const l of lines) {
+    if (!Types.ObjectId.isValid(l.productId) || !isValidQty(l.quantity) || !Number.isInteger(l.unitPrice) || l.unitPrice < 0 || l.unitPrice > 1e10)
+      return { error: "invalidLine" as const };
+  }
+  const ids = [...new Set(lines.map((l) => l.productId))].map((id) => new Types.ObjectId(id));
+  const products = await Product.find({ _id: { $in: ids } }, FIELDS).session(session ?? null).lean<ProductLean[]>();
+  const byId = new Map(products.map((p) => [String(p._id), p]));
+  const items = [];
+  for (const l of lines) {
+    const p = byId.get(l.productId);
+    if (!p) return { error: "productNotFound" as const };
+    if (l.unitPrice !== p.sellingPrice && !user.permissions.editPrice) return { error: "priceLocked" as const };
+    items.push({
+      productId: p._id, reference: p.reference, name: p.name, quantity: l.quantity,
+      unitPrice: l.unitPrice, unitCost: p.purchasePrice ?? 0, lineTotal: lineTotal(l),
+    });
+  }
+  return { items };
+}
+
+async function resolveClient(clientId: string | null | undefined, session?: mongoose.ClientSession) {
+  if (!clientId) return null;
+  if (!Types.ObjectId.isValid(clientId)) return undefined;
+  const c = await Party.findOne({ _id: clientId, kind: "client" }, "name").session(session ?? null).lean();
+  return c ?? undefined;
+}
+
+/** Enregistre (ou met à jour) un bon en attente. Le stock n'est pas touché. */
+export async function holdSale(user: CurrentUser, lines: CartLineInput[], clientId: string | null, heldId: string | null) {
+  await connectDB();
+  const built = await buildItems(user, lines);
+  if ("error" in built) return { error: built.error! };
+  const client = await resolveClient(clientId);
+  if (client === undefined) return { error: "clientNotFound" as const };
+  const data = {
+    status: "held" as const, items: built.items, total: saleTotal(built.items), date: new Date(),
+    clientId: client?._id ?? null, clientName: client?.name ?? "",
+    createdBy: new Types.ObjectId(user.id), createdByName: user.fullName || user.username,
+  };
+  if (heldId && Types.ObjectId.isValid(heldId)) {
+    const r = await Sale.findOneAndUpdate({ _id: heldId, status: "held" }, data);
+    if (r) return { id: heldId };
+  }
+  const doc = await Sale.create(data);
+  return { id: String(doc._id) };
+}
+
+export async function listHeld(): Promise<HeldSummary[]> {
+  await connectDB();
+  const docs = await Sale.find({ status: "held" }).sort({ date: -1 }).limit(100).lean();
+  return docs.map((d) => ({
+    id: String(d._id), date: d.date.toISOString(), total: d.total, count: d.items.length, clientName: d.clientName ?? "", by: d.createdByName ?? "",
+  }));
+}
+
+/** Ouvre un bon en attente. Il reste dans la liste jusqu'à la validation de la vente (pas de perte si la page est fermée). */
+export async function openHeld(id: string) {
+  if (!Types.ObjectId.isValid(id)) return null;
+  await connectDB();
+  const d = await Sale.findOne({ _id: id, status: "held" }).lean();
+  if (!d) return null;
+  const prods = await Product.find({ _id: { $in: d.items.map((i) => i.productId) } }, FIELDS).lean<ProductLean[]>();
+  const byId = new Map(prods.map((p) => [String(p._id), p]));
+  const lines = d.items
+    .filter((i) => byId.has(String(i.productId)))
+    .map((i) => ({ ...toPos(byId.get(String(i.productId))!), quantity: i.quantity, unitPrice: i.unitPrice }));
+  return { id, lines, client: d.clientId ? { id: String(d.clientId), name: d.clientName ?? "" } : null };
+}
+
+export async function deleteHeld(id: string) {
+  if (!Types.ObjectId.isValid(id)) return;
+  await connectDB();
+  await Sale.deleteOne({ _id: id, status: "held" });
+}
+
+export type CheckoutInput = {
+  lines: CartLineInput[]; versement: number; method: PayMethod; clientId: string | null; heldId: string | null; key: string;
+  mode?: "sale" | "return";
+};
+export type CheckoutResult = { id: string; saleNumber: string; total: number; rendu: number; reste: number } | { error: SaleError; products?: string[] };
+
+export async function checkout(user: CurrentUser, input: CheckoutInput): Promise<CheckoutResult> {
+  const { lines, versement, method, clientId, heldId, key } = input;
+  if (!Number.isInteger(versement) || versement < 0 || versement > 1e11) return { error: "invalidPayment" };
+  if (!PAY_METHODS.includes(method)) return { error: "invalidPayment" };
+  if (!/^[\w-]{8,64}$/.test(key)) return { error: "invalidPayment" };
+  await connectDB();
+
+  const existing = await Sale.findOne({ idempotencyKey: key }).lean();
+  if (existing) return {
+    id: String(existing._id), saleNumber: existing.saleNumber!, total: existing.total,
+    rendu: existing.payment?.rendu ?? 0, reste: existing.payment?.reste ?? 0,
+  };
+
+  const settings = await getSettings();
+  let result: CheckoutResult = { error: "server" };
+  try {
+    await mongoose.connection.transaction(async (session) => {
+      const built = await buildItems(user, lines, session);
+      if ("error" in built) { result = { error: built.error! }; return; }
+      const client = await resolveClient(clientId, session);
+      if (client === undefined) { result = { error: "clientNotFound" }; return; }
+
+      const isReturn = input.mode === "return";
+      // Retour : quantités et montants négatifs (les statistiques et le stock se corrigent naturellement).
+      const items = isReturn ? built.items.map((i) => ({ ...i, quantity: -i.quantity, lineTotal: -i.lineTotal })) : built.items;
+      const total = saleTotal(items);
+      let paid: number, rendu: number, reste: number, versed: number;
+      if (isReturn) {
+        // Avec client : le montant est déduit de son compte. Sans client : remboursement en caisse.
+        versed = 0; rendu = 0;
+        paid = client ? 0 : total;
+        reste = client ? total : 0;
+      } else {
+        versed = versement;
+        paid = Math.min(versement, total);
+        rendu = Math.max(0, versement - total);
+        reste = total - paid;
+        if (reste > 0 && !client) { result = { error: "clientRequired" }; return; }
+      }
+
+      const saleNumber = await nextNumber(isReturn ? "return" : "sale", isReturn ? "R-" : "T-", session);
+      const [sale] = await Sale.create([{
+        status: "completed", kind: isReturn ? "return" : "sale", saleNumber, items, total, date: new Date(),
+        clientId: client?._id ?? null, clientName: client?.name ?? "",
+        payment: { versement: versed, paid, rendu, reste, method },
+        createdBy: new Types.ObjectId(user.id), createdByName: user.fullName || user.username, idempotencyKey: key,
+      }], { session });
+
+      await applyStock(
+        items.map((i) => ({
+          productId: i.productId, delta: -i.quantity, type: (isReturn ? "entry" : "sale") as "entry" | "sale",
+          reason: isReturn ? "Retour client" : "", saleId: sale._id, docNumber: saleNumber,
+        })),
+        { session, allowNegative: isReturn || settings.allowNegativeStock, userId: user.id },
+      );
+      if (reste !== 0 && client) await Party.updateOne({ _id: client._id }, { $inc: { balance: reste } }, { session });
+      if (heldId && Types.ObjectId.isValid(heldId)) await Sale.deleteOne({ _id: heldId, status: "held" }, { session });
+      result = { id: String(sale._id), saleNumber, total, rendu, reste };
+    });
+  } catch (e) {
+    if (e instanceof InsufficientStockError) return { error: "insufficientStock", products: e.products };
+    throw e;
+  }
+  return result;
+}
+
+/** Annulation (admin) : la vente reste dans l'historique, le stock et le solde client sont rétablis. */
+export async function cancelSale(user: CurrentUser, id: string): Promise<{ ok: true } | { error: SaleError }> {
+  if (!Types.ObjectId.isValid(id)) return { error: "notFound" };
+  await connectDB();
+  let out: { ok: true } | { error: SaleError } = { error: "notFound" };
+  await mongoose.connection.transaction(async (session) => {
+    const s = await Sale.findOneAndUpdate(
+      { _id: id, status: "completed" },
+      { $set: { status: "cancelled", cancelledAt: new Date(), cancelledBy: new Types.ObjectId(user.id) } },
+      { session },
+    ).lean();
+    if (!s) {
+      const exists = await Sale.exists({ _id: id, status: "cancelled" }).session(session);
+      out = { error: exists ? "alreadyCancelled" : "notFound" };
+      return;
+    }
+    await applyStock(
+      s.items.map((i) => ({ productId: i.productId, delta: i.quantity, type: "entry" as const, reason: "Annulation vente", saleId: s._id, docNumber: s.saleNumber ?? "" })),
+      { session, allowNegative: true, userId: user.id },
+    );
+    const reste = s.payment?.reste ?? 0;
+    if (reste !== 0 && s.clientId) await Party.updateOne({ _id: s.clientId }, { $inc: { balance: -reste } }, { session });
+    out = { ok: true };
+  });
+  return out;
+}
+
+export type SaleRow = {
+  id: string; saleNumber: string; date: string; clientName: string; total: number; paid: number; reste: number;
+  method: string; status: string; by: string; count: number; isReturn: boolean;
+};
+
+export async function listSales(f: { q?: string; from?: string; to?: string; status?: string; clientId?: string; page?: number }) {
+  await connectDB();
+  const filter: Record<string, unknown> = { status: f.status === "cancelled" ? "cancelled" : f.status === "all" ? { $in: ["completed", "cancelled"] } : "completed" };
+  const date: Record<string, Date> = {};
+  if (f.from) date.$gte = new Date(`${f.from}T00:00:00`);
+  if (f.to) date.$lte = new Date(`${f.to}T23:59:59.999`);
+  if (Object.keys(date).length) filter.date = date;
+  if (f.clientId && Types.ObjectId.isValid(f.clientId)) filter.clientId = new Types.ObjectId(f.clientId);
+  const term = f.q?.trim();
+  if (term) {
+    const re = new RegExp(escapeRe(term), "i");
+    filter.$or = [{ saleNumber: re }, { clientName: re }, { "items.name": re }];
+  }
+  const size = 30;
+  const total = await Sale.countDocuments(filter);
+  const pages = Math.max(1, Math.ceil(total / size));
+  const page = Math.min(Math.max(1, f.page ?? 1), pages);
+  const [docs, sums] = await Promise.all([
+    Sale.find(filter).sort({ date: -1 }).skip((page - 1) * size).limit(size).lean(),
+    Sale.aggregate([{ $match: filter }, { $group: { _id: null, total: { $sum: "$total" }, reste: { $sum: "$payment.reste" } } }]),
+  ]);
+  const rows: SaleRow[] = docs.map((d) => ({
+    id: String(d._id), saleNumber: d.saleNumber ?? "", date: d.date.toISOString(), clientName: d.clientName ?? "",
+    total: d.total, paid: d.payment?.paid ?? 0, reste: d.payment?.reste ?? 0, method: d.payment?.method ?? "cash",
+    status: d.status, by: d.createdByName ?? "", count: d.items.length, isReturn: d.kind === "return",
+  }));
+  return { rows, total, page, pages, sumTotal: sums[0]?.total ?? 0, sumReste: sums[0]?.reste ?? 0 };
+}
+
+export async function getSale(id: string) {
+  if (!Types.ObjectId.isValid(id)) return null;
+  await connectDB();
+  const d = await Sale.findOne({ _id: id, status: { $in: ["completed", "cancelled"] } }).lean();
+  if (!d) return null;
+  return {
+    id: String(d._id), saleNumber: d.saleNumber ?? "", date: d.date.toISOString(), status: d.status, isReturn: d.kind === "return",
+    clientId: d.clientId ? String(d.clientId) : null, clientName: d.clientName ?? "", by: d.createdByName ?? "",
+    items: d.items.map((i) => ({ reference: i.reference, name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, lineTotal: i.lineTotal })),
+    total: d.total, payment: {
+      versement: d.payment?.versement ?? 0, paid: d.payment?.paid ?? 0, rendu: d.payment?.rendu ?? 0,
+      reste: d.payment?.reste ?? 0, method: d.payment?.method ?? "cash",
+    },
+  };
+}
