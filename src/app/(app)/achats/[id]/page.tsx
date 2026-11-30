@@ -1,7 +1,8 @@
+import { ArrowLeft, CheckCircle2, Clock, FileText, Hash, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Topbar } from "@/components/Topbar";
-import { Notice, Table, Td, Th, dateFmt } from "@/components/ui";
+import { ColorTile, PageHead } from "@/components/PageHead";
+import { Notice, dateFmt } from "@/components/ui";
 import { fmt } from "@/i18n/dictionaries";
 import { getDict } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
@@ -15,29 +16,55 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   if (!p) notFound();
   const a = t.purchases;
   const m = (v: number) => formatMoney(v, lang);
+  const qty = p.items.reduce((s, i) => s + i.quantity, 0);
   return (
-    <>
-      <Topbar title={p.number} lang={lang} t={t}><Link href="/achats" className="text-sm text-brand-700 hover:underline">{a.title}</Link></Topbar>
-      <main className="flex flex-col gap-4 p-5 lg:p-7">
-        {sp.created && <Notice kind="ok">{fmt(a.created, { n: p.number })}</Notice>}
-        <section className="card flex flex-wrap gap-x-8 gap-y-2 p-5 text-sm">
-          <span><span className="text-slate-500">{t.common.date} : </span>{dateFmt(p.date, lang, false)}</span>
-          <span><span className="text-slate-500">{a.supplier} : </span>
-            {p.supplierId ? <Link href={`/fournisseurs/${p.supplierId}`} className="text-brand-700 hover:underline">{p.supplierName}</Link> : "—"}</span>
-          {p.supplierInvoice && <span><span className="text-slate-500">{a.supplierInvoice} : </span>{p.supplierInvoice}</span>}
-          {p.note && <span className="text-slate-600">{p.note}</span>}
+    <main className="flex flex-col gap-5 p-5 lg:p-8">
+      <PageHead icon={FileText} grad="from-indigo-500 to-blue-700" title={p.number} sub={fmt(a.detailSub, { d: dateFmt(p.date, lang, false) })}>
+        <Link href="/achats" className="btn h-12"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{a.back}</Link>
+      </PageHead>
+      {sp.created && <Notice kind="ok">{fmt(a.created, { n: p.number })}</Notice>}
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ColorTile icon={Truck} grad="from-indigo-500 to-blue-700" label={t.common.total} value={m(p.total)} />
+        <ColorTile icon={Wallet} grad="from-emerald-500 to-green-700" label={t.common.paid} value={m(p.paid)} />
+        <ColorTile icon={p.remaining ? Clock : CheckCircle2} grad={p.remaining ? "from-rose-500 to-red-700" : "from-slate-500 to-slate-700"} label={t.common.remaining} value={m(p.remaining)} />
+        <ColorTile icon={Hash} grad="from-amber-400 to-orange-500" label={a.items} value={`${p.items.length} · ${qty}`} />
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <section className="card flex max-h-[32rem] min-w-0 flex-col overflow-hidden">
+          <h2 className="border-b border-slate-100 px-4 py-3 font-bold">{a.lines}</h2>
+          <div className="min-h-0 flex-1 overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
+                <tr><th className="px-4 py-3 text-start">{t.common.product}</th><th className="px-4 py-3 text-end">{t.common.quantity}</th><th className="px-4 py-3 text-end">{a.unitCost}</th><th className="px-4 py-3 text-end">{t.common.total}</th></tr>
+              </thead>
+              <tbody>
+                {p.items.map((i, k) => (
+                  <tr key={k} className="border-t border-slate-100">
+                    <td className="px-4 py-2.5"><span className="font-medium">{i.name}</span><span className="block text-xs text-slate-500">{i.reference}</span></td>
+                    <td className="px-4 py-2.5 text-end tabular-nums">{i.quantity}</td>
+                    <td className="px-4 py-2.5 text-end tabular-nums">{m(i.unitCost)}</td>
+                    <td className="px-4 py-2.5 text-end font-semibold tabular-nums">{m(i.lineTotal)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
-        <section className="card overflow-hidden">
-          <Table head={<><Th>{t.common.reference}</Th><Th>{t.common.product}</Th><Th end>{t.common.quantity}</Th><Th end>{a.unitCost}</Th><Th end>{t.common.total}</Th></>}>
-            {p.items.map((i, k) => <tr key={k}><Td muted>{i.reference}</Td><Td>{i.name}</Td><Td end>{i.quantity}</Td><Td end>{m(i.unitCost)}</Td><Td end className="font-semibold">{m(i.lineTotal)}</Td></tr>)}
-          </Table>
-          <dl className="ms-auto grid max-w-sm grid-cols-2 gap-2 border-t border-slate-100 p-5 text-sm">
-            <dt className="text-slate-500">{t.common.total}</dt><dd className="text-end text-lg font-bold">{m(p.total)}</dd>
-            <dt className="text-slate-500">{t.common.paid}</dt><dd className="text-end">{m(p.paid)}</dd>
-            <dt className="text-slate-500">{t.common.remaining}</dt><dd className={`text-end ${p.remaining ? "font-semibold text-red-700" : ""}`}>{m(p.remaining)}</dd>
-          </dl>
-        </section>
-      </main>
-    </>
+
+        <aside className="card flex flex-col gap-3 p-5 text-sm">
+          <h2 className="flex items-center gap-2 text-base font-bold"><FileText className="size-5 text-indigo-600" aria-hidden />{a.docInfo}</h2>
+          <Row k={t.common.date} v={dateFmt(p.date, lang, false)} />
+          <Row k={a.supplier} v={p.supplierId ? <Link href={`/fournisseurs/${p.supplierId}`} className="font-semibold text-indigo-700 hover:underline">{p.supplierName}</Link> : "—"} />
+          {p.supplierInvoice && <Row k={a.supplierInvoice} v={p.supplierInvoice} />}
+          {p.note && <p className="rounded-lg bg-slate-50 p-3 text-slate-600">{p.note}</p>}
+        </aside>
+      </div>
+    </main>
   );
+}
+
+function Row({ k, v }: { k: string; v: React.ReactNode }) {
+  return <div className="flex justify-between gap-3 border-b border-slate-100 pb-2"><span className="text-slate-500">{k}</span><span className="text-end">{v}</span></div>;
 }

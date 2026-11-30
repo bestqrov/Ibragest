@@ -3,15 +3,28 @@
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth";
 import { saveSettings } from "@/lib/settings";
+import { CITIES } from "@/lib/prayer";
+import { FONT_KEYS, FONT_SIZES, cleanPrinters, type FontKey } from "@/lib/fonts";
 
 export async function saveSettingsAction(_: { ok?: boolean; server?: boolean } | undefined, fd: FormData) {
   await requirePermission("admin");
+  const logo = String(fd.get("logo") ?? "");
+  if (logo && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 600_000)) return { server: true };
+  let printers: unknown = [];
+  try { printers = JSON.parse(String(fd.get("printers") ?? "[]")); } catch { /* ignoré */ }
   const s = (k: string) => String(fd.get(k) ?? "").trim().slice(0, 500);
   try {
     await saveSettings({
       companyName: s("companyName"), activity: s("activity"), address: s("address"), phone: s("phone"), taxIds: s("taxIds"),
       ticketFooter: s("ticketFooter"), allowNegativeStock: fd.get("allowNegativeStock") === "on", autoPrintTicket: fd.get("autoPrintTicket") === "on",
-      ticketWidth: fd.get("ticketWidth") === "58" ? "58" : "80",
+      ticketWidth: cleanPrinters(printers).find((p) => p.role === "ticket")?.paper === "58" ? "58" : "80",
+      vatRate: [0, 7, 10, 14, 20].includes(Number(fd.get("vatRate"))) ? Number(fd.get("vatRate")) : 0,
+      invoiceFooter: s("invoiceFooter"),
+      logo, logoOnTicket: fd.get("logoOnTicket") === "on", logoOnInvoice: fd.get("logoOnInvoice") === "on",
+      printers: cleanPrinters(printers),
+      prayerCity: s("prayerCity") in CITIES ? s("prayerCity") : "casablanca",
+      fontFamily: (FONT_KEYS as readonly string[]).includes(s("fontFamily")) ? (s("fontFamily") as FontKey) : "inter",
+      fontSize: (FONT_SIZES as readonly number[]).includes(Number(fd.get("fontSize"))) ? Number(fd.get("fontSize")) : 100,
       stockReasons: String(fd.get("stockReasons") ?? "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 50),
     });
   } catch (e) {

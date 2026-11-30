@@ -1,7 +1,7 @@
-import { Truck, Clock } from "lucide-react";
+import { Clock, FileText, Hash, Plus, Search, Truck } from "lucide-react";
 import Link from "next/link";
-import { Topbar } from "@/components/Topbar";
-import { Pager, Stat, Table, Td, Th, dateFmt, qsBuilder } from "@/components/ui";
+import { ColorTile, MainButton, PageHead, Pill, periodPresets } from "@/components/PageHead";
+import { Pager, dateFmt, qsBuilder, todayStr } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
@@ -14,37 +14,71 @@ export default async function AchatsPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const { lang, t } = await getDict();
   const a = t.purchases;
+  const P = t.expenses.presets;
   const m = (v: number) => formatMoney(v, lang);
   const r = await listPurchases({ q: sp.q, from: sp.from, to: sp.to, page: Number(sp.page) || 1 });
+  const pr = periodPresets(todayStr());
+  const blue = "border-indigo-600 bg-indigo-600 text-white";
+  const link = (o: Partial<SP>) => `/achats?${new URLSearchParams(Object.entries({ q: sp.q, from: sp.from, to: sp.to, ...o }).filter(([, v]) => v) as [string, string][])}`;
+
   return (
-    <>
-      <Topbar title={a.title} lang={lang} t={t}><Link href="/achats/new" className="btn btn-primary">+ {a.new}</Link></Topbar>
-      <main className="flex flex-col gap-4 p-5 lg:p-7">
-        <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
-          <Stat icon={Truck} accent="cyan" label={a.sumTotal} value={m(r.sumTotal)} /><Stat icon={Clock} accent="red" label={a.sumRemaining} value={m(r.sumRemaining)} tone={r.sumRemaining > 0 ? "red" : undefined} />
+    <main className="flex flex-col gap-5 p-5 lg:p-8">
+      <PageHead icon={Truck} grad="from-indigo-500 to-blue-700" title={a.title} sub={a.subtitle}>
+        <MainButton href="/achats/new" grad="from-indigo-500 to-blue-700" icon={Plus}>{a.new}</MainButton>
+      </PageHead>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <ColorTile icon={Truck} grad="from-indigo-500 to-blue-700" label={a.sumTotal} value={m(r.sumTotal)} />
+        <ColorTile icon={Hash} grad="from-slate-600 to-slate-800" label={a.count} value={String(r.total)} />
+        <ColorTile icon={Clock} grad="from-rose-500 to-red-700" label={a.sumRemaining} value={m(r.sumRemaining)} href="/fournisseurs?debt=1" />
+      </div>
+
+      <section className="card flex flex-col gap-3 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Pill href={link({ from: "", to: "" })} on={!sp.from && !sp.to} active={blue}>{t.common.all}</Pill>
+          {(["today", "month", "last", "year"] as const).map((k) => (
+            <Pill key={k} href={link({ from: pr[k][0], to: pr[k][1] })} on={sp.from === pr[k][0] && sp.to === pr[k][1]} active={blue}>{P[k]}</Pill>
+          ))}
         </div>
-        <form className="card flex flex-wrap items-end gap-3 p-3" role="search">
-          <input name="q" defaultValue={sp.q} placeholder={a.searchPh} aria-label={t.common.search} className="input min-w-0 flex-[1_1_220px]" />
-          <label className="flex flex-col gap-1 text-xs text-slate-600">{t.common.from}<input type="date" name="from" defaultValue={sp.from} className="input" /></label>
-          <label className="flex flex-col gap-1 text-xs text-slate-600">{t.common.to}<input type="date" name="to" defaultValue={sp.to} className="input" /></label>
+        <form className="flex flex-wrap items-center gap-2" role="search">
+          <div className="relative min-w-0 flex-[1_1_260px]">
+            <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input name="q" defaultValue={sp.q} placeholder={a.searchPh} aria-label={t.common.search} className="input ps-11" />
+          </div>
+          <input type="date" name="from" defaultValue={sp.from} aria-label={t.common.from} className="input w-auto" />
+          <span className="text-slate-400">→</span>
+          <input type="date" name="to" defaultValue={sp.to} aria-label={t.common.to} className="input w-auto" />
           <button className="btn">{t.common.filter}</button>
         </form>
-        <section className="card overflow-hidden">
-          <Table empty={r.rows.length === 0 && (sp.q || sp.from || sp.to ? t.common.noResult : t.common.empty)}
-            head={<><Th>{t.common.number}</Th><Th>{t.common.date}</Th><Th>{a.supplier}</Th><Th>{a.supplierInvoice}</Th><Th end>{t.common.total}</Th><Th end>{t.common.remaining}</Th></>}>
+      </section>
+
+      <section className="card overflow-hidden">
+        {r.rows.length === 0 ? <p className="py-14 text-center text-slate-500">{sp.q || sp.from || sp.to ? t.common.noResult : t.common.empty}</p> : (
+          <ul className="divide-y divide-slate-100">
             {r.rows.map((x) => (
-              <tr key={x.id} className="hover:bg-slate-50">
-                <Td className="font-medium"><Link href={`/achats/${x.id}`} className="text-brand-700 hover:underline">{x.number}</Link></Td>
-                <Td muted className="whitespace-nowrap">{dateFmt(x.date, lang, false)}</Td>
-                <Td>{x.supplierName || "—"}</Td><Td muted>{x.supplierInvoice}</Td>
-                <Td end className="font-semibold">{m(x.total)}</Td>
-                <Td end className={x.remaining > 0 ? "text-red-700" : "text-slate-400"}>{x.remaining > 0 ? m(x.remaining) : "—"}</Td>
-              </tr>
+              <li key={x.id}>
+                <Link href={`/achats/${x.id}`} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 hover:bg-slate-50 sm:grid-cols-[auto_minmax(0,1.2fr)_minmax(0,1fr)_auto_auto]">
+                  <span className="grid size-10 place-items-center rounded-lg bg-indigo-100 text-indigo-700"><FileText className="size-5" aria-hidden /></span>
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{x.number}</span>
+                    <span className="block text-xs text-slate-500">{dateFmt(x.date, lang, false)}{x.supplierInvoice && ` · ${a.supplierInvoice} ${x.supplierInvoice}`}</span>
+                  </span>
+                  <span className="hidden min-w-0 items-center gap-2 text-sm sm:flex">
+                    <Truck className="size-4 shrink-0 text-slate-400" aria-hidden /><span className="truncate">{x.supplierName || "—"}</span>
+                  </span>
+                  <span className="hidden text-end sm:block">
+                    {x.remaining > 0
+                      ? <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">{t.common.remaining} {m(x.remaining)}</span>
+                      : <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">{t.parties.settled}</span>}
+                  </span>
+                  <span className="text-end text-base font-bold tabular-nums">{m(x.total)}</span>
+                </Link>
+              </li>
             ))}
-          </Table>
-          <Pager t={t} page={r.page} pages={r.pages} total={r.total} href={qsBuilder({ q: sp.q, from: sp.from, to: sp.to })} />
-        </section>
-      </main>
-    </>
+          </ul>
+        )}
+        <Pager t={t} page={r.page} pages={r.pages} total={r.total} href={qsBuilder({ q: sp.q, from: sp.from, to: sp.to })} />
+      </section>
+    </main>
   );
 }

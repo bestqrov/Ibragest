@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckCircle2, FileText, PackageSearch, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ProductPicker, type LiteProduct } from "@/components/ProductPicker";
@@ -57,23 +58,14 @@ export function PurchaseForm({ t, lang, suppliers, today }: { t: Dict; lang: Lan
   return (
     <div className="flex flex-col gap-4">
       {err && <Notice kind="err">{err}</Notice>}
-      <section className="card grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label={a.supplier}>
-          <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className="input">
-            <option value="">{a.noSupplier}</option>
-            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
-          </select>
-        </Field>
-        <Field label={a.supplierInvoice} hint={t.common.optional}><input value={invoice} onChange={(e) => setInvoice(e.target.value)} className="input" /></Field>
-        <Field label={t.common.date}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input" /></Field>
-        <Field label={t.common.note} hint={t.common.optional}><input value={note} onChange={(e) => setNote(e.target.value)} className="input" /></Field>
-      </section>
-      <section className="card">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <section className="card flex min-h-[28rem] min-w-0 flex-col overflow-hidden">
+        <h2 className="flex items-center gap-2 border-b border-slate-100 px-4 pt-4 pb-3 font-bold"><PackageSearch className="size-5 text-indigo-600" aria-hidden />{a.lines}<span className="ms-auto rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">{rows.length}</span></h2>
         <div className="border-b border-slate-100 p-4"><ProductPicker placeholder={a.addPh} onPick={add} noResult={t.common.noResult} /></div>
         {rows.length === 0 ? <p className="px-6 py-10 text-center text-slate-500">{a.empty}</p> : (
-          <div className="overflow-x-auto">
+          <div className="min-h-0 flex-1 overflow-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
+              <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
                 <tr><th className="px-4 py-3 text-start">{t.common.product}</th><th className="px-4 py-3 text-end">{t.common.quantity}</th>
                   <th className="px-4 py-3 text-end">{a.unitCost}</th><th className="px-4 py-3 text-end">{a.newSellingPrice}</th><th className="px-4 py-3 text-end">{t.common.total}</th><th /></tr>
               </thead>
@@ -96,15 +88,36 @@ export function PurchaseForm({ t, lang, suppliers, today }: { t: Dict; lang: Lan
           </div>
         )}
       </section>
-      <section className="card ms-auto flex w-full max-w-md flex-col gap-3 p-5">
-        <div className="flex justify-between text-lg font-bold"><span>{t.common.total}</span><span className="tabular-nums">{m(total)}</span></div>
-        <Field label={a.paidNow}><input value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={centsToInput(total)} inputMode="decimal" dir="ltr" className="input" /></Field>
-        <div className={`flex justify-between text-sm ${remaining > 0 ? "font-semibold text-red-700" : "text-slate-500"}`}><span>{t.common.remaining}</span><span>{m(remaining)}</span></div>
-        <button type="button" className="btn btn-primary h-12" onClick={submit} disabled={pending || !rows.length || (remaining > 0 && !supplierId)}>
-          {pending ? t.common.saving : a.validate}
-        </button>
-        {remaining > 0 && !supplierId && <p className="text-xs text-amber-800">{a.err.supplierRequired}</p>}
-      </section>
+        <aside className="flex flex-col gap-4">
+          <section className="card flex flex-col gap-3 p-5">
+            <h2 className="flex items-center gap-2 font-bold"><FileText className="size-5 text-indigo-600" aria-hidden />{a.docInfo}</h2>
+            <Field label={a.supplier}>
+              <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className="input">
+                <option value="">{a.noSupplier}</option>
+                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
+              </select>
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={a.supplierInvoice} hint={t.common.optional}><input value={invoice} onChange={(e) => setInvoice(e.target.value)} className="input" /></Field>
+              <Field label={t.common.date}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input" /></Field>
+            </div>
+            <Field label={t.common.note} hint={t.common.optional}><input value={note} onChange={(e) => setNote(e.target.value)} className="input" /></Field>
+          </section>
+          <section className="card flex flex-col gap-3 p-5">
+            <h2 className="flex items-center gap-2 font-bold"><Wallet className="size-5 text-indigo-600" aria-hidden />{a.payment}</h2>
+            <div className="flex items-center justify-between rounded-xl bg-gradient-to-br from-indigo-500 to-blue-700 px-4 py-3 text-white shadow-md">
+              <span className="font-medium">{t.common.total}</span><span className="text-2xl font-extrabold tabular-nums">{m(total)}</span>
+            </div>
+            <Field label={a.paidNow}><input value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={centsToInput(total)} inputMode="decimal" dir="ltr" className="input" /></Field>
+            <div className={`flex justify-between text-sm ${remaining > 0 ? "font-semibold text-red-700" : "text-slate-500"}`}><span>{t.common.remaining}</span><span>{m(remaining)}</span></div>
+            <button type="button" onClick={submit} disabled={pending || !rows.length || (remaining > 0 && !supplierId)}
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-indigo-500 to-blue-700 font-semibold text-white shadow-md transition hover:shadow-lg disabled:opacity-50">
+              <CheckCircle2 className="size-5" aria-hidden />{pending ? t.common.saving : a.validate}
+            </button>
+            {remaining > 0 && !supplierId && <p className="text-xs text-amber-800">{a.err.supplierRequired}</p>}
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }

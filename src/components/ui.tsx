@@ -38,7 +38,7 @@ export function Stat({ label, value, tone, icon: Icon, accent = "slate", sub }: 
     <div className="card flex items-start gap-3 p-4 transition hover:shadow-md hover:shadow-slate-200/60">
       {Icon && <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${ACCENTS[accent]}`}><Icon className="size-5" strokeWidth={2} aria-hidden /></span>}
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-medium text-slate-500">{label}</div>
+        <div className="text-[0.8125rem] font-medium text-slate-500">{label}</div>
         <div className={`mt-0.5 truncate text-2xl font-bold tabular-nums tracking-tight ${c}`}>{value}</div>
         {sub && <div className="mt-1 text-xs text-slate-500">{sub}</div>}
       </div>

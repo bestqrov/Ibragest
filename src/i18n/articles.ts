@@ -1,5 +1,6 @@
 export const articlesFr = {
-  newProduct: "Nouveau produit", editProduct: "Fiche produit", back: "Articles",
+  newProduct: "Nouveau produit", editProduct: "Fiche produit", back: "Articles", newSub: "Remplissez la fiche puis enregistrez", summary: "Résumé", marginPct: "Taux de marge", stockState: "Stock actuel", untracked: "Stock non suivi",
+  subtitle: "Catalogue des produits, prix et stock", total: "Produits", favs: "Favoris", lowStock: "Stock bas",
   search: "Rechercher par nom, référence ou code-barres…", searchBtn: "Rechercher",
   onlyFav: "Favoris uniquement", all: "Tous",
   count: "{n} article(s)", empty: "Aucun article pour le moment.", noResult: "Aucun résultat pour cette recherche.",
@@ -29,6 +30,7 @@ export const articlesFr = {
 
 export const articlesAr: typeof articlesFr = {
   newProduct: "منتج جديد", editProduct: "بطاقة المنتج", back: "المنتجات",
+  newSub: "املأ البطاقة ثم احفظ", summary: "ملخص", marginPct: "نسبة الهامش", stockState: "المخزون الحالي", untracked: "المخزون غير متتبع", subtitle: "لائحة المنتجات والأثمنة والمخزون", total: "المنتجات", favs: "المفضلة", lowStock: "مخزون منخفض",
   search: "ابحث بالاسم أو المرجع أو الباركود…", searchBtn: "بحث",
   onlyFav: "المفضلة فقط", all: "الكل",
   count: "{n} منتج", empty: "لا توجد منتجات بعد.", noResult: "لا توجد نتائج لهذا البحث.",

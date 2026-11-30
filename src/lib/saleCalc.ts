@@ -1,5 +1,6 @@
 // Calculs partagés : le client les utilise pour l'aperçu, le serveur pour la valeur finale.
-export type CalcLine = { quantity: number; unitPrice: number };
+// discount = remise en centimes sur la ligne (toujours positive, appliquée dans le sens de la quantité).
+export type CalcLine = { quantity: number; unitPrice: number; discount?: number };
 
 export const MAX_QTY = 100000;
 
@@ -7,8 +8,13 @@ export function isValidQty(q: number) {
   return Number.isFinite(q) && q > 0 && q <= MAX_QTY && Math.round(q * 1000) === q * 1000;
 }
 
-export function lineTotal(l: CalcLine) {
+export function grossTotal(l: CalcLine) {
   return Math.round(l.quantity * l.unitPrice);
+}
+
+export function lineTotal(l: CalcLine) {
+  const d = l.discount ?? 0;
+  return grossTotal(l) - (l.quantity < 0 ? -d : d);
 }
 
 export function saleTotal(lines: CalcLine[]) {

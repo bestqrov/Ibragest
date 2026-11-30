@@ -1,8 +1,7 @@
-import { Users } from "lucide-react";
+import { ArrowLeft, Building2, FileUp, Mail, MapPin, Pencil, Phone, Plus, Receipt, Search, Truck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Topbar } from "@/components/Topbar";
-import { Badge, Notice, Pager, Stat, Table, Td, Th, dateFmt, qsBuilder, todayStr } from "@/components/ui";
+import { Notice, Pager, dateFmt, qsBuilder, todayStr } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { formatMoney } from "@/lib/money";
 import { getParty, listParties, partyLedger, type PartyKind } from "@/lib/parties";
@@ -10,54 +9,114 @@ import { PartyForm } from "./PartyForm";
 import { PaymentForm } from "./PaymentForm";
 
 const base = (k: PartyKind) => (k === "client" ? "/clients" : "/fournisseurs");
+/** Chaque module a sa couleur : rose pour les clients, orange pour les fournisseurs. */
+const THEME = {
+  client: { grad: "from-rose-500 to-red-600", soft: "bg-rose-50 text-rose-700", ring: "border-rose-600 bg-rose-600 text-white", Icon: Users },
+  supplier: { grad: "from-orange-400 to-orange-600", soft: "bg-orange-50 text-orange-700", ring: "border-orange-600 bg-orange-600 text-white", Icon: Truck },
+} as const;
+const initials = (n: string) => n.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
+
+function Header({ kind, title, sub, children }: { kind: PartyKind; title: string; sub: string; children?: React.ReactNode }) {
+  const T = THEME[kind];
+  return (
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 items-start gap-4">
+        <span className={`grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-b ${T.grad} text-white shadow-md`}><T.Icon className="size-8" aria-hidden /></span>
+        <div className="min-w-0">
+          <h1 className="truncate text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
+          <p className="mt-1 text-slate-500">{sub}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </header>
+  );
+}
 
 export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: string; debt?: string; page?: string } }) {
   const { lang, t } = await getDict();
   const L = t.parties[kind];
-  const { rows, total, page, pages, totalDebt } = await listParties(kind, { q: sp.q, debt: sp.debt === "1", page: Number(sp.page) || 1 });
+  const T = THEME[kind];
+  const r = await listParties(kind, { q: sp.q, debt: sp.debt === "1", page: Number(sp.page) || 1 });
   const m = (v: number) => formatMoney(v, lang);
+  const pill = (on: boolean) => `inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition ${on ? T.ring : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`;
+  const q: Record<string, string> = sp.q ? { q: sp.q } : {};
+
   return (
-    <>
-      <Topbar title={L.title} lang={lang} t={t}><Link href={`${base(kind)}/new`} className="btn btn-primary">+ {L.new}</Link></Topbar>
-      <main className="flex flex-col gap-4 p-5 lg:p-7">
-        <div className="grid gap-3 sm:grid-cols-2 lg:max-w-xl"><Stat icon={Users} accent="amber" label={L.debtTotal} value={m(totalDebt)} tone={totalDebt > 0 ? "red" : undefined} /></div>
-        <form className="card flex flex-wrap items-center gap-3 p-3" role="search">
-          <input name="q" defaultValue={sp.q} placeholder={t.parties.searchPh} aria-label={t.common.search} className="input min-w-0 flex-[1_1_260px]" />
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="debt" value="1" defaultChecked={sp.debt === "1"} className="size-4" /> {L.onlyDebt}</label>
-          <button className="btn">{t.common.search}</button>
+    <main className="flex flex-col gap-5 p-5 lg:p-8">
+      <Header kind={kind} title={L.title} sub={L.sub}>
+        <Link href={`/import?type=${kind === "client" ? "clients" : "suppliers"}`} className="btn h-12"><FileUp className="size-4" aria-hidden />{t.importer.button}</Link>
+        <Link href={`${base(kind)}/new`} className={`inline-flex h-12 items-center gap-2 rounded-xl bg-gradient-to-b ${T.grad} px-5 font-semibold text-white shadow-md transition hover:shadow-lg`}>
+          <Plus className="size-5" aria-hidden />{L.new}
+        </Link>
+      </Header>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Tile icon={T.Icon} grad="from-slate-600 to-slate-800" label={L.count} value={String(r.allCount)} />
+        <Tile icon={Wallet} grad={T.grad} label={L.debtTotal} value={m(r.totalDebt)} />
+        <Tile icon={Receipt} grad="from-amber-400 to-amber-600" label={L.withDebt} value={String(r.debtCount)} href={`${base(kind)}?debt=1`} />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <form className="flex min-w-0 flex-[1_1_320px] gap-2" role="search">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input name="q" defaultValue={sp.q} placeholder={t.parties.searchPh} aria-label={t.common.search} className="input h-12 ps-11" />
+          </div>
+          {sp.debt === "1" && <input type="hidden" name="debt" value="1" />}
+          <button className="btn h-12 px-5">{t.common.search}</button>
         </form>
-        <section className="card overflow-hidden">
-          <Table empty={rows.length === 0 && (sp.q || sp.debt ? t.common.noResult : t.common.empty)}
-            head={<><Th>{t.parties.code}</Th><Th>{t.parties.name}</Th><Th>{t.parties.activity}</Th><Th>{t.parties.phone}</Th><Th end>{L.balance}</Th></>}>
-            {rows.map((r) => (
-              <tr key={r.id} className="hover:bg-slate-50">
-                <Td muted>{r.code}</Td>
-                <Td className="font-medium"><Link href={`${base(kind)}/${r.id}`} className="hover:text-brand-700 hover:underline">{r.name}</Link>{!r.active && <> <Badge tone="slate">{t.parties.inactive}</Badge></>}</Td>
-                <Td>{r.activity}</Td>
-                <Td><span dir="ltr">{r.phone}</span></Td>
-                <Td end className={r.balance > 0 ? "font-semibold text-red-700" : ""}>{m(r.balance)}</Td>
-              </tr>
-            ))}
-          </Table>
-          <Pager t={t} page={page} pages={pages} total={total} href={qsBuilder({ q: sp.q, debt: sp.debt })} />
-        </section>
-      </main>
-    </>
+        <nav className="flex gap-2">
+          <Link href={`${base(kind)}?${new URLSearchParams(q)}`} className={pill(sp.debt !== "1")}>{t.parties.all}</Link>
+          <Link href={`${base(kind)}?${new URLSearchParams({ ...q, debt: "1" })}`} className={pill(sp.debt === "1")}>{L.onlyDebt}
+            <span className={`rounded-full px-1.5 text-xs ${sp.debt === "1" ? "bg-white/25" : "bg-amber-100 text-amber-900"}`}>{r.debtCount}</span></Link>
+        </nav>
+      </div>
+
+      {r.rows.length === 0 ? (
+        <div className="card flex flex-col items-center gap-3 py-16 text-slate-500">
+          <T.Icon className="size-12 text-slate-300" strokeWidth={1.4} aria-hidden />
+          <p>{sp.q || sp.debt ? t.common.noResult : L.empty}</p>
+        </div>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {r.rows.map((p) => (
+            <li key={p.id} className={`card group relative flex flex-col gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-md ${!p.active ? "opacity-60" : ""}`}>
+              <Link href={`${base(kind)}/${p.id}`} className="flex items-center gap-3 after:absolute after:inset-0 after:content-['']">
+                <span className={`grid size-12 shrink-0 place-items-center rounded-full bg-gradient-to-br ${T.grad} text-base font-bold text-white shadow`}>{initials(p.name)}</span>
+                <span className="min-w-0">
+                  <span className="block truncate font-bold group-hover:text-brand-700">{p.name}</span>
+                  <span className="block truncate text-xs text-slate-500">{p.code}{p.activity && ` · ${p.activity}`}{!p.active && ` · ${t.parties.inactive}`}</span>
+                </span>
+              </Link>
+              <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                {p.phone
+                  ? <a href={`tel:${p.phone}`} dir="ltr" className="relative z-10 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-slate-600 hover:bg-slate-100"><Phone className="size-3.5" aria-hidden />{p.phone}</a>
+                  : <span className="text-sm text-slate-400">—</span>}
+                {p.balance > 0
+                  ? <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-bold tabular-nums text-red-700">{m(p.balance)}</span>
+                  : <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">{p.balance < 0 ? m(p.balance) : t.parties.settled}</span>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="card overflow-hidden"><Pager t={t} page={r.page} pages={r.pages} total={r.total} href={qsBuilder({ q: sp.q, debt: sp.debt })} /></div>
+    </main>
   );
 }
 
 export async function PartyFormView({ kind, id }: { kind: PartyKind; id: string | null }) {
-  const { lang, t } = await getDict();
+  const { t } = await getDict();
   const party = id ? await getParty(kind, id) : null;
   if (id && !party) notFound();
   const L = t.parties[kind];
   return (
-    <>
-      <Topbar title={party ? `${t.common.edit} — ${party.name}` : L.new} lang={lang} t={t}>
-        <Link href={base(kind)} className="text-sm text-brand-700 hover:underline">{L.title}</Link>
-      </Topbar>
-      <main className="p-5 lg:p-7"><PartyForm t={t} kind={kind} party={party} /></main>
-    </>
+    <main className="flex flex-col gap-5 p-5 lg:p-8">
+      <Header kind={kind} title={party ? party.name : L.new} sub={party ? t.common.edit : L.sub}>
+        <Link href={party ? `${base(kind)}/${party.id}` : base(kind)} className="btn h-12"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{t.parties.back}</Link>
+      </Header>
+      <PartyForm t={t} kind={kind} party={party} />
+    </main>
   );
 }
 
@@ -67,56 +126,101 @@ export async function PartyDetailView({ kind, id, saved }: { kind: PartyKind; id
   if (!party) notFound();
   const ledger = await partyLedger(kind, id);
   const L = t.parties[kind];
+  const T = THEME[kind];
   const m = (v: number) => formatMoney(v, lang);
   const docHref = (type: string, did?: string) => (did ? (type === "purchase" ? `/achats/${did}` : `/ventes/${did}`) : undefined);
+
   return (
-    <>
-      <Topbar title={party.name} lang={lang} t={t}>
-        <Link href={base(kind)} className="text-sm text-brand-700 hover:underline">{L.title}</Link>
-        <Link href={`${base(kind)}/${id}/edit`} className="btn">{t.common.edit}</Link>
-      </Topbar>
-      <main className="flex flex-col gap-4 p-5 lg:p-7">
-        {saved && <Notice kind="ok">{t.common.saved}</Notice>}
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="flex min-w-0 flex-col gap-4">
-            <section className="card grid gap-x-6 gap-y-2 p-5 text-sm sm:grid-cols-2">
-              <Info k={t.parties.code} v={party.code} /><Info k={t.parties.activity} v={party.activity} />
-              <Info k={t.parties.phone} v={party.phone} ltr /><Info k={t.parties.email} v={party.email} ltr />
-              <Info k={t.parties.address} v={party.address} /><Info k={t.parties.taxIds} v={party.taxIds} />
-              {party.notes && <p className="text-slate-600 sm:col-span-2">{party.notes}</p>}
-            </section>
-            <section className="card overflow-hidden">
-              <div className="flex items-center justify-between gap-3 px-4 py-3">
-                <h2 className="font-semibold">{t.parties.ledger}</h2>
-                <span className={`text-lg font-bold ${party.balance > 0 ? "text-red-700" : ""}`}>{L.balance} : {m(party.balance)}</span>
-              </div>
-              <Table empty={ledger.length === 0 && t.common.empty}
-                head={<><Th>{t.common.date}</Th><Th>{t.common.details}</Th><Th end>{t.parties.debit}</Th><Th end>{t.parties.credit}</Th><Th end>{t.parties.runBalance}</Th></>}>
-                {ledger.map((r, i) => {
-                  const href = docHref(r.type, r.id);
-                  return (
-                    <tr key={i}>
-                      <Td muted className="whitespace-nowrap">{dateFmt(r.date, lang)}</Td>
-                      <Td>
-                        {t.parties.types[r.type]} {href ? <Link href={href} className="text-brand-700 hover:underline">{r.number}</Link> : r.number}
-                        {r.note && <span className="block text-xs text-slate-500">{r.note}</span>}
-                      </Td>
-                      <Td end>{r.debit ? m(r.debit) : ""}</Td>
-                      <Td end>{r.credit ? m(r.credit) : ""}</Td>
-                      <Td end className="font-semibold">{m(r.balance)}</Td>
-                    </tr>
-                  );
-                })}
-              </Table>
-            </section>
+    <main className="flex flex-col gap-5 p-5 lg:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href={base(kind)} className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-brand-700"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{L.title}</Link>
+        <Link href={`${base(kind)}/${id}/edit`} className="btn h-10"><Pencil className="size-4" aria-hidden />{t.common.edit}</Link>
+      </div>
+      {saved && <Notice kind="ok">{t.common.saved}</Notice>}
+
+      <div className="grid items-start gap-5 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)_360px]">
+        {/* Profil */}
+        <section className="card overflow-hidden">
+          <div className={`flex flex-col items-center gap-2 bg-gradient-to-br ${T.grad} px-5 pb-5 pt-6 text-center text-white`}>
+            <span className="grid size-20 place-items-center rounded-full bg-white/20 text-2xl font-extrabold ring-4 ring-white/30">{initials(party.name)}</span>
+            <h1 className="text-xl font-bold">{party.name}</h1>
+            <span className="text-sm text-white/80">{party.code}{party.activity && ` · ${party.activity}`}</span>
           </div>
-          <PaymentForm t={t} kind={kind} partyId={id} today={todayStr()} />
-        </div>
-      </main>
-    </>
+          <div className={`flex flex-col items-center border-b border-slate-100 py-4 ${party.balance > 0 ? "bg-red-50" : "bg-emerald-50"}`}>
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{L.balance}</span>
+            <span className={`text-3xl font-extrabold tabular-nums ${party.balance > 0 ? "text-red-700" : "text-emerald-700"}`}>{m(party.balance)}</span>
+          </div>
+          <ul className="flex flex-col gap-1 p-4 text-sm">
+            <Line icon={Phone} v={party.phone} href={party.phone ? `tel:${party.phone}` : undefined} ltr />
+            <Line icon={Mail} v={party.email} href={party.email ? `mailto:${party.email}` : undefined} ltr />
+            <Line icon={MapPin} v={party.address} />
+            <Line icon={Building2} v={party.taxIds} />
+            {party.notes && <Line icon={UserRound} v={party.notes} />}
+          </ul>
+        </section>
+
+        {/* Relevé */}
+        <section className="card flex min-w-0 flex-col overflow-hidden lg:max-h-[calc(100vh-15rem)]">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+            <h2 className="text-lg font-bold">{t.parties.ledger}</h2>
+            <span className="text-sm text-slate-500">{ledger.length}</span>
+          </div>
+          {ledger.length === 0 ? <p className="py-14 text-center text-slate-500">{t.common.empty}</p> : (
+            <div className="min-h-0 flex-1 overflow-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2.5 text-start font-semibold">{t.common.details}</th>
+                    <th className="px-4 py-2.5 text-end font-semibold">{t.parties.debit}</th>
+                    <th className="px-4 py-2.5 text-end font-semibold">{t.parties.credit}</th>
+                    <th className="px-4 py-2.5 text-end font-semibold">{t.parties.runBalance}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {[...ledger].reverse().map((r, i) => {
+                    const href = docHref(r.type, r.id);
+                    return (
+                      <tr key={i} className="hover:bg-slate-50">
+                        <td className="px-4 py-2.5">
+                          <span className="flex items-center gap-2">
+                            <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${r.type === "payment" ? "bg-emerald-100 text-emerald-700" : r.type === "cancel" ? "bg-slate-100 text-slate-600" : T.soft}`}>{t.parties.types[r.type]}</span>
+                            {href ? <Link href={href} className="font-medium text-brand-700 hover:underline">{r.number}</Link> : <span className="font-medium">{r.number}</span>}
+                          </span>
+                          <span className="mt-0.5 block text-xs text-slate-500">{dateFmt(r.date, lang)}{r.note && ` · ${r.note}`}</span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-end tabular-nums">{r.debit ? m(r.debit) : ""}</td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-end tabular-nums text-emerald-700">{r.credit ? m(r.credit) : ""}</td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-end font-bold tabular-nums">{m(r.balance)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Versement */}
+        <div className="lg:col-span-2 xl:col-span-1"><PaymentForm t={t} kind={kind} partyId={id} today={todayStr()} /></div>
+      </div>
+    </main>
   );
 }
 
-function Info({ k, v, ltr }: { k: string; v: string; ltr?: boolean }) {
-  return <div><span className="text-slate-500">{k} : </span><span dir={ltr ? "ltr" : undefined}>{v || "—"}</span></div>;
+function Tile({ icon: Icon, grad, label, value, href }: { icon: LucideIcon; grad: string; label: string; value: string; href?: string }) {
+  const body = (
+    <div className={`flex items-center gap-4 rounded-xl bg-gradient-to-br ${grad} p-4 text-white shadow-md transition ${href ? "hover:-translate-y-0.5 hover:shadow-lg" : ""}`}>
+      <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white/20"><Icon className="size-6" aria-hidden /></span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-white/85">{label}</span>
+        <span className="block truncate text-2xl font-extrabold tabular-nums">{value}</span>
+      </span>
+    </div>
+  );
+  return href ? <Link href={href}>{body}</Link> : body;
+}
+
+function Line({ icon: Icon, v, href, ltr }: { icon: LucideIcon; v: string; href?: string; ltr?: boolean }) {
+  const content = <><Icon className="size-4 shrink-0 text-slate-400" aria-hidden /><span dir={ltr ? "ltr" : undefined} className={v ? "" : "text-slate-400"}>{v || "—"}</span></>;
+  return <li>{href ? <a href={href} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">{content}</a> : <div className="flex items-center gap-3 px-2 py-2">{content}</div>}</li>;
 }

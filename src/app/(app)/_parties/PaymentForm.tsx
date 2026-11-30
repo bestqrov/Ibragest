@@ -12,7 +12,7 @@ export function PaymentForm({ t, kind, partyId, today }: { t: Dict; kind: PartyK
   const e = state?.errors ?? {};
   return (
     <form action={action} key={state?.ok} className="card flex flex-col gap-3 p-5">
-      <h2 className="font-semibold">{t.parties.payment}</h2>
+      <h2 className="flex items-center gap-2 text-lg font-bold"><span className="grid size-8 place-items-center rounded-full bg-emerald-100 text-emerald-700">+</span>{t.parties.payment}</h2>
       <input type="hidden" name="partyId" value={partyId} />
       {state?.ok && <Notice kind="ok">{fmt(t.parties.paymentDone, { n: state.ok })}</Notice>}
       {state?.server && <Notice kind="err">{t.common.serverError}</Notice>}
@@ -27,7 +27,7 @@ export function PaymentForm({ t, kind, partyId, today }: { t: Dict; kind: PartyK
       </div>
       <Field label={t.common.reference} hint={t.common.optional}><input name="reference" className="input" /></Field>
       <Field label={t.common.note} hint={t.common.optional}><input name="note" className="input" /></Field>
-      <button className="btn btn-primary" disabled={pending}>{pending ? t.common.saving : t.parties.payment}</button>
+      <button className="h-12 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-700 font-semibold text-white shadow-md transition hover:shadow-lg disabled:opacity-50" disabled={pending}>{pending ? t.common.saving : t.parties.payment}</button>
     </form>
   );
 }

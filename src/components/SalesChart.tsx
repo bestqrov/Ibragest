@@ -17,7 +17,7 @@ export function SalesChart({ days, lang, salesLabel }: { days: Day[]; lang: "fr"
   return (
     <div className="relative" dir="ltr">
       <div className="relative flex h-60 gap-2">
-        <div className="flex w-14 shrink-0 flex-col justify-between pb-6 text-end text-[11px] text-slate-500">
+        <div className="flex w-14 shrink-0 flex-col justify-between pb-6 text-end text-[0.6875rem] text-slate-500">
           {ticks.map((r) => <span key={r}>{nf.format((max * r) / 100)}</span>)}
         </div>
         <div className="relative flex-1">
@@ -42,7 +42,7 @@ export function SalesChart({ days, lang, salesLabel }: { days: Day[]; lang: "fr"
               );
             })}
           </div>
-          <div className="absolute inset-x-0 bottom-0 flex h-6 items-end gap-[2px] text-[11px] text-slate-500">
+          <div className="absolute inset-x-0 bottom-0 flex h-6 items-end gap-[2px] text-[0.6875rem] text-slate-500">
             {days.map((d, i) => (
               <span key={d.day} className={`flex-1 text-center ${i % 2 && i !== days.length - 1 ? "invisible sm:visible" : ""}`}>{Number(d.day.slice(8))}</span>
             ))}

@@ -1,14 +1,19 @@
+import type { FontKey, Printer } from "@/lib/fonts";
 import { Schema, model, models, type Model } from "mongoose";
 
 export type SettingsData = {
   companyName: string; activity: string; address: string; phone: string; taxIds: string; ticketFooter: string;
   allowNegativeStock: boolean; autoPrintTicket: boolean; ticketWidth: "58" | "80";
-  stockReasons: string[];
+  stockReasons: string[]; vatRate: number; invoiceFooter: string;
+  fontFamily: FontKey; fontSize: number;
+  logo: string; logoOnTicket: boolean; logoOnInvoice: boolean; printers: Printer[]; prayerCity: string;
 };
 
 export const DEFAULT_SETTINGS: SettingsData = {
   companyName: "", activity: "", address: "", phone: "", taxIds: "", ticketFooter: "Merci pour votre visite",
   allowNegativeStock: true, autoPrintTicket: true, ticketWidth: "80",
+  vatRate: 0, invoiceFooter: "", fontFamily: "inter", fontSize: 100,
+  logo: "", logoOnTicket: true, logoOnInvoice: true, printers: [], prayerCity: "casablanca",
   stockReasons: ["Inventaire", "Casse", "Perte", "Usage interne", "Retour client", "Retour fournisseur", "Don"],
 };
 
@@ -17,7 +22,10 @@ const settingsSchema = new Schema(
     _id: { type: String, default: "app" },
     companyName: String, activity: String, address: String, phone: String, taxIds: String, ticketFooter: String,
     allowNegativeStock: Boolean, autoPrintTicket: Boolean, ticketWidth: { type: String, enum: ["58", "80"] },
-    stockReasons: [String],
+    stockReasons: [String], vatRate: Number, invoiceFooter: String, fontFamily: String, fontSize: Number,
+    logo: String, logoOnTicket: Boolean, logoOnInvoice: Boolean,
+    prayerCity: String,
+    printers: [{ _id: false, name: String, role: String, paper: String, copies: Number }],
   },
   { timestamps: true },
 );

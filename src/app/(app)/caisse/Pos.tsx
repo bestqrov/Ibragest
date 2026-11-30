@@ -8,13 +8,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { fmt, type Dict, type Lang } from "@/i18n/dictionaries";
 import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import { PAY_METHODS, type PayMethod } from "@/lib/payMethods";
-import { isValidQty, lineTotal, saleTotal } from "@/lib/saleCalc";
+import { grossTotal, isValidQty, lineTotal, saleTotal } from "@/lib/saleCalc";
 import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
   catalogAction, checkoutAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, searchAction,
 } from "./actions";
 
-type Line = PosProduct & { quantity: number };
+type Line = PosProduct & { quantity: number; discount: number };
 type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string } | null;
 type ClientOpt = { id: string; name: string; code: string; balance: number };
 
@@ -91,10 +91,10 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const add = (p: PosProduct, qty = 1) => {
     setMsg(null);
     setLines((ls) => {
-      const i = ls.findIndex((l) => l.productId === p.productId && l.unitPrice === p.unitPrice);
+      const i = ls.findIndex((l) => l.productId === p.productId && l.unitPrice === p.unitPrice && !l.discount);
       if (i >= 0) { setSel(i); return ls.map((l, j) => (j === i ? { ...l, quantity: l.quantity + qty } : l)); }
       setSel(ls.length);
-      return [...ls, { ...p, quantity: qty }];
+      return [...ls, { ...p, quantity: qty, discount: 0 }];
     });
   };
 
@@ -121,6 +121,14 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     if (!pad || v === null) return setMsg({ kind: "err", text: c.err.badNumber });
     setLines(lines.map((l, i) => (i === sel ? { ...l, unitPrice: v } : l))); setPad(""); setMsg(null);
   };
+  const applyDiscount = () => {
+    if (!canEditPrice) return setMsg({ kind: "err", text: c.err.priceLocked });
+    if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
+    const v = pad ? parseMoney(pad) : 0;
+    const l = lines[sel];
+    if (v === null || v > grossTotal(l)) return setMsg({ kind: "err", text: c.err.badNumber });
+    setLines(lines.map((x, i) => (i === sel ? { ...x, discount: v } : x))); setPad(""); setMsg(null);
+  };
   const press = (k: string) => {
     if (k === "c") return setPad("");
     if (k === "<") return setPad((p) => p.slice(0, -1));
@@ -133,7 +141,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     setLines(next); setSel(Math.min(sel, next.length - 1));
   };
   const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setVersement(""); setMethod("cash"); setIsReturn(false); };
-  const payload = () => lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice }));
+  const payload = () => lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount }));
 
   const pause = () => start(async () => {
     if (!lines.length) return;
@@ -190,9 +198,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const dateStr = now ? now.toLocaleDateString(lang === "ar" ? "ar-MA" : "fr-MA", { numberingSystem: "latn" }) : "";
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#161a26] text-slate-100">
+    <div className="theme-fixed flex min-h-screen flex-col lg:h-screen lg:overflow-hidden bg-[#161a26] text-slate-100">
       {/* ── En-tête ───────────────────────────────────────── */}
-      <header className="flex flex-wrap items-center gap-x-8 gap-y-3 border-b border-white/5 bg-[#1c2131] px-4 py-3">
+      <header className="flex flex-wrap items-center gap-x-8 gap-y-3 border-b border-white/5 bg-[#1c2131] px-3 py-2 lg:px-4">
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <Link href="/" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-slate-300 hover:bg-white/10" title={V.back}>
@@ -205,8 +213,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             </form>
           </div>
           <div className="flex items-baseline gap-4">
-            <span className="text-3xl font-bold text-slate-300 sm:text-4xl">{V.total} :</span>
-            <span className={`text-4xl font-extrabold tabular-nums sm:text-5xl ${isReturn ? "text-amber-400" : "text-green-400"}`}>{isReturn && total ? "− " : ""}{money(total)}</span>
+            <span className="text-2xl font-bold text-slate-300 sm:text-3xl xl:text-4xl">{V.total} :</span>
+            <span className={`text-3xl font-extrabold tabular-nums sm:text-4xl xl:text-5xl ${isReturn ? "text-amber-400" : "text-green-400"}`}>{isReturn && total ? "− " : ""}{money(total)}</span>
           </div>
         </div>
         <div className="ms-auto flex flex-col items-end gap-2">
@@ -217,7 +225,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           <div className="flex items-center gap-2">
             <label htmlFor="client" className="text-xs text-slate-400">{c.client}</label>
             <select id="client" value={clientId} onChange={(e) => setClientId(e.target.value)}
-              className="h-9 w-56 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:text-slate-900">
+              className="h-9 w-40 sm:w-56 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:text-slate-900">
               <option value="">{c.counter}</option>
               {clients.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.code}){x.balance > 0 ? ` — ${money(x.balance)}` : ""}</option>)}
             </select>
@@ -231,9 +239,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
       </header>
 
       {/* ── Corps : articles | pavé | vente ────────────────── */}
-      <div className="grid flex-1 gap-3 p-3 lg:grid-cols-[minmax(300px,30%)_220px_minmax(0,1fr)]">
+      <div className="grid flex-1 gap-2 p-2 md:grid-cols-[minmax(0,1fr)_200px] lg:min-h-0 lg:grid-cols-[minmax(240px,28%)_minmax(180px,200px)_minmax(0,1fr)] xl:gap-3 xl:p-3 xl:grid-cols-[minmax(300px,30%)_220px_minmax(0,1fr)]">
         {/* Colonne gauche : code-barres + liste des articles */}
-        <section className="flex min-h-0 flex-col gap-2 rounded-xl bg-[#1f2436] p-3">
+        <section className="flex min-h-0 flex-col md:max-lg:max-h-[70vh] gap-2 rounded-xl bg-[#1f2436] p-3">
           <form onSubmit={onScan} className="flex items-center gap-2">
             <input ref={scanRef} autoFocus value={scan} onChange={(e) => setScan(e.target.value)} placeholder={c.barcode} aria-label={c.barcode}
               autoComplete="off" className="h-11 flex-1 rounded-md bg-slate-100 px-3 text-lg font-semibold text-slate-900 placeholder:text-slate-400" />
@@ -260,8 +268,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             </select>
             <label className="flex items-center gap-1.5 text-sm text-amber-300"><input type="checkbox" checked={fav} onChange={(e) => setFav(e.target.checked)} className="size-4" />{c.favorites}</label>
           </div>
-          <div className="min-h-64 flex-1 overflow-auto rounded-md bg-slate-50 text-slate-900 lg:max-h-[calc(100vh-330px)]">
-            <table className="w-full text-[13px]">
+          <div className="min-h-48 flex-1 overflow-auto rounded-md bg-slate-50 text-slate-900 lg:min-h-0">
+            <table className="w-full text-[0.8125rem]">
               <thead className="sticky top-0 bg-slate-200 text-xs text-slate-700">
                 <tr>
                   <th className="px-2 py-2 text-start">{V.article}</th>
@@ -286,38 +294,39 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
         </section>
 
         {/* Colonne centrale : pavé d'actions */}
-        <section className="grid content-start grid-cols-3 gap-1.5 rounded-xl bg-[#1f2436] p-2">
+        <section className="grid content-start grid-cols-3 gap-1.5 lg:min-h-0 lg:overflow-y-auto rounded-xl bg-[#1f2436] p-2">
           <button type="button" onClick={openEncaisser} disabled={!lines.length}
-            className={`col-span-3 flex h-16 flex-col items-center justify-center gap-0.5 rounded-lg font-semibold ${PAD}`}>
+            className={`col-span-3 flex h-[clamp(2.75rem,7vh,4rem)] flex-col items-center justify-center gap-0.5 rounded-lg font-semibold ${PAD}`}>
             <span>{c.encaisser}</span><Wallet className="size-5 text-amber-300" aria-hidden />
           </button>
-          <button type="button" onClick={applyQty} className={`h-14 rounded-lg text-lg font-bold ${PAD}`}>{c.qty}</button>
-          <button type="button" onClick={applyPrice} disabled={!canEditPrice} title={canEditPrice ? undefined : c.priceNoPerm} className={`h-14 rounded-lg text-lg font-bold ${PAD}`}>{c.price}</button>
+          <button type="button" onClick={applyQty} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.qty}</button>
+          <button type="button" onClick={applyPrice} disabled={!canEditPrice} title={canEditPrice ? undefined : c.priceNoPerm} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.price}</button>
           {canAddProduct
-            ? <Link href="/articles/new" target="_blank" title={V.newProduct} aria-label={V.newProduct} className={`grid h-14 place-items-center rounded-lg ${PAD}`}><FilePlus2 className="size-7 text-green-400" aria-hidden /></Link>
-            : <span className={`h-14 rounded-lg ${PAD} opacity-40`} aria-hidden />}
-          <button type="button" onClick={quickValidate} disabled={!lines.length || pending} title={V.validate} aria-label={V.validate} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><Check className="size-10" strokeWidth={3} aria-hidden /></button>
-          <Link href="/ventes" target="_blank" title={V.salesList} aria-label={V.salesList} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><List className="size-9" aria-hidden /></Link>
-          <Link href={clientId ? `/clients/${clientId}` : "/clients"} target="_blank" title={V.clientCard} aria-label={V.clientCard} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><Contact className="size-9" aria-hidden /></Link>
-          <button type="button" onClick={() => setSel((s) => Math.max(0, s - 1))} disabled={!lines.length} aria-label={c.up} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><ChevronsLeft className="size-10 rtl:rotate-180" aria-hidden /></button>
-          <button type="button" onClick={pause} disabled={!lines.length || pending || isReturn} aria-label={c.pause} title={c.pause} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><Pause className="size-10" fill="currentColor" aria-hidden /></button>
-          <button type="button" onClick={() => setSel((s) => Math.min(lines.length - 1, s + 1))} disabled={!lines.length} aria-label={c.down} className={`grid h-16 place-items-center rounded-lg ${PAD}`}><ChevronsRight className="size-10 rtl:rotate-180" aria-hidden /></button>
-          <button type="button" onClick={removeSel} disabled={sel < 0} aria-label={c.del} title={c.del} className={`grid h-14 place-items-center rounded-lg ${PAD}`}><Trash2 className="size-8" aria-hidden /></button>
+            ? <Link href="/articles/new" target="_blank" title={V.newProduct} aria-label={V.newProduct} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><FilePlus2 className="size-7 text-green-400" aria-hidden /></Link>
+            : <span className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg ${PAD} opacity-40`} aria-hidden />}
+          <button type="button" onClick={quickValidate} disabled={!lines.length || pending} title={V.validate} aria-label={V.validate} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Check className="size-10" strokeWidth={3} aria-hidden /></button>
+          <Link href="/ventes" target="_blank" title={V.salesList} aria-label={V.salesList} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><List className="size-9" aria-hidden /></Link>
+          <Link href={clientId ? `/clients/${clientId}` : "/clients"} target="_blank" title={V.clientCard} aria-label={V.clientCard} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Contact className="size-9" aria-hidden /></Link>
+          <button type="button" onClick={() => setSel((s) => Math.max(0, s - 1))} disabled={!lines.length} aria-label={c.up} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsLeft className="size-10 rtl:rotate-180" aria-hidden /></button>
+          <button type="button" onClick={pause} disabled={!lines.length || pending || isReturn} aria-label={c.pause} title={c.pause} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Pause className="size-10" fill="currentColor" aria-hidden /></button>
+          <button type="button" onClick={() => setSel((s) => Math.min(lines.length - 1, s + 1))} disabled={!lines.length} aria-label={c.down} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsRight className="size-10 rtl:rotate-180" aria-hidden /></button>
+          <button type="button" onClick={removeSel} disabled={sel < 0} aria-label={c.del} title={c.del} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Trash2 className="size-8" aria-hidden /></button>
+          <button type="button" onClick={applyDiscount} disabled={!canEditPrice || sel < 0} title={V.remiseHint} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-sm font-bold ${PAD}`}>{V.remise}</button>
           <button type="button" onClick={() => { reset(); setMsg(null); }} disabled={!lines.length && !heldId} aria-label={V.clearCart} title={V.clearCart}
-            className={`col-span-2 grid h-14 place-items-center rounded-lg ${PAD}`}><Recycle className="size-8" aria-hidden /></button>
-          <output className="col-span-3 mt-1 flex h-11 items-center justify-end rounded-lg bg-black/40 px-3 font-mono text-2xl text-green-300" dir="ltr" aria-live="polite">{pad || "0"}</output>
+            className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Recycle className="size-8" aria-hidden /></button>
+          <output className="col-span-3 mt-1 flex h-[clamp(2.25rem,4.5vh,2.75rem)] items-center justify-end rounded-lg bg-black/40 px-3 font-mono text-2xl text-green-300" dir="ltr" aria-live="polite">{pad || "0"}</output>
           {["7", "8", "9", "4", "5", "6", "1", "2", "3"].map((k) => (
-            <button key={k} type="button" onClick={() => press(k)} className={`h-14 rounded-lg text-3xl font-semibold ${PAD}`}>{k}</button>
+            <button key={k} type="button" onClick={() => press(k)} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-2xl xl:text-3xl font-semibold ${PAD}`}>{k}</button>
           ))}
-          <button type="button" onClick={() => press(",")} className={`h-14 rounded-lg text-3xl font-semibold ${PAD}`}>,</button>
-          <button type="button" onClick={() => press("0")} className={`h-14 rounded-lg text-3xl font-semibold ${PAD}`}>0</button>
-          <button type="button" onClick={() => press("c")} aria-label={V.clearPad} className={`h-14 rounded-lg text-3xl font-semibold ${PAD}`}>c</button>
-          <button type="button" onClick={() => press("<")} aria-label={V.backspace} className={`col-span-3 grid h-11 place-items-center rounded-lg ${PAD}`}><Delete className="size-6 rtl:-scale-x-100" aria-hidden /></button>
+          <button type="button" onClick={() => press(",")} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-2xl xl:text-3xl font-semibold ${PAD}`}>,</button>
+          <button type="button" onClick={() => press("0")} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-2xl xl:text-3xl font-semibold ${PAD}`}>0</button>
+          <button type="button" onClick={() => press("c")} aria-label={V.clearPad} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-2xl xl:text-3xl font-semibold ${PAD}`}>c</button>
+          <button type="button" onClick={() => press("<")} aria-label={V.backspace} className={`col-span-3 grid h-[clamp(2.25rem,4.5vh,2.75rem)] place-items-center rounded-lg ${PAD}`}><Delete className="size-6 rtl:-scale-x-100" aria-hidden /></button>
         </section>
 
         {/* Colonne droite : lignes de la vente, bons en attente, versement */}
-        <section className="flex min-h-0 flex-col gap-3">
-          <div className="min-h-64 flex-1 overflow-auto rounded-xl bg-slate-50 text-slate-900 lg:max-h-[calc(100vh-420px)]">
+        <section className="flex min-h-0 flex-col gap-2 md:col-span-2 lg:col-span-1 xl:gap-3">
+          <div className="min-h-48 flex-1 overflow-auto rounded-xl bg-slate-50 text-slate-900 lg:min-h-0">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-[#2b2350] text-xs text-white">
                 <tr>
@@ -326,10 +335,11 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                   <th className="px-3 py-2.5 text-start">{V.designation}</th>
                   <th className="px-3 py-2.5 text-end">{V.selling}</th>
                   <th className="px-3 py-2.5 text-end">{V.total}</th>
+                  <th className="px-3 py-2.5 text-end">{V.remise}</th>
                 </tr>
               </thead>
               <tbody>
-                {lines.length === 0 && <tr><td colSpan={5} className="px-3 py-12 text-center text-slate-500">{c.emptyCart}</td></tr>}
+                {lines.length === 0 && <tr><td colSpan={6} className="px-3 py-12 text-center text-slate-500">{c.emptyCart}</td></tr>}
                 {lines.map((l, i) => {
                   const low = l.stockTracked && l.quantity > l.available;
                   const colis = l.packQuantity > 1 ? Math.floor(l.quantity / l.packQuantity) : null;
@@ -341,6 +351,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                       <td className="px-3 py-2">{l.name}{low && <span className={`block text-xs ${i === sel ? "text-amber-200" : "text-amber-700"}`}>{fmt(c.stockLow, { n: String(l.available) })}</span>}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">{money(l.unitPrice)}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-end font-semibold tabular-nums">{money(lineTotal(l))}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">{l.discount ? money(l.discount) : "—"}</td>
                     </tr>
                   );
                 })}
@@ -351,7 +362,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           <div className="rounded-xl border border-white/10 bg-[#1f2436] p-3">
             <h2 className="mb-2 text-sm font-semibold">{c.held}</h2>
             {held.length === 0 ? <p className="py-3 text-center text-sm text-slate-500">{V.heldEmpty}</p> : (
-              <ul className="flex max-h-28 flex-wrap gap-2 overflow-y-auto">
+              <ul className="flex max-h-20 flex-wrap gap-2 overflow-y-auto">
                 {held.map((h) => (
                   <li key={h.id} className={`flex items-center gap-1 rounded-lg ps-3 ${h.id === heldId ? "bg-blue-600" : "bg-white/10"}`}>
                     <button type="button" onClick={() => resume(h.id)} disabled={pending || h.id === heldId} className="py-1.5 text-start text-xs">
@@ -382,11 +393,11 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
               </div>
               <span className="text-sm font-semibold text-amber-400">{userName}</span>
             </div>
-            <dl className="grid min-w-72 grid-cols-[auto_1fr] items-center gap-x-6 gap-y-1 text-xl font-bold">
+            <dl className="grid w-full grid-cols-[auto_1fr] items-center gap-x-6 gap-y-1 text-lg sm:w-auto sm:min-w-64 xl:text-xl font-bold">
               <dt>{c.pay.versement} :</dt>
               <dd className="text-end">
                 <input value={versement} onChange={(e) => setVersement(e.target.value)} placeholder={centsToInput(total)} inputMode="decimal" dir="ltr"
-                  aria-label={c.pay.versement} className="w-40 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-end text-xl font-bold text-green-400 placeholder:text-green-400/60" />
+                  aria-label={c.pay.versement} className="w-32 xl:w-40 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-end text-xl font-bold text-green-400 placeholder:text-green-400/60" />
               </dd>
               <dt>{c.pay.rendu} :</dt><dd className="text-end tabular-nums text-green-400">{money(rendu)}</dd>
               <dt>{c.pay.reste} :</dt><dd className={`text-end tabular-nums ${reste > 0 ? "text-amber-400" : "text-green-400"}`}>{money(reste)}</dd>

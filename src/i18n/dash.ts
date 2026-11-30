@@ -8,7 +8,7 @@ export const dashFr = {
   newExpense: "Nouvelle dépense", newClient: "Nouveau client", held: "bon(s) en attente", allGood: "Aucun produit en alerte.",
   noSales: "Aucune vente pour le moment.", profitNote: "Bénéfice = marge sur ventes − dépenses", counter: "Comptoir",
   credit: "dont crédit", payments: "dont versements clients", products: "produit(s)", noData: "Aucune donnée.",
-  board: "Tableau de bord", sale: "Vente", details: "Détails du jour et du mois",
+  board: "Tableau de bord", sale: "Vente", expense: "Dépense", cash: "Caisse", details: "Détails du jour et du mois",
 };
 
 export const dashAr: typeof dashFr = {
@@ -21,5 +21,5 @@ export const dashAr: typeof dashFr = {
   newExpense: "مصروف جديد", newClient: "زبون جديد", held: "بون معلق", allGood: "لا توجد منتجات في حد التنبيه.",
   noSales: "لا توجد مبيعات بعد.", profitNote: "الربح = هامش المبيعات − المصاريف", counter: "زبون عابر",
   credit: "منها بالدين", payments: "منها دفعات الزبناء", products: "منتج", noData: "لا توجد بيانات.",
-  board: "لوحة القيادة", sale: "بيع", details: "تفاصيل اليوم والشهر",
+  board: "لوحة القيادة", sale: "بيع", expense: "مصروف", cash: "الصندوق", details: "تفاصيل اليوم والشهر",
 };

@@ -1,4 +1,5 @@
 import { dashAr, dashFr } from "./dash";
+import { importerAr, importerFr, labelsAr, labelsFr } from "./tools";
 import { commonAr, commonFr } from "./common";
 import { modulesAr, modulesFr } from "./modules";
 import { caisseAr, caisseFr } from "./caisse";
@@ -21,12 +22,13 @@ const fr = {
   },
   modules: {
     caisse: "Caisse", ventes: "Ventes", achats: "Achats", clients: "Clients", fournisseurs: "Fournisseurs",
-    articles: "Articles", stock: "Stock", "entree-stock": "Entrée en stock", "sortie-stock": "Sortie de stock",
+    articles: "Produits", stock: "Stock", "entree-stock": "Entrée en stock", "sortie-stock": "Sortie de stock",
     depenses: "Dépenses", statistiques: "Statistiques", utilisateurs: "Utilisateurs", parametres: "Paramètres", "a-propos": "À propos",
   } satisfies Record<ModuleKey, string>,
   home: { title: "Accueil", welcome: "Bienvenue, {name}", subtitle: "Choisissez un module pour commencer.", todaySales: "Ventes du jour", todayCount: "Nombre de ventes aujourd'hui" },
   wip: { title: "Module en cours de construction", body: "Cette partie sera disponible dans une prochaine étape." },
-  about: { version: "Version", body: "Application cloud de gestion commerciale : caisse, articles, stock, achats, ventes et dépenses." },
+  theme: { dark: "Mode sombre", light: "Mode clair", next: "Prochaine prière" },
+  about: { version: "Version", rights: "Tous droits réservés", body: "Application cloud de gestion commerciale : caisse, articles, stock, achats, ventes et dépenses." },
   login: {
     title: "Connexion", subtitle: "Entrez vos identifiants pour continuer.", username: "Nom d'utilisateur",
     password: "Mot de passe", submit: "Se connecter", pending: "Connexion…",
@@ -43,6 +45,8 @@ const fr = {
   articles: articlesFr,
   caisse: caisseFr,
   dash: dashFr,
+  labels: labelsFr,
+  importer: importerFr,
   common: commonFr,
   ...modulesFr,
 };
@@ -62,7 +66,8 @@ const ar: Dict = {
   },
   home: { title: "الرئيسية", welcome: "مرحباً، {name}", subtitle: "اختر وحدة للبدء.", todaySales: "مبيعات اليوم", todayCount: "عدد البيوع اليوم" },
   wip: { title: "هذه الوحدة قيد الإنجاز", body: "سيتم توفير هذا الجزء في مرحلة قادمة." },
-  about: { version: "الإصدار", body: "تطبيق سحابي للتسيير التجاري: الصندوق، المنتجات، المخزون، المشتريات، المبيعات والمصاريف." },
+  theme: { dark: "الوضع الليلي", light: "الوضع النهاري", next: "الصلاة القادمة" },
+  about: { version: "الإصدار", rights: "جميع الحقوق محفوظة", body: "تطبيق سحابي للتسيير التجاري: الصندوق، المنتجات، المخزون، المشتريات، المبيعات والمصاريف." },
   login: {
     title: "تسجيل الدخول", subtitle: "أدخل بيانات الدخول للمتابعة.", username: "اسم المستخدم",
     password: "كلمة المرور", submit: "دخول", pending: "جارٍ الدخول…",
@@ -79,6 +84,8 @@ const ar: Dict = {
   articles: articlesAr,
   caisse: caisseAr,
   dash: dashAr,
+  labels: labelsAr,
+  importer: importerAr,
   common: commonAr,
   ...modulesAr,
 };

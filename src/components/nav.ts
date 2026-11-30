@@ -9,6 +9,9 @@ export const NAV_GROUPS: { label: keyof Dict["nav"] | null; items: ModuleKey[] }
   { label: "groupAdmin", items: ["utilisateurs", "parametres", "a-propos"] },
 ];
 
+/** Modules de la barre d'outils du haut, dans l'ordre de l'ancien Gesfots. Les autres restent accessibles depuis le tableau de bord. */
+export const TOP_BAR: ModuleKey[] = ["articles", "ventes", "achats", "clients", "fournisseurs", "stock", "depenses", "caisse", "statistiques", "parametres", "utilisateurs", "a-propos"];
+
 /** Droit requis pour voir chaque module (absent = tout utilisateur connecté). */
 export const MODULE_ACCESS: Partial<Record<ModuleKey, Permission | "admin">> = {
   achats: "managePurchases", fournisseurs: "managePurchases", depenses: "manageExpenses",

@@ -1,5 +1,6 @@
+import { ArrowLeft, PackagePlus } from "lucide-react";
 import Link from "next/link";
-import { Topbar } from "@/components/Topbar";
+import { PageHead } from "@/components/PageHead";
 import { getDict } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { listFamilies } from "@/lib/products";
@@ -7,14 +8,13 @@ import { ProductForm } from "../ProductForm";
 
 export default async function NewProductPage() {
   await requirePermission("manageProducts");
-  const { lang, t } = await getDict();
-  const families = await listFamilies();
+  const [{ t }, families] = await Promise.all([getDict(), listFamilies()]);
   return (
-    <>
-      <Topbar title={t.articles.newProduct} lang={lang} t={t}>
-        <Link href="/articles" className="text-sm text-brand-700 hover:underline">{t.articles.back}</Link>
-      </Topbar>
-      <main className="p-5 lg:p-7"><ProductForm t={t} product={null} families={families} saved={false} /></main>
-    </>
+    <main className="flex flex-col gap-5 p-5 lg:p-8">
+      <PageHead icon={PackagePlus} grad="from-violet-500 to-purple-700" title={t.articles.newProduct} sub={t.articles.newSub}>
+        <Link href="/articles" className="btn h-12"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{t.articles.back}</Link>
+      </PageHead>
+      <ProductForm t={t} product={null} families={families} saved={false} />
+    </main>
   );
 }

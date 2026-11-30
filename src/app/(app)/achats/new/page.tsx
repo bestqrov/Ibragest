@@ -1,5 +1,6 @@
+import { ArrowLeft, Truck } from "lucide-react";
 import Link from "next/link";
-import { Topbar } from "@/components/Topbar";
+import { PageHead } from "@/components/PageHead";
 import { todayStr } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
@@ -10,9 +11,11 @@ export default async function NewPurchasePage() {
   await requirePermission("managePurchases");
   const [{ lang, t }, suppliers] = await Promise.all([getDict(), partyOptions("supplier")]);
   return (
-    <>
-      <Topbar title={t.purchases.new} lang={lang} t={t}><Link href="/achats" className="text-sm text-brand-700 hover:underline">{t.purchases.title}</Link></Topbar>
-      <main className="p-5 lg:p-7"><PurchaseForm t={t} lang={lang} suppliers={suppliers} today={todayStr()} /></main>
-    </>
+    <main className="flex flex-col gap-5 p-5 lg:p-8">
+      <PageHead icon={Truck} grad="from-indigo-500 to-blue-700" title={t.purchases.new} sub={t.purchases.newSub}>
+        <Link href="/achats" className="btn h-12"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{t.purchases.back}</Link>
+      </PageHead>
+      <PurchaseForm t={t} lang={lang} suppliers={suppliers} today={todayStr()} />
+    </main>
   );
 }

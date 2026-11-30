@@ -4,7 +4,7 @@ import { connectDB } from "./db";
 import { nextNumber } from "./counter";
 import { getSettings } from "./settings";
 import { applyStock, InsufficientStockError } from "./stock";
-import { isValidQty, lineTotal, saleTotal } from "./saleCalc";
+import { grossTotal, isValidQty, lineTotal, saleTotal } from "./saleCalc";
 import type { CurrentUser } from "./auth";
 import { Party } from "@/models/Party";
 import { Product } from "@/models/Product";
@@ -17,7 +17,7 @@ export type PosProduct = {
   productId: string; reference: string; name: string; unitPrice: number; stockTracked: boolean; available: number;
   packQuantity: number; purchasePrice?: number;
 };
-export type CartLineInput = { productId: string; quantity: number; unitPrice: number };
+export type CartLineInput = { productId: string; quantity: number; unitPrice: number; discount?: number };
 export type HeldSummary = { id: string; date: string; total: number; count: number; clientName: string; by: string };
 export type SaleError =
   | "empty" | "invalidLine" | "productNotFound" | "insufficientPayment" | "invalidPayment"
@@ -79,6 +79,8 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], session?: m
   for (const l of lines) {
     if (!Types.ObjectId.isValid(l.productId) || !isValidQty(l.quantity) || !Number.isInteger(l.unitPrice) || l.unitPrice < 0 || l.unitPrice > 1e10)
       return { error: "invalidLine" as const };
+    const d = l.discount ?? 0;
+    if (!Number.isInteger(d) || d < 0 || d > grossTotal(l)) return { error: "invalidLine" as const };
   }
   const ids = [...new Set(lines.map((l) => l.productId))].map((id) => new Types.ObjectId(id));
   const products = await Product.find({ _id: { $in: ids } }, FIELDS).session(session ?? null).lean<ProductLean[]>();
@@ -87,10 +89,11 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], session?: m
   for (const l of lines) {
     const p = byId.get(l.productId);
     if (!p) return { error: "productNotFound" as const };
-    if (l.unitPrice !== p.sellingPrice && !user.permissions.editPrice) return { error: "priceLocked" as const };
+    const discount = l.discount ?? 0;
+    if ((l.unitPrice !== p.sellingPrice || discount > 0) && !user.permissions.editPrice) return { error: "priceLocked" as const };
     items.push({
       productId: p._id, reference: p.reference, name: p.name, quantity: l.quantity,
-      unitPrice: l.unitPrice, unitCost: p.purchasePrice ?? 0, lineTotal: lineTotal(l),
+      unitPrice: l.unitPrice, discount, unitCost: p.purchasePrice ?? 0, lineTotal: lineTotal({ ...l, discount }),
     });
   }
   return { items };
@@ -141,7 +144,7 @@ export async function openHeld(id: string) {
   const byId = new Map(prods.map((p) => [String(p._id), p]));
   const lines = d.items
     .filter((i) => byId.has(String(i.productId)))
-    .map((i) => ({ ...toPos(byId.get(String(i.productId))!), quantity: i.quantity, unitPrice: i.unitPrice }));
+    .map((i) => ({ ...toPos(byId.get(String(i.productId))!), quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0 }));
   return { id, lines, client: d.clientId ? { id: String(d.clientId), name: d.clientName ?? "" } : null };
 }
 
@@ -284,6 +287,20 @@ export async function listSales(f: { q?: string; from?: string; to?: string; sta
   return { rows, total, page, pages, sumTotal: sums[0]?.total ?? 0, sumReste: sums[0]?.reste ?? 0 };
 }
 
+/** Numéro de facture séquentiel par année (F2026-0001), attribué une seule fois à la première impression. */
+export async function ensureInvoiceNumber(id: string) {
+  if (!Types.ObjectId.isValid(id)) return null;
+  await connectDB();
+  const s = await Sale.findOne({ _id: id, status: "completed" }, "invoiceNumber date kind").lean();
+  if (!s) return null;
+  if (s.invoiceNumber) return s.invoiceNumber;
+  const year = s.date.getFullYear();
+  const isReturn = s.kind === "return";
+  const num = await nextNumber(`${isReturn ? "avoir" : "invoice"}-${year}`, `${isReturn ? "AV" : "F"}${year}-`, undefined, 4);
+  const r = await Sale.findOneAndUpdate({ _id: id, invoiceNumber: { $exists: false } }, { $set: { invoiceNumber: num } }, { returnDocument: "after" }).lean();
+  return r?.invoiceNumber ?? (await Sale.findById(id, "invoiceNumber").lean())?.invoiceNumber ?? null;
+}
+
 export async function getSale(id: string) {
   if (!Types.ObjectId.isValid(id)) return null;
   await connectDB();
@@ -292,7 +309,7 @@ export async function getSale(id: string) {
   return {
     id: String(d._id), saleNumber: d.saleNumber ?? "", date: d.date.toISOString(), status: d.status, isReturn: d.kind === "return",
     clientId: d.clientId ? String(d.clientId) : null, clientName: d.clientName ?? "", by: d.createdByName ?? "",
-    items: d.items.map((i) => ({ reference: i.reference, name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, lineTotal: i.lineTotal })),
+    items: d.items.map((i) => ({ reference: i.reference, name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0, lineTotal: i.lineTotal })),
     total: d.total, payment: {
       versement: d.payment?.versement ?? 0, paid: d.payment?.paid ?? 0, rendu: d.payment?.rendu ?? 0,
       reste: d.payment?.reste ?? 0, method: d.payment?.method ?? "cash",

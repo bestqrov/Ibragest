@@ -1,6 +1,7 @@
 import { Receipt, Hash, ShoppingBag, Banknote, TrendingUp, Wallet, Scale, Truck, Clock, Users, Factory } from "lucide-react";
 import Link from "next/link";
 import { Topbar } from "@/components/Topbar";
+import { DashboardDetails } from "@/components/DashboardDetails";
 import { Stat, Table, Td, Th, todayStr } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { can, requirePermission } from "@/lib/auth";
@@ -86,6 +87,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
             </ul>
           </section>
         </div>
+        <DashboardDetails user={user} lang={lang} t={t} />
       </main>
     </>
   );

@@ -21,6 +21,10 @@ export default async function SalePage({ params, searchParams }: { params: Promi
       <Topbar title={`${t.ticket.title} ${sale.saleNumber}`} lang={lang} t={t}>
         <Link href="/ventes" className="text-sm text-brand-700 hover:underline">{s.title}</Link>
         <a href={`/ticket/${sale.id}`} target="_blank" className="btn">{s.reprint}</a>
+        {sale.status === "completed" && <>
+          <a href={`/facture/${sale.id}`} target="_blank" className="btn">{t.ticket.printInvoice}</a>
+          <a href={`/facture/${sale.id}?type=bl`} target="_blank" className="btn">{t.ticket.printBL}</a>
+        </>}
         {user.role === "admin" && sale.status === "completed" && (
           <form action={cancelSaleAction.bind(null, sale.id)}><ConfirmSubmit message={s.cancelConfirm} className="btn text-red-700">{s.cancel}</ConfirmSubmit></form>
         )}
@@ -37,9 +41,9 @@ export default async function SalePage({ params, searchParams }: { params: Promi
             {sale.isReturn && <><Badge tone="amber">{s.returnBadge}</Badge> </>}{sale.status === "cancelled" ? <Badge tone="red">{s.cancelled}</Badge> : <Badge tone="green">{s.completed}</Badge>}</span>
         </section>
         <section className="card overflow-hidden">
-          <Table head={<><Th>{t.common.reference}</Th><Th>{t.common.product}</Th><Th end>{t.common.quantity}</Th><Th end>{t.common.unitPrice}</Th><Th end>{t.common.total}</Th></>}>
+          <Table head={<><Th>{t.common.reference}</Th><Th>{t.common.product}</Th><Th end>{t.common.quantity}</Th><Th end>{t.common.unitPrice}</Th><Th end>{t.caisse.v.remise}</Th><Th end>{t.common.total}</Th></>}>
             {sale.items.map((i, k) => (
-              <tr key={k}><Td muted>{i.reference}</Td><Td>{i.name}</Td><Td end>{i.quantity}</Td><Td end>{m(i.unitPrice)}</Td><Td end className="font-semibold">{m(i.lineTotal)}</Td></tr>
+              <tr key={k}><Td muted>{i.reference}</Td><Td>{i.name}</Td><Td end>{i.quantity}</Td><Td end>{m(i.unitPrice)}</Td><Td end muted>{i.discount ? m(i.discount) : "—"}</Td><Td end className="font-semibold">{m(i.lineTotal)}</Td></tr>
             ))}
           </Table>
           <dl className="ms-auto grid max-w-sm grid-cols-2 gap-2 border-t border-slate-100 p-5 text-sm">

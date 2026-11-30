@@ -1,5 +1,6 @@
 "use client";
 
+import { Barcode, Boxes, Info, Layers, Save, Tag } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import type { Dict } from "@/i18n/dictionaries";
@@ -32,6 +33,8 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
 
   const err = (k: keyof typeof errs) => errs[k] && <span role="alert" className="text-xs font-normal text-red-700">{a.err[errs[k]!]}</span>;
   const tabs: Tab[] = ["info", "tarif", "barcode", "components"];
+  const TAB_ICON = { info: Info, tarif: Tag, barcode: Barcode, components: Layers } as const;
+  const pct = b !== null && s !== null && b > 0 ? `${(((s - b) / b) * 100).toFixed(1)} %` : "—";
 
   return (
     <form action={action} className="flex flex-col gap-4">
@@ -41,12 +44,13 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
       {state?.server && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{a.serverError}</p>}
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <div role="tablist" aria-label={a.editProduct} className="card flex gap-1 overflow-x-auto p-1.5 lg:w-52 lg:flex-col">
+        <div role="tablist" aria-label={a.editProduct} className="card flex gap-1 overflow-x-auto p-2 lg:w-56 lg:shrink-0 lg:flex-col">
           {tabs.map((k) => (
             <button
               key={k} type="button" role="tab" aria-selected={active === k} onClick={() => { setTab(k); }}
-              className={`h-10 shrink-0 rounded-lg px-3 text-start text-sm font-medium ${active === k ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-50"}`}
+              className={`flex h-11 shrink-0 items-center gap-2.5 rounded-lg px-3 text-start text-sm font-semibold transition ${active === k ? "bg-gradient-to-b from-violet-500 to-purple-700 text-white shadow" : "text-slate-600 hover:bg-violet-50"}`}
             >
+              {(() => { const I = TAB_ICON[k]; return <I className="size-4.5 shrink-0" aria-hidden />; })()}
               {a.tabs[k]}
               {Object.entries(errs).some(([f]) => TAB_OF[f] === k) && <span className="ms-2 text-red-600">•</span>}
             </button>
@@ -54,8 +58,8 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
         </div>
 
         <div className="card min-w-0 flex-1 p-5">
-          <div role="tabpanel" hidden={active !== "info"} className="grid gap-4 sm:grid-cols-2">
-            <L label={a.f.name} className="sm:col-span-2">
+          <div role="tabpanel" hidden={active !== "info"} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <L label={a.f.name} className="sm:col-span-2 xl:col-span-3">
               <input name="name" defaultValue={product?.name} className="input" required aria-invalid={!!errs.name} />{err("name")}
             </L>
             <L label={a.f.reference}>
@@ -122,11 +126,23 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
             <button type="button" className="btn self-start" onClick={() => setComps([...comps, { reference: "", quantity: "1" }])}>{a.f.addComponent}</button>
           </div>
         </div>
-      </div>
 
-      <div className="flex justify-end gap-3">
-        <Link href="/articles" className="btn">{a.cancel}</Link>
-        <button className="btn btn-primary min-w-32" disabled={pending}>{pending ? a.saving : a.save}</button>
+        <aside className="card flex flex-col gap-3 p-5 lg:w-72 lg:shrink-0">
+          <h2 className="flex items-center gap-2 font-bold"><Boxes className="size-5 text-violet-600" aria-hidden />{a.summary}</h2>
+          <Sum label={a.f.purchasePrice} value={buy || "—"} />
+          <Sum label={a.f.sellingPrice} value={sell || "—"} strong />
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-lg bg-emerald-50 p-3 text-emerald-800"><span className="block text-xs">{a.f.margin}</span><strong dir="ltr" className="text-lg tabular-nums">{margin}</strong></div>
+            <div className="rounded-lg bg-violet-50 p-3 text-violet-800"><span className="block text-xs">{a.marginPct}</span><strong dir="ltr" className="text-lg tabular-nums">{pct}</strong></div>
+          </div>
+          <Sum label={a.stockState} value={stockOn ? String(product?.quantity ?? 0) : a.untracked} />
+          <div className="mt-auto flex gap-2 pt-2">
+            <Link href="/articles" className="btn h-12 flex-1">{a.cancel}</Link>
+            <button className="inline-flex h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-violet-500 to-purple-700 font-semibold text-white shadow-md disabled:opacity-60" disabled={pending}>
+              <Save className="size-5" aria-hidden />{pending ? a.saving : a.save}
+            </button>
+          </div>
+        </aside>
       </div>
     </form>
   );
@@ -134,6 +150,9 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
 
 function L({ label, className = "", children }: { label: string; className?: string; children: React.ReactNode }) {
   return <label className={`flex flex-col gap-1.5 text-sm font-medium text-slate-700 ${className}`}>{label}{children}</label>;
+}
+function Sum({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2 text-sm"><span className="text-slate-500">{label}</span><span dir="ltr" className={`tabular-nums ${strong ? "text-lg font-bold" : "font-semibold"}`}>{value}</span></div>;
 }
 function Hint({ children }: { children: React.ReactNode }) {
   return <span className="text-xs font-normal text-slate-500">{children}</span>;

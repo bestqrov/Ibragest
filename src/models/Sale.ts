@@ -8,6 +8,7 @@ const itemSchema = new Schema(
     name: { type: String, required: true },
     quantity: { type: Number, required: true }, // négatif pour un retour
     unitPrice: { type: Number, required: true, min: 0 },
+    discount: { type: Number, default: 0 }, // remise en centimes sur la ligne
     unitCost: { type: Number, default: 0 },
     lineTotal: { type: Number, required: true },
   },
@@ -32,6 +33,7 @@ const saleSchema = new Schema(
       method: { type: String, enum: ["cash", "check", "transfer", "card", "other"], default: "cash" },
     },
     note: { type: String, default: "" },
+    invoiceNumber: { type: String },
     createdBy: { type: Types.ObjectId, ref: "User", required: true },
     createdByName: { type: String, default: "" },
     cancelledAt: Date,

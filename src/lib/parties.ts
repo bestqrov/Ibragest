@@ -31,14 +31,15 @@ export async function listParties(kind: PartyKind, f: { q?: string; debt?: boole
   const total = await Party.countDocuments(filter);
   const pages = Math.max(1, Math.ceil(total / size));
   const page = Math.min(Math.max(1, f.page ?? 1), pages);
-  const [docs, sum] = await Promise.all([
+  const [docs, sum, all] = await Promise.all([
     Party.find(filter).sort({ name: 1 }).skip((page - 1) * size).limit(size).lean(),
-    Party.aggregate([{ $match: { kind, balance: { $gt: 0 } } }, { $group: { _id: null, s: { $sum: "$balance" } } }]),
+    Party.aggregate([{ $match: { kind, balance: { $gt: 0 } } }, { $group: { _id: null, s: { $sum: "$balance" }, n: { $sum: 1 } } }]),
+    Party.countDocuments({ kind }),
   ]);
   const rows: PartyRow[] = docs.map((d) => ({
     id: String(d._id), code: d.code, name: d.name, activity: d.activity, phone: d.phone, balance: d.balance, active: d.active,
   }));
-  return { rows, total, page, pages, totalDebt: sum[0]?.s ?? 0 };
+  return { rows, total, page, pages, totalDebt: sum[0]?.s ?? 0, debtCount: sum[0]?.n ?? 0, allCount: all };
 }
 
 /** Pour les listes déroulantes (caisse, achats, versements). */

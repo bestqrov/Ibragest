@@ -17,3 +17,10 @@ export async function saveSettings(data: SettingsData) {
   await connectDB();
   await Settings.updateOne({ _id: "app" }, { $set: data }, { upsert: true });
 }
+
+/** Imprimante déclarée pour un document (la première du rôle), sinon les valeurs par défaut. */
+export function printerFor(s: SettingsData, role: "ticket" | "facture" | "etiquette") {
+  const p = s.printers.find((x) => x.role === role);
+  const fallback = role === "ticket" ? s.ticketWidth : "A4";
+  return { name: p?.name ?? "", paper: p?.paper ?? fallback, copies: p?.copies ?? 1 };
+}
