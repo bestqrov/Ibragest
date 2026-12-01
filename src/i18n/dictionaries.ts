@@ -7,6 +7,8 @@ import { articlesAr, articlesFr } from "./articles";
 export const LANGS = ["fr", "ar"] as const;
 export type Lang = (typeof LANGS)[number];
 export const LANG_COOKIE = "ibragest_lang";
+/** Arabe masqué pour l'instant (traductions conservées). Passer à true pour le réactiver. */
+export const ARABIC_ENABLED = false;
 
 export const MODULES = [
   "caisse", "ventes", "achats", "clients", "fournisseurs", "articles", "stock",

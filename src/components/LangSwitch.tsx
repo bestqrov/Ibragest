@@ -3,11 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { setLanguage } from "@/app/actions";
-import { LANGS, type Lang } from "@/i18n/dictionaries";
+import { ARABIC_ENABLED, LANGS, type Lang } from "@/i18n/dictionaries";
 
 const LABEL: Record<Lang, string> = { fr: "FR", ar: "ع" };
 
-export function LangSwitch({ lang, label, dark = false }: { lang: Lang; label: string; dark?: boolean }) {
+export function LangSwitch(props: { lang: Lang; label: string; dark?: boolean }) {
+  if (!ARABIC_ENABLED) return null;
+  return <LangSwitchInner {...props} />;
+}
+
+function LangSwitchInner({ lang, label, dark = false }: { lang: Lang; label: string; dark?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
