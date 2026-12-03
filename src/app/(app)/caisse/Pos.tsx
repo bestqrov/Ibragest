@@ -12,12 +12,9 @@ import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
   catalogAction, checkoutAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, searchAction,
 } from "./actions";
+import { ClientDocs, DOCS, docUrl, type DocType } from "./ClientDocs";
 
 type Line = PosProduct & { quantity: number; discount: number };
-/** Document imprimé à la validation de la vente. */
-const DOCS = ["ticket", "facture", "bl"] as const;
-type DocType = (typeof DOCS)[number];
-const docUrl = (d: DocType, id: string) => (d === "ticket" ? `/ticket/${id}` : d === "bl" ? `/facture/${id}?type=bl` : `/facture/${id}`);
 type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string; doc?: DocType } | null;
 type ClientOpt = { id: string; name: string; code: string; balance: number };
 
@@ -41,6 +38,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [clientId, setClientId] = useState("");
   const [doc, setDoc] = useState<DocType>("ticket");
   const [askDoc, setAskDoc] = useState(false);
+  const [showDocs, setShowDocs] = useState(false);
+  const closeDocs = useCallback(() => { setShowDocs(false); setTimeout(() => scanRef.current?.focus(), 0); }, []);
   // Liste des articles
   const [catalog, setCatalog] = useState(initialCatalog);
   const [q, setQ] = useState("");
@@ -265,8 +264,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             </select>
             <Link href={clientId ? `/clients/${clientId}` : "/clients/new"} target="_blank" title={V.clientCard} aria-label={V.clientCard}
               className="grid size-9 place-items-center rounded-md border border-white/10 bg-white/5 hover:bg-white/10">…</Link>
-            {/* Petit menu sous le client : s'ouvre au choix du client ou au clic */}
-            <div className="relative" onKeyDown={(e) => { if (e.key === "Escape") { setAskDoc(false); focusScan(); } }}>
+            {/* Documents du client : seulement pour un client enregistré, pas pour le client comptoir */}
+            {clientId && <div className="relative" onKeyDown={(e) => { if (e.key === "Escape") { setAskDoc(false); focusScan(); } }}>
               <button type="button" onClick={() => setAskDoc((o) => !o)} aria-haspopup="menu" aria-expanded={askDoc} title={V.docTitle}
                 className="flex h-9 items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 text-sm font-medium hover:bg-white/10">
                 {V.docs[doc]}<ChevronDown className="size-4" aria-hidden />
@@ -277,13 +276,13 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                   <div role="menu" aria-label={V.docTitle} className="absolute end-0 top-full z-50 mt-1 flex flex-col gap-1 rounded-lg border border-white/10 bg-[#2a3047] p-1 shadow-xl">
                     {DOCS.map((d) => (
                       <button key={d} type="button" role="menuitemradio" aria-checked={doc === d} autoFocus={doc === d}
-                        onClick={() => { setDoc(d); setAskDoc(false); focusScan(); }}
+                        onClick={() => { setDoc(d); setAskDoc(false); setShowDocs(true); }}
                         className={`h-9 min-w-28 rounded-md px-3 text-start text-sm font-medium ${doc === d ? "bg-blue-600 text-white" : "text-slate-200 hover:bg-white/10"}`}>{V.docs[d]}</button>
                     ))}
                   </div>
                 </>
               )}
-            </div>
+            </div>}
             <label title={V.retourHint} className={`flex h-9 items-center gap-1.5 rounded-md px-2 text-sm ${isReturn ? "bg-amber-500/20 text-amber-300" : "text-slate-300"}`}>
               <input type="checkbox" checked={isReturn} onChange={(e) => setIsReturn(e.target.checked)} className="size-4" />{V.retour}
             </label>
@@ -480,6 +479,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           </div>
         </section>
       </div>
+
+      {showDocs && client && <ClientDocs key={client.id} t={t} lang={lang} client={client} doc={doc} onDoc={setDoc} onClose={closeDocs} />}
 
       {pay && (
         <Modal title={c.pay.title} onClose={() => setPay(null)} closeLabel={c.close}>

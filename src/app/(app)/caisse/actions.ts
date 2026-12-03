@@ -16,6 +16,13 @@ export async function holdAction(lines: CartLineInput[], clientId: string | null
   const u = await requireSession();
   return sales.holdSale(u, lines, clientId, heldId);
 }
+/** Ventes validées d'un client (mêmes droits que la page Ventes). */
+export async function clientSalesAction(clientId: string, page: number) {
+  await requireSession();
+  if (!/^[a-f\d]{24}$/i.test(String(clientId))) return { rows: [], page: 1, pages: 1 };
+  const r = await sales.listSales({ clientId: String(clientId), page: Number(page) || 1 });
+  return { rows: r.rows, page: r.page, pages: r.pages };
+}
 export async function listHeldAction() {
   await requireSession();
   return sales.listHeld();
