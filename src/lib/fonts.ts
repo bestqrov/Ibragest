@@ -5,7 +5,7 @@ export const FONT_SIZES = [85, 90, 100, 110, 120, 130, 140] as const;
 /** Imprimantes déclarées dans les paramètres. Le navigateur choisit l'imprimante physique ; on règle ici le papier et les copies. */
 export const PRINTER_ROLES = ["ticket", "facture", "etiquette"] as const;
 export type PrinterRole = (typeof PRINTER_ROLES)[number];
-export const PAPERS: Record<PrinterRole, readonly string[]> = { ticket: ["80", "58"], facture: ["A4", "A5"], etiquette: ["A4", "rouleau"] };
+export const PAPERS: Record<PrinterRole, readonly string[]> = { ticket: ["80", "58", "A5", "A4"], facture: ["A4", "A5"], etiquette: ["A4", "rouleau"] };
 export type Printer = { name: string; role: PrinterRole; paper: string; copies: number };
 
 export function cleanPrinters(raw: unknown): Printer[] {

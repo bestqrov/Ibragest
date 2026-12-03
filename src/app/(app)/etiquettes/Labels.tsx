@@ -10,12 +10,12 @@ import { formatMoney } from "@/lib/money";
 
 // Formats repris de l'ancien logiciel (A4 24 / 40 / 56 / 65, rouleaux 50 et 80 mm).
 const FORMATS = {
-  a4_24: { label: "A4 — 24 (3×8)", cols: 3, w: "70mm", h: "37mm", page: "A4", sheet: true },
-  a4_40: { label: "A4 — 40 (4×10)", cols: 4, w: "52.5mm", h: "29.7mm", page: "A4", sheet: true },
-  a4_56: { label: "A4 — 56 (4×14)", cols: 4, w: "52.5mm", h: "21.2mm", page: "A4", sheet: true },
-  a4_65: { label: "A4 — 65 (5×13)", cols: 5, w: "38.1mm", h: "21.2mm", page: "A4", sheet: true },
-  roll_50: { label: "Rouleau 50 mm", cols: 1, w: "50mm", h: "30mm", page: "50mm 30mm", sheet: false },
-  roll_80: { label: "Rouleau 80 mm", cols: 1, w: "80mm", h: "40mm", page: "80mm 40mm", sheet: false },
+  a4_24: { label: "A4 — 24 (3×8)", cols: 3, w: "70mm", h: "37mm", page: "A4", margin: "0" },
+  a4_40: { label: "A4 — 40 (4×10)", cols: 4, w: "52.5mm", h: "29.6mm", page: "A4", margin: "0" },
+  a4_56: { label: "A4 — 56 (4×14)", cols: 4, w: "52.5mm", h: "21.2mm", page: "A4", margin: "0" },
+  a4_65: { label: "A4 — 65 (5×13)", cols: 5, w: "38.1mm", h: "21.2mm", page: "A4", margin: "10.5mm 9.5mm" },
+  roll_50: { label: "Rouleau 50 mm", cols: 1, w: "50mm", h: "30mm", page: "50mm 30mm", margin: "0" },
+  roll_80: { label: "Rouleau 80 mm", cols: 1, w: "80mm", h: "40mm", page: "80mm 40mm", margin: "0" },
 } as const;
 type Fmt = keyof typeof FORMATS;
 type Row = { p: LiteProduct; copies: number };
@@ -33,10 +33,10 @@ function Barcode({ value, height }: { value: string; height: number }) {
   return <svg ref={ref} className="max-w-full" role="img" aria-label={value} />;
 }
 
-export function Labels({ t, lang }: { t: Dict; lang: Lang }) {
+export function Labels({ t, lang, roll }: { t: Dict; lang: Lang; roll: boolean }) {
   const L = t.labels;
   const [rows, setRows] = useState<Row[]>([]);
-  const [format, setFormat] = useState<Fmt>("a4_24");
+  const [format, setFormat] = useState<Fmt>(roll ? "roll_50" : "a4_24");
   const [mode, setMode] = useState<"barcode" | "price">("barcode");
   const [showName, setShowName] = useState(true);
   const [showPrice, setShowPrice] = useState(true);
@@ -83,7 +83,7 @@ export function Labels({ t, lang }: { t: Dict; lang: Lang }) {
         </div>
       </section>
 
-      <style>{`@media print { @page { size: ${f.page}; margin: ${f.sheet ? "10mm 5mm" : "0"} } body { background: #fff } }`}</style>
+      <style>{`@media print { @page { size: ${f.page}; margin: ${f.margin} } body { background: #fff } }`}</style>
       <section className="card overflow-auto p-4 print:border-0 print:p-0 print:shadow-none">
         <div dir="ltr" className="grid justify-center print:justify-start" style={{ gridTemplateColumns: `repeat(${f.cols}, ${f.w})` }}>
           {labels.map((p, i) => (
