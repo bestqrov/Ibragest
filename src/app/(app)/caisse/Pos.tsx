@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { fmt, type Dict, type Lang } from "@/i18n/dictionaries";
 import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
-import { PAY_METHODS, type PayMethod } from "@/lib/payMethods";
 import { grossTotal, isValidQty, lineTotal, saleTotal } from "@/lib/saleCalc";
 import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
@@ -50,7 +49,6 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [autoAdd, setAutoAdd] = useState(true);
   const [pad, setPad] = useState("");
   const [versement, setVersement] = useState("");
-  const [method, setMethod] = useState<PayMethod>("cash");
   const [held, setHeld] = useState(initialHeld);
   const [isReturn, setIsReturn] = useState(false);
   const [pay, setPay] = useState<{ key: string } | null>(null);
@@ -170,7 +168,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     const next = lines.filter((_, i) => i !== sel);
     setLines(next); setSel(Math.min(sel, next.length - 1));
   };
-  const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setVersement(""); setMethod("cash"); setIsReturn(false); };
+  const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setVersement(""); setIsReturn(false); };
   const payload = () => lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount }));
 
   const pause = () => start(async () => {
@@ -195,10 +193,10 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const rendu = Math.max(0, (versementCents ?? 0) - total);
   const reste = Math.max(0, total - (versementCents ?? 0));
 
-  const doCheckout = (key: string, amount: number, m: PayMethod) => {
+  const doCheckout = (key: string, amount: number) => {
     const win = autoPrint ? window.open("", "_blank") : null;
     start(async () => {
-      const r = await checkoutAction({ lines: payload(), versement: isReturn ? 0 : amount, method: m, clientId: clientId || null, heldId, key, mode: isReturn ? "return" : "sale" });
+      const r = await checkoutAction({ lines: payload(), versement: isReturn ? 0 : amount, clientId: clientId || null, heldId, key, mode: isReturn ? "return" : "sale" });
       if ("error" in r) { win?.close(); setMsg({ kind: "err", text: errText(r.error, "products" in r ? r.products : undefined) }); return; }
       if (win) win.location.href = `/ticket/${r.id}?auto=1`;
       setPay(null); reset();
@@ -211,12 +209,12 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   /** ✓ : validation directe avec le versement saisi (ou le pavé, ou le montant exact). */
   const quickValidate = () => {
     if (!lines.length) return;
-    if (isReturn) return doCheckout(crypto.randomUUID(), 0, method);
+    if (isReturn) return doCheckout(crypto.randomUUID(), 0);
     const amount = pad ? parseMoney(pad) : versementCents;
     if (amount === null) return setMsg({ kind: "err", text: c.err.invalidPayment });
     if (amount < total && !clientId) { setVersement(centsToInput(amount)); setPad(""); return openPay(); }
     setPad("");
-    doCheckout(crypto.randomUUID(), amount, method);
+    doCheckout(crypto.randomUUID(), amount);
   };
   const openEncaisser = () => {
     if (pad) { const v = parseMoney(pad); if (v !== null) setVersement(centsToInput(v)); setPad(""); }
@@ -442,12 +440,6 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                   {msg.text}{msg.ticketId && <> · <a href={`/ticket/${msg.ticketId}`} target="_blank" className="font-semibold underline">{c.printTicket}</a></>}
                 </p>
               )}
-              <div role="radiogroup" aria-label={t.common.method} className="flex flex-wrap gap-1">
-                {PAY_METHODS.map((m) => (
-                  <button key={m} type="button" role="radio" aria-checked={method === m} onClick={() => setMethod(m)}
-                    className={`h-8 rounded-md px-3 text-xs font-medium ${method === m ? "bg-green-600 text-white" : "bg-white/10 text-slate-300 hover:bg-white/15"}`}>{t.common.methods[m]}</button>
-                ))}
-              </div>
               <span className="text-sm font-semibold text-amber-400">{userName}</span>
             </div>
             <dl className="grid w-full grid-cols-[auto_1fr] items-center gap-x-6 gap-y-1 text-lg sm:w-auto sm:min-w-64 xl:text-xl font-bold">
@@ -475,18 +467,12 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                 {msg?.kind === "err" && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{msg.text}</p>}
                 <div className="flex justify-end gap-2">
                   <button type="button" className="btn" onClick={() => setPay(null)}>{c.pay.cancel}</button>
-                  <button type="button" className="btn h-12 border-amber-500 bg-amber-500 px-6 font-semibold text-white hover:bg-amber-600" onClick={() => doCheckout(pay.key, 0, method)} disabled={pending}>
+                  <button type="button" className="btn h-12 border-amber-500 bg-amber-500 px-6 font-semibold text-white hover:bg-amber-600" onClick={() => doCheckout(pay.key, 0)} disabled={pending}>
                     {pending ? c.pay.confirming : V.confirmReturn}
                   </button>
                 </div>
               </>
             ) : (<>
-            <div role="radiogroup" aria-label={t.common.method} className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-              {PAY_METHODS.map((m) => (
-                <button key={m} type="button" role="radio" aria-checked={method === m} onClick={() => setMethod(m)}
-                  className={`h-10 rounded-lg border text-sm font-medium ${method === m ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300"}`}>{t.common.methods[m]}</button>
-              ))}
-            </div>
             <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
               {c.pay.versement}
               <input autoFocus inputMode="decimal" dir="ltr" value={versement} placeholder={centsToInput(total)} onChange={(e) => setVersement(e.target.value)}
@@ -514,7 +500,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             <div className="flex justify-end gap-2">
               <button type="button" className="btn" onClick={() => setPay(null)}>{c.pay.cancel}</button>
               <button type="button" className="btn btn-primary h-12 px-6 font-semibold"
-                onClick={() => versementCents !== null && doCheckout(pay.key, versementCents, method)}
+                onClick={() => versementCents !== null && doCheckout(pay.key, versementCents)}
                 disabled={pending || versementCents === null || (reste > 0 && !clientId)}>
                 {pending ? c.pay.confirming : c.pay.confirm}
               </button>

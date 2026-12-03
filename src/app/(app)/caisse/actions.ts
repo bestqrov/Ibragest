@@ -51,10 +51,11 @@ export async function deleteHeldAction(id: string) {
   await sales.deleteHeld(String(id));
   return sales.listHeld();
 }
-export async function checkoutAction(input: CheckoutInput) {
+export async function checkoutAction(input: Omit<CheckoutInput, "method">) {
   const u = await requireSession();
   try {
-    return await sales.checkout(u, input);
+    // À la caisse, le règlement se fait uniquement en espèces.
+    return await sales.checkout(u, { ...input, method: "cash" });
   } catch (e) {
     console.error("checkout", e instanceof Error ? e.message : e);
     return { error: "server" as const };
