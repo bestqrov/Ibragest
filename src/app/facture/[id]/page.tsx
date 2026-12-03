@@ -11,9 +11,9 @@ import { ensureInvoiceNumber, getSale } from "@/lib/sales";
 import { getSettings, printerFor } from "@/lib/settings";
 import { amountInWords } from "@/lib/words";
 
-export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string; paper?: string }> }) {
+export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string; paper?: string; auto?: string }> }) {
   await requireSession();
-  const [{ id }, { type, paper: asked }] = await Promise.all([params, searchParams]);
+  const [{ id }, { type, paper: asked, auto }] = await Promise.all([params, searchParams]);
   const isBL = type === "bl";
   const [{ t }, sale, s] = await Promise.all([getDict(), getSale(id), getSettings()]);
   if (!sale || sale.status !== "completed") notFound();
@@ -27,7 +27,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
     <div className="flex min-h-screen flex-col items-center gap-4 bg-slate-100 py-6 print:block print:min-h-0 print:bg-white print:py-0">
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <PaperPicker papers={PAPERS.facture} current={paper} base={`/facture/${id}${isBL ? "?type=bl" : ""}`} label={t.settings.printerPaper} />
-        <PrintButton label={T.printAgain} />
+        <PrintButton label={T.printAgain} auto={auto === "1"} />
       </div>
       {pr.name && <p className="text-xs text-slate-500 print:hidden">🖨 {pr.name} · {paper}{pr.copies > 1 ? ` · ×${pr.copies}` : ""}</p>}
       <SaleSheet t={t} sale={sale} s={s} paper={paper} copies={pr.copies} number={number ?? ""} client={client}

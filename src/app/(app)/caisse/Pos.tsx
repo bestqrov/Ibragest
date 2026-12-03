@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Check, ChevronsLeft, ChevronsRight, Contact, Delete, FilePlus2, List, LogOut, Pause, Recycle, Search, Trash2, Wallet,
+  Check, ChevronDown, ChevronsLeft, ChevronsRight, Contact, Delete, FilePlus2, List, LogOut, Pause, Recycle, Search, Trash2, Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -14,7 +14,11 @@ import {
 } from "./actions";
 
 type Line = PosProduct & { quantity: number; discount: number };
-type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string } | null;
+/** Document imprimé à la validation de la vente. */
+const DOCS = ["ticket", "facture", "bl"] as const;
+type DocType = (typeof DOCS)[number];
+const docUrl = (d: DocType, id: string) => (d === "ticket" ? `/ticket/${id}` : d === "bl" ? `/facture/${id}?type=bl` : `/facture/${id}`);
+type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string; doc?: DocType } | null;
 type ClientOpt = { id: string; name: string; code: string; balance: number };
 
 const PAD = "bg-[#3b2f6e] hover:bg-[#4a3b88] active:bg-[#5a49a3] text-white disabled:opacity-40 disabled:hover:bg-[#3b2f6e]";
@@ -35,6 +39,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [sel, setSel] = useState(-1);
   const [heldId, setHeldId] = useState<string | null>(null);
   const [clientId, setClientId] = useState("");
+  const [doc, setDoc] = useState<DocType>("ticket");
+  const [askDoc, setAskDoc] = useState(false);
   // Liste des articles
   const [catalog, setCatalog] = useState(initialCatalog);
   const [q, setQ] = useState("");
@@ -165,7 +171,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     const next = lines.filter((_, i) => i !== sel);
     setLines(next); setSel(Math.min(sel, next.length - 1));
   };
-  const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setVersement(""); setIsReturn(false); };
+  const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setDoc("ticket"); setVersement(""); setIsReturn(false); };
   const payload = () => lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount,
     ...(l.productId ? {} : { name: l.name, unitCost: l.purchasePrice ?? 0 }),
   }));
@@ -182,7 +188,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
       if ("error" in r) return setMsg({ kind: "err", text: errText(r.error!) });
     }
     const h = await openHeldAction(id);
-    if (h) { setLines(h.lines); setSel(h.lines.length - 1); setHeldId(h.id); setClientId(h.client?.id ?? ""); setMsg({ kind: "info", text: c.resumedHeld }); }
+    if (h) { setLines(h.lines); setSel(h.lines.length - 1); setHeldId(h.id); setClientId(h.client?.id ?? ""); setDoc("ticket"); setAskDoc(Boolean(h.client)); setMsg({ kind: "info", text: c.resumedHeld }); }
     setHeld(await listHeldAction()); focusScan();
   });
   const removeHeld = (id: string) => start(async () => setHeld(await deleteHeldAction(id)));
@@ -193,13 +199,14 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const reste = Math.max(0, total - (versementCents ?? 0));
 
   const doCheckout = (key: string, amount: number) => {
-    const win = autoPrint ? window.open("", "_blank") : null;
+    // Facture ou BL demandé : toujours ouvert. Ticket : selon le réglage d'impression automatique.
+    const win = autoPrint || doc !== "ticket" ? window.open("", "_blank") : null;
     start(async () => {
       const r = await checkoutAction({ lines: payload(), versement: isReturn ? 0 : amount, clientId: clientId || null, heldId, key, mode: isReturn ? "return" : "sale" });
       if ("error" in r) { win?.close(); setMsg({ kind: "err", text: errText(r.error, "products" in r ? r.products : undefined) }); return; }
-      if (win) win.location.href = `/ticket/${r.id}?auto=1`;
+      if (win) { const u = docUrl(doc, r.id); win.location.href = `${u}${u.includes("?") ? "&" : "?"}auto=1`; }
       setPay(null); reset();
-      setMsg({ kind: "ok", text: r.saleNumber.startsWith("R-") ? fmt(V.doneReturn, { n: r.saleNumber }) : fmt(c.done, { n: r.saleNumber, r: money(r.rendu) }), ticketId: r.id });
+      setMsg({ kind: "ok", text: r.saleNumber.startsWith("R-") ? fmt(V.doneReturn, { n: r.saleNumber }) : fmt(c.done, { n: r.saleNumber, r: money(r.rendu) }), ticketId: r.id, doc });
       setHeld(await listHeldAction());
       setCatalog(await catalogAction({ q, family, fav, sort }));
       focusScan();
@@ -249,15 +256,34 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             <span className="font-mono text-lg font-semibold tabular-nums" dir="ltr">{clock}</span>
             <span className={`rounded-md px-5 py-1 text-lg font-bold italic shadow ${isReturn ? "bg-gradient-to-b from-amber-400 to-orange-600" : "bg-gradient-to-b from-rose-500 to-red-600"}`}>{isReturn ? V.retour : V.vente}</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <label htmlFor="client" className="text-xs text-slate-400">{c.client}</label>
-            <select id="client" value={clientId} onChange={(e) => setClientId(e.target.value)}
+            <select id="client" value={clientId} onChange={(e) => { setClientId(e.target.value); if (e.target.value) setAskDoc(true); else setDoc("ticket"); }}
               className="h-9 w-40 sm:w-56 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:text-slate-900">
               <option value="">{c.counter}</option>
               {clients.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.code}){x.balance > 0 ? ` — ${money(x.balance)}` : ""}</option>)}
             </select>
             <Link href={clientId ? `/clients/${clientId}` : "/clients/new"} target="_blank" title={V.clientCard} aria-label={V.clientCard}
               className="grid size-9 place-items-center rounded-md border border-white/10 bg-white/5 hover:bg-white/10">…</Link>
+            {/* Petit menu sous le client : s'ouvre au choix du client ou au clic */}
+            <div className="relative" onKeyDown={(e) => { if (e.key === "Escape") { setAskDoc(false); focusScan(); } }}>
+              <button type="button" onClick={() => setAskDoc((o) => !o)} aria-haspopup="menu" aria-expanded={askDoc} title={V.docTitle}
+                className="flex h-9 items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 text-sm font-medium hover:bg-white/10">
+                {V.docs[doc]}<ChevronDown className="size-4" aria-hidden />
+              </button>
+              {askDoc && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setAskDoc(false)} />
+                  <div role="menu" aria-label={V.docTitle} className="absolute end-0 top-full z-50 mt-1 flex flex-col gap-1 rounded-lg border border-white/10 bg-[#2a3047] p-1 shadow-xl">
+                    {DOCS.map((d) => (
+                      <button key={d} type="button" role="menuitemradio" aria-checked={doc === d} autoFocus={doc === d}
+                        onClick={() => { setDoc(d); setAskDoc(false); focusScan(); }}
+                        className={`h-9 min-w-28 rounded-md px-3 text-start text-sm font-medium ${doc === d ? "bg-blue-600 text-white" : "text-slate-200 hover:bg-white/10"}`}>{V.docs[d]}</button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
             <label title={V.retourHint} className={`flex h-9 items-center gap-1.5 rounded-md px-2 text-sm ${isReturn ? "bg-amber-500/20 text-amber-300" : "text-slate-300"}`}>
               <input type="checkbox" checked={isReturn} onChange={(e) => setIsReturn(e.target.checked)} className="size-4" />{V.retour}
             </label>
@@ -436,7 +462,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
               {msg && (
                 <p role={msg.kind === "err" ? "alert" : "status"}
                   className={`max-w-md rounded-lg px-3 py-2 text-sm ${msg.kind === "err" ? "bg-red-500/15 text-red-300" : msg.kind === "ok" ? "bg-green-500/15 text-green-300" : "bg-white/10 text-slate-200"}`}>
-                  {msg.text}{msg.ticketId && <> · <a href={`/ticket/${msg.ticketId}`} target="_blank" className="font-semibold underline">{c.printTicket}</a></>}
+                  {msg.text}{msg.ticketId && <> · <a href={`/ticket/${msg.ticketId}`} target="_blank" className="font-semibold underline">{c.printTicket}</a>
+                    {msg.doc && msg.doc !== "ticket" && <> · <a href={docUrl(msg.doc, msg.ticketId)} target="_blank" className="font-semibold underline">{V.docs[msg.doc]}</a></>}</>}
                 </p>
               )}
               <span className="text-sm font-semibold text-amber-400">{userName}</span>
