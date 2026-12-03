@@ -10,7 +10,7 @@ import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import { grossTotal, isValidQty, lineTotal, saleTotal } from "@/lib/saleCalc";
 import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
-  catalogAction, checkoutAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, quickProductAction, searchAction,
+  catalogAction, checkoutAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, searchAction,
 } from "./actions";
 
 type Line = PosProduct & { quantity: number; discount: number };
@@ -41,7 +41,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [family, setFamily] = useState("");
   const [fav, setFav] = useState(false);
   const [sort, setSort] = useState("name");
-  // Nouvel article : saisie directe dans le tableau de la vente
+  // Produit additionnel : ligne libre de la vente, hors catalogue et hors stock
   const [draft, setDraft] = useState<typeof EMPTY_DRAFT | null>(null);
   const [draftErr, setDraftErr] = useState("");
   // Saisie
@@ -117,23 +117,20 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const saveDraft = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft || pending) return;
+    if (!draft.name.trim()) return setDraftErr(`${V.designation} : ${t.articles.err.required}`);
     const qty = Number(draft.quantity.trim().replace(",", "."));
     if (!isValidQty(qty)) return setDraftErr(`${c.qty} : ${c.err.badNumber}`);
-    start(async () => {
-      const r = await quickProductAction({
-        // Stock initial = quantité vendue (le stock finit à 0) ; en retour, c'est le retour qui l'ajoute.
-        ...draft, quantity: isReturn ? "0" : String(qty),
-      });
-      if ("product" in r) {
-        add(r.product, qty);
-        closeDraft();
-        setCatalog(await catalogAction({ q, family, fav, sort }));
-        return;
-      }
-      if ("error" in r) return setDraftErr(t.articles.serverError);
-      const [field, code] = Object.entries(r.errors)[0];
-      setDraftErr(`${(t.articles.f as Record<string, string>)[field] ?? field} : ${t.articles.err[code]}`);
-    });
+    const price = parseMoney(draft.sellingPrice), cost = parseMoney(draft.purchasePrice);
+    if (price === null) return setDraftErr(`${V.selling} : ${c.err.badNumber}`);
+    if (cost === null) return setDraftErr(`${V.purchase} : ${c.err.badNumber}`);
+    // Toujours une ligne à part : jamais fusionnée avec une autre.
+    setSel(lines.length);
+    setLines([...lines, {
+      productId: "", reference: "", name: draft.name.trim(), unitPrice: price, purchasePrice: cost,
+      stockTracked: false, available: 0, packQuantity: 1, quantity: qty, discount: 0,
+    }]);
+    setMsg(null);
+    closeDraft();
   };
 
   const padNumber = () => Number(pad.replace(",", "."));
@@ -169,7 +166,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     setLines(next); setSel(Math.min(sel, next.length - 1));
   };
   const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setVersement(""); setIsReturn(false); };
-  const payload = () => lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount }));
+  const payload = () => lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount,
+    ...(l.productId ? {} : { name: l.name, unitCost: l.purchasePrice ?? 0 }),
+  }));
 
   const pause = () => start(async () => {
     if (!lines.length) return;
@@ -330,7 +329,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           <button type="button" onClick={applyQty} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.qty}</button>
           <button type="button" onClick={applyPrice} disabled={!canEditPrice} title={canEditPrice ? undefined : c.priceNoPerm} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.price}</button>
           {canAddProduct
-            ? <button type="button" onClick={() => { setDraft((d) => d ?? EMPTY_DRAFT); listBoxRef.current?.scrollTo({ top: 0 }); }} title={V.newProduct} aria-label={V.newProduct} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><FilePlus2 className="size-7 text-green-400" aria-hidden /></button>
+            ? <button type="button" onClick={() => { setDraft((d) => d ?? { ...EMPTY_DRAFT, name: V.extra }); listBoxRef.current?.scrollTo({ top: 0 }); }} title={V.extra} aria-label={V.extra} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><FilePlus2 className="size-7 text-green-400" aria-hidden /></button>
             : <span className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg ${PAD} opacity-40`} aria-hidden />}
           <button type="button" onClick={quickValidate} disabled={!lines.length || pending} title={V.validate} aria-label={V.validate} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Check className="size-10" strokeWidth={3} aria-hidden /></button>
           <Link href="/ventes" target="_blank" title={V.salesList} aria-label={V.salesList} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><List className="size-9" aria-hidden /></Link>
@@ -375,8 +374,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                     <td className="px-3 py-3 text-end">—</td>
                     <td className="p-1.5">
                       <div className="flex flex-wrap gap-1.5">
-                        <div className="min-w-32 flex-[2]"><input form="new-article" autoFocus required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                        placeholder={V.newProduct} aria-label={V.newProduct} title={V.newProduct} autoComplete="off" className={`${DRAFT_INPUT} font-semibold`} /></div>
+                        <div className="min-w-32 flex-[2]"><input form="new-article" autoFocus required maxLength={200} onFocus={(e) => e.target.select()} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                        placeholder={V.extra} aria-label={V.extra} title={V.extra} autoComplete="off" className={`${DRAFT_INPUT} font-semibold`} /></div>
                         {showCost && <div className="min-w-24 flex-1"><input form="new-article" value={draft.purchasePrice} onChange={(e) => setDraft({ ...draft, purchasePrice: e.target.value })}
                         placeholder={V.purchase} aria-label={V.purchase} title={V.purchase} autoComplete="off" inputMode="decimal" className={`${DRAFT_INPUT} text-end`} /></div>}
                       </div>
@@ -386,7 +385,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                         placeholder={V.selling} aria-label={V.selling} title={V.selling} autoComplete="off" inputMode="decimal" className={`${DRAFT_INPUT} text-end`} /></td>
                     <td colSpan={2} className="p-1.5">
                       <div className="flex justify-end gap-1.5">
-                        <button form="new-article" disabled={pending} title={t.articles.save} aria-label={t.articles.save}
+                        <button form="new-article" disabled={pending} title={V.addLine} aria-label={V.addLine}
                           className="grid h-8 w-10 place-items-center rounded bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"><Check className="size-5" aria-hidden /></button>
                         <button type="button" onClick={closeDraft} title={t.articles.cancel} aria-label={t.articles.cancel}
                           className="h-8 w-8 rounded bg-slate-200 text-slate-700 hover:bg-slate-300">✕</button>

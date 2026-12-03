@@ -26,7 +26,7 @@ export const caisseFr = {
   v: {
     vente: "Vente", listF7: "Liste des articles F7", search: "Rechercher…", byName: "Par nom", byRef: "Par référence", byPrice: "Par prix",
     byStock: "Par stock", allProducts: "Tous les produits", article: "Article", purchase: "Prix d'achat", selling: "Prix de vente",
-    colis: "Colis", designation: "Désignation", back: "Quitter la caisse", newProduct: "Nouvel article", clientCard: "Fiche client",
+    colis: "Colis", designation: "Désignation", back: "Quitter la caisse", extra: "Produit additionnel", addLine: "Ajouter à la vente", clientCard: "Fiche client",
     validate: "Valider (encaisser)", salesList: "Liste des ventes", heldEmpty: "Aucun bon en attente.", clearCart: "Vider la vente",
     clearPad: "Effacer", backspace: "Retour arrière", number: "N°", total: "Total", searchSale: "Rechercher une vente par N°",
     remise: "Remise", remiseHint: "Tapez le montant de la remise (DH) puis Remise pour la ligne sélectionnée.",
@@ -63,7 +63,7 @@ export const caisseAr: typeof caisseFr = {
   v: {
     vente: "بيع", listF7: "قائمة المنتجات F7", search: "بحث…", byName: "حسب الاسم", byRef: "حسب المرجع", byPrice: "حسب الثمن",
     byStock: "حسب المخزون", allProducts: "كل المنتجات", article: "المنتج", purchase: "ثمن الشراء", selling: "ثمن البيع",
-    colis: "الطرود", designation: "التسمية", back: "الخروج من الصندوق", newProduct: "منتج جديد", clientCard: "بطاقة الزبون",
+    colis: "الطرود", designation: "التسمية", back: "الخروج من الصندوق", extra: "منتج إضافي", addLine: "إضافة إلى البيع", clientCard: "بطاقة الزبون",
     validate: "تأكيد (تحصيل)", salesList: "قائمة المبيعات", heldEmpty: "لا توجد بونات معلقة.", clearCart: "إفراغ البيع",
     clearPad: "مسح", backspace: "حذف رقم", number: "رقم", total: "المجموع", searchSale: "البحث عن بيع بالرقم",
     remise: "تخفيض", remiseHint: "اكتب مبلغ التخفيض (درهم) ثم اضغط تخفيض للسطر المحدد.",

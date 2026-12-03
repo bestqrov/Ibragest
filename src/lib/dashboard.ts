@@ -55,7 +55,7 @@ export async function dashboardData() {
     Sale.aggregate([{ $match: { status: "completed", date: { $gte: chartFrom } } },
       { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$date", timezone: TZ } }, total: { $sum: "$total" }, n: { $sum: 1 } } }]),
     Sale.aggregate([{ $match: { status: "completed", date: { $gte: month } } }, { $unwind: "$items" },
-      { $group: { _id: "$items.productId", name: { $last: "$items.name" }, qty: { $sum: "$items.quantity" }, total: { $sum: "$items.lineTotal" } } },
+      { $group: { _id: { $ifNull: ["$items.productId", "$items.name"] }, name: { $last: "$items.name" }, qty: { $sum: "$items.quantity" }, total: { $sum: "$items.lineTotal" } } },
       { $sort: { total: -1 } }, { $limit: 5 }]),
     Expense.aggregate([{ $match: { date: { $gte: month } } }, { $group: { _id: "$category", s: { $sum: "$amount" } } }, { $sort: { s: -1 } }, { $limit: 5 }]),
     Sale.countDocuments({ status: "held" }),

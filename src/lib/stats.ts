@@ -22,7 +22,7 @@ export async function statistics(fromStr: string, toStr: string) {
     ]),
     Sale.aggregate([
       { $match: done }, { $unwind: "$items" },
-      { $group: { _id: "$items.productId", name: { $last: "$items.name" }, qty: { $sum: "$items.quantity" }, total: { $sum: "$items.lineTotal" },
+      { $group: { _id: { $ifNull: ["$items.productId", "$items.name"] }, name: { $last: "$items.name" }, qty: { $sum: "$items.quantity" }, total: { $sum: "$items.lineTotal" },
         margin: { $sum: { $subtract: ["$items.lineTotal", { $multiply: ["$items.quantity", "$items.unitCost"] }] } } } },
       { $sort: { total: -1 } }, { $limit: 15 },
     ]),

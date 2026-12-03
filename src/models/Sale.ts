@@ -3,8 +3,8 @@ import { Schema, Types, model, models, type InferSchemaType, type Model } from "
 // Nom, référence, prix et coût sont copiés au moment de la vente : modifier la fiche produit ne change pas l'historique.
 const itemSchema = new Schema(
   {
-    productId: { type: Types.ObjectId, ref: "Product", required: true },
-    reference: { type: String, required: true },
+    productId: { type: Types.ObjectId, ref: "Product", default: null }, // null = produit additionnel (hors catalogue et hors stock)
+    reference: { type: String, default: "" },
     name: { type: String, required: true },
     quantity: { type: Number, required: true }, // négatif pour un retour
     unitPrice: { type: Number, required: true, min: 0 },

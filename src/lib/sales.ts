@@ -17,7 +17,8 @@ export type PosProduct = {
   productId: string; reference: string; name: string; unitPrice: number; stockTracked: boolean; available: number;
   packQuantity: number; purchasePrice?: number;
 };
-export type CartLineInput = { productId: string; quantity: number; unitPrice: number; discount?: number };
+/** productId vide = produit additionnel : il n'existe que dans la vente ou le bon en attente (ni catalogue, ni stock). */
+export type CartLineInput = { productId: string; quantity: number; unitPrice: number; discount?: number; name?: string; unitCost?: number };
 export type HeldSummary = { id: string; date: string; total: number; count: number; clientName: string; by: string };
 export type SaleError =
   | "empty" | "invalidLine" | "productNotFound" | "insufficientPayment" | "invalidPayment"
@@ -54,13 +55,6 @@ export async function posCatalog(f: { q?: string; family?: string; fav?: boolean
   return docs.map((p) => ({ ...toPos(p), ...(withCost ? { purchasePrice: p.purchasePrice } : {}) }));
 }
 
-/** Un seul article, au format de la liste de la caisse. */
-export async function posProduct(id: string, withCost: boolean): Promise<PosProduct | null> {
-  await connectDB();
-  const p = await Product.findById(id, FIELDS).lean<ProductLean>();
-  return p && { ...toPos(p), ...(withCost ? { purchasePrice: p.purchasePrice } : {}) };
-}
-
 /** Code-barres exact (unité ou colis) d'abord ; sinon recherche par nom / référence. */
 export async function searchPos(q: string): Promise<{ exact: PosProduct | null; exactQty: number; results: PosProduct[] }> {
   await connectDB();
@@ -81,19 +75,36 @@ export async function favoritesPos(): Promise<PosProduct[]> {
   return (await Product.find({ isFavorite: true }, FIELDS).sort({ name: 1 }).limit(80).lean<ProductLean[]>()).map(toPos);
 }
 
-async function buildItems(user: CurrentUser, lines: CartLineInput[], session?: mongoose.ClientSession) {
+async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: string | null, session?: mongoose.ClientSession) {
   if (!Array.isArray(lines) || lines.length === 0 || lines.length > 500) return { error: "empty" as const };
   for (const l of lines) {
-    if (!Types.ObjectId.isValid(l.productId) || !isValidQty(l.quantity) || !Number.isInteger(l.unitPrice) || l.unitPrice < 0 || l.unitPrice > 1e10)
+    if ((l.productId !== "" && !Types.ObjectId.isValid(l.productId)) || !isValidQty(l.quantity) || !Number.isInteger(l.unitPrice) || l.unitPrice < 0 || l.unitPrice > 1e10)
       return { error: "invalidLine" as const };
     const d = l.discount ?? 0;
     if (!Number.isInteger(d) || d < 0 || d > grossTotal(l)) return { error: "invalidLine" as const };
+    if (!l.productId) {
+      const cost = l.unitCost ?? 0;
+      if (typeof l.name !== "string" || !l.name.trim() || l.name.length > 200 || !Number.isInteger(cost) || cost < 0 || cost > 1e10) return { error: "invalidLine" as const };
+    }
   }
-  const ids = [...new Set(lines.map((l) => l.productId))].map((id) => new Types.ObjectId(id));
+  const ids = [...new Set(lines.filter((l) => l.productId).map((l) => l.productId))].map((id) => new Types.ObjectId(id));
   const products = await Product.find({ _id: { $in: ids } }, FIELDS).session(session ?? null).lean<ProductLean[]>();
   const byId = new Map(products.map((p) => [String(p._id), p]));
+  // Sans la permission « articles », seuls les produits additionnels déjà présents dans le bon en attente sont acceptés.
+  const heldDoc = !user.permissions.manageProducts && lines.some((l) => !l.productId) && heldId && Types.ObjectId.isValid(heldId)
+    ? await Sale.findOne({ _id: heldId, status: "held" }, "items").session(session ?? null).lean() : null;
   const items = [];
   for (const l of lines) {
+    if (!l.productId) {
+      const name = l.name!.trim(), discount = l.discount ?? 0;
+      const known = heldDoc?.items.find((i) => !i.productId && i.name === name && i.unitPrice === l.unitPrice);
+      if ((!user.permissions.manageProducts && !known) || (discount > 0 && !user.permissions.editPrice)) return { error: "priceLocked" as const };
+      items.push({
+        productId: null, reference: "", name, quantity: l.quantity, unitPrice: l.unitPrice, discount,
+        unitCost: known ? known.unitCost ?? 0 : l.unitCost ?? 0, lineTotal: lineTotal({ ...l, discount }),
+      });
+      continue;
+    }
     const p = byId.get(l.productId);
     if (!p) return { error: "productNotFound" as const };
     const discount = l.discount ?? 0;
@@ -116,7 +127,7 @@ async function resolveClient(clientId: string | null | undefined, session?: mong
 /** Enregistre (ou met à jour) un bon en attente. Le stock n'est pas touché. */
 export async function holdSale(user: CurrentUser, lines: CartLineInput[], clientId: string | null, heldId: string | null) {
   await connectDB();
-  const built = await buildItems(user, lines);
+  const built = await buildItems(user, lines, heldId);
   if ("error" in built) return { error: built.error! };
   const client = await resolveClient(clientId);
   if (client === undefined) return { error: "clientNotFound" as const };
@@ -142,16 +153,22 @@ export async function listHeld(): Promise<HeldSummary[]> {
 }
 
 /** Ouvre un bon en attente. Il reste dans la liste jusqu'à la validation de la vente (pas de perte si la page est fermée). */
-export async function openHeld(id: string) {
+export async function openHeld(id: string, withCost: boolean) {
   if (!Types.ObjectId.isValid(id)) return null;
   await connectDB();
   const d = await Sale.findOne({ _id: id, status: "held" }).lean();
   if (!d) return null;
-  const prods = await Product.find({ _id: { $in: d.items.map((i) => i.productId) } }, FIELDS).lean<ProductLean[]>();
+  const prods = await Product.find({ _id: { $in: d.items.flatMap((i) => i.productId ?? []) } }, FIELDS).lean<ProductLean[]>();
   const byId = new Map(prods.map((p) => [String(p._id), p]));
   const lines = d.items
-    .filter((i) => byId.has(String(i.productId)))
-    .map((i) => ({ ...toPos(byId.get(String(i.productId))!), quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0 }));
+    .filter((i) => !i.productId || byId.has(String(i.productId)))
+    .map((i) => ({
+      ...(i.productId ? toPos(byId.get(String(i.productId))!) : {
+        productId: "", reference: "", name: i.name, stockTracked: false, available: 0, packQuantity: 1,
+        ...(withCost ? { purchasePrice: i.unitCost ?? 0 } : {}),
+      }),
+      quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0,
+    }));
   return { id, lines, client: d.clientId ? { id: String(d.clientId), name: d.clientName ?? "" } : null };
 }
 
@@ -184,7 +201,7 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
   let result: CheckoutResult = { error: "server" };
   try {
     await mongoose.connection.transaction(async (session) => {
-      const built = await buildItems(user, lines, session);
+      const built = await buildItems(user, lines, heldId, session);
       if ("error" in built) { result = { error: built.error! }; return; }
       const client = await resolveClient(clientId, session);
       if (client === undefined) { result = { error: "clientNotFound" }; return; }
@@ -216,10 +233,10 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
       }], { session });
 
       await applyStock(
-        items.map((i) => ({
+        items.flatMap((i) => i.productId ? [{
           productId: i.productId, delta: -i.quantity, type: (isReturn ? "entry" : "sale") as "entry" | "sale",
           reason: isReturn ? "Retour client" : "", saleId: sale._id, docNumber: saleNumber,
-        })),
+        }] : []),
         { session, allowNegative: isReturn || settings.allowNegativeStock, userId: user.id },
       );
       if (reste !== 0 && client) await Party.updateOne({ _id: client._id }, { $inc: { balance: reste } }, { session });
@@ -250,7 +267,7 @@ export async function cancelSale(user: CurrentUser, id: string): Promise<{ ok: t
       return;
     }
     await applyStock(
-      s.items.map((i) => ({ productId: i.productId, delta: i.quantity, type: "entry" as const, reason: "Annulation vente", saleId: s._id, docNumber: s.saleNumber ?? "" })),
+      s.items.flatMap((i) => i.productId ? [{ productId: i.productId, delta: i.quantity, type: "entry" as const, reason: "Annulation vente", saleId: s._id, docNumber: s.saleNumber ?? "" }] : []),
       { session, allowNegative: true, userId: user.id },
     );
     const reste = s.payment?.reste ?? 0;
