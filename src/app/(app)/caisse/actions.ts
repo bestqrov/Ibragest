@@ -13,7 +13,7 @@ export async function catalogAction(f: { q?: string; family?: string; fav?: bool
   const u = await requireSession();
   return sales.posCatalog({ q: String(f.q ?? ""), family: String(f.family ?? ""), fav: Boolean(f.fav), sort: String(f.sort ?? "name") }, can(u, "viewPurchasePrices"));
 }
-/** Nouvel article saisi directement dans la liste de la caisse. */
+/** Nouvel article saisi directement dans le tableau de la vente. */
 export async function quickProductAction(f: { name: string; quantity: string; purchasePrice: string; sellingPrice: string }):
   Promise<{ product: sales.PosProduct } | { errors: ProductErrors } | { error: "server" | "forbidden" }> {
   const u = await requireSession();
