@@ -11,7 +11,7 @@ import { PAY_METHODS, type PayMethod } from "@/lib/payMethods";
 import { grossTotal, isValidQty, lineTotal, saleTotal } from "@/lib/saleCalc";
 import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
-  catalogAction, checkoutAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, searchAction,
+  catalogAction, checkoutAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, quickProductAction, searchAction,
 } from "./actions";
 
 type Line = PosProduct & { quantity: number; discount: number };
@@ -19,6 +19,9 @@ type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string } | nu
 type ClientOpt = { id: string; name: string; code: string; balance: number };
 
 const PAD = "bg-[#3b2f6e] hover:bg-[#4a3b88] active:bg-[#5a49a3] text-white disabled:opacity-40 disabled:hover:bg-[#3b2f6e]";
+
+const EMPTY_DRAFT = { name: "", quantity: "", purchasePrice: "", sellingPrice: "" };
+const DRAFT_INPUT = "h-8 w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 text-slate-900 placeholder:text-slate-400";
 
 export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canAddProduct, showCost, autoPrint, userName }: {
   t: Dict; lang: Lang; initialCatalog: PosProduct[]; clients: ClientOpt[]; families: string[]; initialHeld: HeldSummary[];
@@ -39,6 +42,10 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [family, setFamily] = useState("");
   const [fav, setFav] = useState(false);
   const [sort, setSort] = useState("name");
+  // Nouvel article : saisie directe dans la liste
+  const [draft, setDraft] = useState<typeof EMPTY_DRAFT | null>(null);
+  const [draftErr, setDraftErr] = useState("");
+  const [fresh, setFresh] = useState<PosProduct | null>(null);
   // Saisie
   const [scan, setScan] = useState("");
   const [autoAdd, setAutoAdd] = useState(true);
@@ -53,6 +60,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [pending, start] = useTransition();
   const scanRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLInputElement>(null);
+  const listBoxRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -107,6 +115,26 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     else { setQ(term); setScan(""); if (!r.results.length) setMsg({ kind: "err", text: c.noResult }); }
     focusScan();
   };
+
+  const closeDraft = () => { setDraft(null); setDraftErr(""); focusScan(); };
+  const saveDraft = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft || pending) return;
+    start(async () => {
+      const r = await quickProductAction(draft);
+      if ("product" in r) {
+        setFresh(r.product); setQ(""); setFamily(""); setFav(false);
+        listBoxRef.current?.scrollTo({ top: 0 });
+        return closeDraft();
+      }
+      if ("error" in r) return setDraftErr(t.articles.serverError);
+      const [field, code] = Object.entries(r.errors)[0];
+      setDraftErr(`${(t.articles.f as Record<string, string>)[field] ?? field} : ${t.articles.err[code]}`);
+    });
+  };
+  // L'article qui vient d'être créé reste en tête de liste tant qu'aucun filtre n'est actif.
+  const freshRow = fresh && !q && !family && !fav ? catalog.find((p) => p.productId === fresh.productId) ?? fresh : null;
+  const shown = freshRow ? [freshRow, ...catalog.filter((p) => p.productId !== freshRow.productId)] : catalog;
 
   const padNumber = () => Number(pad.replace(",", "."));
   const applyQty = () => {
@@ -171,7 +199,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
       const r = await checkoutAction({ lines: payload(), versement: isReturn ? 0 : amount, method: m, clientId: clientId || null, heldId, key, mode: isReturn ? "return" : "sale" });
       if ("error" in r) { win?.close(); setMsg({ kind: "err", text: errText(r.error, "products" in r ? r.products : undefined) }); return; }
       if (win) win.location.href = `/ticket/${r.id}?auto=1`;
-      setPay(null); reset();
+      setPay(null); reset(); setFresh(null);
       setMsg({ kind: "ok", text: r.saleNumber.startsWith("R-") ? fmt(V.doneReturn, { n: r.saleNumber }) : fmt(c.done, { n: r.saleNumber, r: money(r.rendu) }), ticketId: r.id });
       setHeld(await listHeldAction());
       setCatalog(await catalogAction({ q, family, fav, sort }));
@@ -268,7 +296,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             </select>
             <label className="flex items-center gap-1.5 text-sm text-amber-300"><input type="checkbox" checked={fav} onChange={(e) => setFav(e.target.checked)} className="size-4" />{c.favorites}</label>
           </div>
-          <div className="min-h-48 flex-1 overflow-auto rounded-md bg-slate-50 text-slate-900 lg:min-h-0">
+          <form id="new-article" onSubmit={saveDraft} hidden />
+          <div ref={listBoxRef} className="min-h-48 flex-1 overflow-auto rounded-md bg-slate-50 text-slate-900 lg:min-h-0">
             <table className="w-full text-[0.8125rem]">
               <thead className="sticky top-0 bg-slate-200 text-xs text-slate-700">
                 <tr>
@@ -279,9 +308,32 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                 </tr>
               </thead>
               <tbody>
-                {catalog.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">{c.noResult}</td></tr>}
-                {catalog.map((p) => (
-                  <tr key={p.productId} onClick={() => { add(p); focusScan(); }} className="cursor-pointer border-b border-slate-200 hover:bg-blue-100">
+                {draft && (
+                  <tr className="border-b-2 border-green-500 bg-green-50" onKeyDown={(e) => { if (e.key === "Escape") closeDraft(); }}>
+                    <td colSpan={4} className="p-2">
+                      <div className="flex flex-col gap-1.5">
+                        <input form="new-article" autoFocus required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                          placeholder={V.newProduct} aria-label={V.article} autoComplete="off" className={`${DRAFT_INPUT} font-semibold`} />
+                        <div className="flex gap-1.5">
+                          <input form="new-article" value={draft.quantity} onChange={(e) => setDraft({ ...draft, quantity: e.target.value })}
+                            placeholder={c.qty} aria-label={c.qty} title={c.qty} inputMode="decimal" autoComplete="off" className={DRAFT_INPUT} />
+                          {showCost && <input form="new-article" value={draft.purchasePrice} onChange={(e) => setDraft({ ...draft, purchasePrice: e.target.value })}
+                            placeholder={V.purchase} aria-label={V.purchase} title={V.purchase} inputMode="decimal" autoComplete="off" className={DRAFT_INPUT} />}
+                          <input form="new-article" required value={draft.sellingPrice} onChange={(e) => setDraft({ ...draft, sellingPrice: e.target.value })}
+                            placeholder={V.selling} aria-label={V.selling} title={V.selling} inputMode="decimal" autoComplete="off" className={DRAFT_INPUT} />
+                          <button form="new-article" disabled={pending} title={t.articles.save} aria-label={t.articles.save}
+                            className="grid h-8 w-9 shrink-0 place-items-center rounded bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"><Check className="size-5" aria-hidden /></button>
+                          <button type="button" onClick={closeDraft} title={t.articles.cancel} aria-label={t.articles.cancel}
+                            className="h-8 w-8 shrink-0 rounded bg-slate-200 text-slate-700 hover:bg-slate-300">✕</button>
+                        </div>
+                        {draftErr && <p role="alert" className="text-xs text-red-700">{draftErr}</p>}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                {shown.length === 0 && !draft && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">{c.noResult}</td></tr>}
+                {shown.map((p) => (
+                  <tr key={p.productId} onClick={() => { add(p); focusScan(); }} className={`cursor-pointer border-b border-slate-200 hover:bg-blue-100 ${p.productId === freshRow?.productId ? "bg-green-100" : ""}`}>
                     <td className="px-2 py-1.5">{p.name}</td>
                     <td className={`px-2 py-1.5 text-end tabular-nums ${p.stockTracked && p.available <= 0 ? "text-red-600" : ""}`}>{p.stockTracked ? p.available : "—"}</td>
                     {showCost && <td className="whitespace-nowrap px-2 py-1.5 text-end tabular-nums text-slate-500">{money(p.purchasePrice ?? 0)}</td>}
@@ -302,7 +354,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           <button type="button" onClick={applyQty} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.qty}</button>
           <button type="button" onClick={applyPrice} disabled={!canEditPrice} title={canEditPrice ? undefined : c.priceNoPerm} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.price}</button>
           {canAddProduct
-            ? <Link href="/articles/new" target="_blank" title={V.newProduct} aria-label={V.newProduct} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><FilePlus2 className="size-7 text-green-400" aria-hidden /></Link>
+            ? <button type="button" onClick={() => { setDraft((d) => d ?? EMPTY_DRAFT); listBoxRef.current?.scrollTo({ top: 0 }); }} title={V.newProduct} aria-label={V.newProduct} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><FilePlus2 className="size-7 text-green-400" aria-hidden /></button>
             : <span className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg ${PAD} opacity-40`} aria-hidden />}
           <button type="button" onClick={quickValidate} disabled={!lines.length || pending} title={V.validate} aria-label={V.validate} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Check className="size-10" strokeWidth={3} aria-hidden /></button>
           <Link href="/ventes" target="_blank" title={V.salesList} aria-label={V.salesList} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><List className="size-9" aria-hidden /></Link>

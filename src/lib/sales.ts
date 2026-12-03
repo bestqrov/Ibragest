@@ -54,6 +54,13 @@ export async function posCatalog(f: { q?: string; family?: string; fav?: boolean
   return docs.map((p) => ({ ...toPos(p), ...(withCost ? { purchasePrice: p.purchasePrice } : {}) }));
 }
 
+/** Un seul article, au format de la liste de la caisse. */
+export async function posProduct(id: string, withCost: boolean): Promise<PosProduct | null> {
+  await connectDB();
+  const p = await Product.findById(id, FIELDS).lean<ProductLean>();
+  return p && { ...toPos(p), ...(withCost ? { purchasePrice: p.purchasePrice } : {}) };
+}
+
 /** Code-barres exact (unité ou colis) d'abord ; sinon recherche par nom / référence. */
 export async function searchPos(q: string): Promise<{ exact: PosProduct | null; exactQty: number; results: PosProduct[] }> {
   await connectDB();
