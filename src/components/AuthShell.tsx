@@ -6,7 +6,7 @@ export function AuthShell({ lang, t, children }: { lang: Lang; t: Dict; children
   return (
     <div className="flex min-h-screen flex-col lg:flex-row lg:rtl:flex-row-reverse">
       <aside className="relative flex flex-col items-center justify-center gap-8 bg-ink p-8 text-center text-slate-200 lg:w-[44%] lg:p-14">
-        <BrandLogo size={88} />
+        <BrandLogo />
         <p className="hidden text-lg text-slate-300 lg:block">{t.app.tagline}</p>
         <p dir="ltr" className="text-xs text-slate-500 lg:absolute lg:bottom-6">© COPYRIGHT 2026 IBRAGEST — AIT MELLOUL, AGADIR</p>
       </aside>

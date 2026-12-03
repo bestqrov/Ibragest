@@ -38,7 +38,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
         <header className="flex items-start justify-between gap-6">
           <div className="flex items-start gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {s.logo && s.logoOnInvoice && <img src={s.logo} alt="" className="max-h-20 max-w-32 object-contain" />}
+            {s.logoOnInvoice && <img src={s.logo || "/logo.png"} alt="" className="max-h-20 max-w-32 object-contain" />}
             <div>
             <div className="text-xl font-bold">{s.companyName || "—"}</div>
             {s.activity && <div className="text-slate-700">{s.activity}</div>}
