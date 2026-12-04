@@ -78,6 +78,39 @@ def barcodes(src: str):
         out.append({"Référence": p[0], "Désignation": p[1], "Code principal": p[2], "Code-barre": code})
     return out
 
+def sales(src: str):
+    """Historique des ventes comptoir.
+    Document.fic (171 o.) : 11 IDDocument · 19 date AAAAMMJJ · 28 heure HHMM · 71 n° · 76 rendu · 43 total · 86 versement · 96 réglé (autre)
+    LigneDocument.fic (638 o.) : 11 IDLigne · 19 quantité (double) · 27 prix · 37 total ligne · 47 IDDocument · 59 IDProduit · 67 prix d'achat · 77 désignation (UTF-16)."""
+    q = lambda r, o: struct.unpack_from("<q", r, o)[0]
+    m6 = lambda v: f"{v / 1e6:.2f}".replace(".", ",")
+    D = open(os.path.join(src, "Document.fic"), "rb").read(); RD = 171
+    base = next(i for i in range(0, RD) if all(D[i + k * RD] == 0x10 for k in range(30, 40)))
+    docs = {}
+    for i in range(base, len(D) - RD + 1, RD):
+        r = D[i:i + RD]
+        if r[0] != 0x10: continue
+        docs[q(r, 11)] = r
+    L = open(os.path.join(src, "LigneDocument.fic"), "rb").read(); RL = 638
+    base = next(i for i in range(0, RL) if all(L[i + k * RL] == 0x10 for k in range(30, 40)))
+    out = []
+    for i in range(base, len(L) - RL + 1, RL):
+        l = L[i:i + RL]
+        if l[0] != 0x10: continue
+        d = docs.get(q(l, 47))
+        if d is None: continue
+        total, given, change, other = q(d, 43), q(d, 86), q(d, 76), q(d, 96)
+        paid = max(0, min(total, given - change)) if given else max(0, min(total, other))
+        prod = IDS.get(q(l, 59), ("", "", ""))
+        name = u16(l[77:77 + 400]) or prod[1]
+        if not name: continue
+        dt, hm = ascii_(d[19:27]), ascii_(d[28:32])
+        out.append({"N° vente": f"G-{q(d, 11)}", "Date": f"{dt[:4]}-{dt[4:6]}-{dt[6:8]}", "Heure": f"{hm[:2]}:{hm[2:4]}" if len(hm) == 4 else "00:00",
+                    "Total": m6(total), "Payé": m6(paid), "Versement": m6(given), "Rendu": m6(change),
+                    "Référence": prod[0], "Code-barre": prod[2], "Désignation": name, "Quantité": f"{struct.unpack_from('<d', l, 19)[0]:g}",
+                    "Prix": m6(q(l, 27)), "Prix d'achat": m6(q(l, 67)), "Total ligne": m6(q(l, 37))})
+    return out
+
 def write(path, rows):
     if not rows: return
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
@@ -92,6 +125,9 @@ if __name__ == "__main__":
     cl, su = parties(src)
     write(os.path.join(dst, "clients.csv"), cl)
     write(os.path.join(dst, "fournisseurs.csv"), su)
+    ve = sales(src)
+    write(os.path.join(dst, "ventes.csv"), ve)
+    print(f"lignes de ventes : {len(ve)} ({len({v['N° vente'] for v in ve})} ventes)")
     cb = barcodes(src)
     write(os.path.join(dst, "codes_barres.csv"), cb)
     print(f"codes-barres en plus : {len(cb)}")
