@@ -1,8 +1,9 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
-import { saveProduct, type ProductErrors } from "@/lib/products";
+import { deleteProduct, saveProduct, type ProductErrors } from "@/lib/products";
 
 export type ProductFormState = { errors?: ProductErrors; server?: boolean } | undefined;
 
@@ -31,4 +32,11 @@ export async function saveProductAction(_: ProductFormState, fd: FormData): Prom
   }
   if ("errors" in result) return { errors: result.errors };
   redirect(`/articles/${result.id}?saved=1`);
+}
+
+export async function deleteProductAction(id: string) {
+  await requirePermission("manageProducts");
+  const r = await deleteProduct(id);
+  revalidatePath("/articles");
+  return r;
 }

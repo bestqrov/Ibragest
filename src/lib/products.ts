@@ -25,30 +25,53 @@ export type ProductView = {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export async function listProducts({ q = "", fav = false, page = 1 }: { q?: string; fav?: boolean; page?: number }) {
+export type ProductListFilter = {
+  q?: string; by?: "name" | "barcode" | "reference"; fav?: boolean; stock?: "available" | "out" | ""; family?: string; page?: number; all?: boolean; images?: boolean;
+};
+
+export async function listProducts({ q = "", by = "name", fav = false, stock = "", family = "", page = 1, all = false, images = false }: ProductListFilter) {
   await connectDB();
   const filter: Record<string, unknown> = {};
   const term = q.trim().slice(0, 100);
   if (term) {
     const re = new RegExp(escapeRe(term), "i");
-    filter.$or = [{ name: re }, { reference: re }, { barcodes: term }, { packBarcode: term }];
+    filter.$or = by === "barcode" ? [{ barcodes: term }, { packBarcode: term }]
+      : by === "reference" ? [{ reference: re }]
+      : [{ name: re }, { reference: re }, { barcodes: term }, { packBarcode: term }];
   }
   if (fav) filter.isFavorite = true;
+  if (stock === "available") filter.quantity = { $gt: 0 };
+  if (stock === "out") filter.quantity = { $lte: 0 };
+  if (family) {
+    const f = await Family.findOne({ name: family }, "_id").lean();
+    filter.familyId = f?._id ?? null;
+  }
+  const size = all ? 5000 : PAGE_SIZE;
   const total = await Product.countDocuments(filter);
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(total / size));
   const p = Math.min(Math.max(1, page), pages);
-  const docs = await Product.find(filter)
+  const docs = await Product.find(filter, images ? undefined : "-image")
     .sort({ name: 1 })
-    .skip((p - 1) * PAGE_SIZE)
-    .limit(PAGE_SIZE)
+    .skip((p - 1) * size)
+    .limit(size)
     .populate<{ familyId: { name: string } | null }>("familyId", "name")
     .lean();
   const items = docs.map((d) => ({
     id: String(d._id), reference: d.reference, name: d.name, family: d.familyId?.name ?? "",
-    sellingPrice: d.sellingPrice, stockManagementEnabled: d.stockManagementEnabled,
+    purchasePrice: d.purchasePrice, sellingPrice: d.sellingPrice, stockManagementEnabled: d.stockManagementEnabled,
     quantity: d.quantity, alertQuantity: d.alertQuantity, isFavorite: d.isFavorite,
+    barcode: d.barcodes?.[0] ?? "", location: d.location ?? "", image: images ? d.image ?? "" : "",
   }));
   return { items, total, page: p, pages };
+}
+
+/** Supprimer : refusé si le produit est composant d'un autre (les documents gardent nom et référence). */
+export async function deleteProduct(id: string): Promise<"ok" | "notFound" | "usedAsComponent"> {
+  if (!Types.ObjectId.isValid(id)) return "notFound";
+  await connectDB();
+  if (await Product.exists({ "components.productId": new Types.ObjectId(id) })) return "usedAsComponent";
+  const r = await Product.deleteOne({ _id: id });
+  return r.deletedCount ? "ok" : "notFound";
 }
 
 export async function listFamilies() {

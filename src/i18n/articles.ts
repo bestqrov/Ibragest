@@ -5,7 +5,10 @@ export const articlesFr = {
   onlyFav: "Favoris uniquement", all: "Tous",
   count: "{n} article(s)", empty: "Aucun article pour le moment.", noResult: "Aucun résultat pour cette recherche.",
   prev: "Précédent", next: "Suivant", pageOf: "Page {p} sur {n}",
-  col: { reference: "Référence", name: "Désignation", family: "Famille", sellingPrice: "Prix de vente", stock: "Stock", fav: "Favori" },
+  col: { reference: "Réf", name: "Libellé", family: "Famille", sellingPrice: "Prix de vente", stock: "Qté", fav: "Favori", barcode: "CodeBarre", location: "Localisation", purchasePrice: "Prix d'achat", valueBuy: "Valeur_Achat", valueSell: "Valeur_Vente", image: "Image", actions: "Actions" },
+  viewList: "Liste", viewGallery: "Fiches", stockAll: "Stock disponible : tous", stockAvailable: "Stock disponible", stockOut: "Stock épuisé", noFamily: "Aucune famille",
+  by: { name: "Par Nom", barcode: "Par Code-barre", reference: "Par Référence" }, print: "Imprimer", edit: "Modifier", del: "Supprimer",
+  confirmDelete: "Supprimer ce produit ?", usedAsComponent: "Impossible : ce produit est composant d'un autre produit.",
   noStock: "Non suivi", alert: "Alerte",
   tabs: { info: "Informations", tarif: "Tarif", barcode: "Code Barre", components: "Composants" },
   f: {
@@ -35,7 +38,10 @@ export const articlesAr: typeof articlesFr = {
   onlyFav: "المفضلة فقط", all: "الكل",
   count: "{n} منتج", empty: "لا توجد منتجات بعد.", noResult: "لا توجد نتائج لهذا البحث.",
   prev: "السابق", next: "التالي", pageOf: "الصفحة {p} من {n}",
-  col: { reference: "المرجع", name: "الاسم", family: "العائلة", sellingPrice: "ثمن البيع", stock: "المخزون", fav: "مفضل" },
+  col: { reference: "المرجع", name: "التسمية", family: "العائلة", sellingPrice: "ثمن البيع", stock: "الكمية", fav: "مفضل", barcode: "الباركود", location: "الموقع", purchasePrice: "ثمن الشراء", valueBuy: "قيمة الشراء", valueSell: "قيمة البيع", image: "الصورة", actions: "إجراءات" },
+  viewList: "لائحة", viewGallery: "بطاقات", stockAll: "المخزون: الكل", stockAvailable: "متوفر في المخزون", stockOut: "نفد من المخزون", noFamily: "كل العائلات",
+  by: { name: "بالاسم", barcode: "بالباركود", reference: "بالمرجع" }, print: "طباعة", edit: "تعديل", del: "حذف",
+  confirmDelete: "حذف هذا المنتج؟", usedAsComponent: "غير ممكن: هذا المنتج مكوّن لمنتج آخر.",
   noStock: "غير متتبع", alert: "تنبيه",
   tabs: { info: "المعلومات", tarif: "الأثمنة", barcode: "الباركود", components: "المكونات" },
   f: {

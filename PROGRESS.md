@@ -10,6 +10,7 @@ Dernière mise à jour : 2026-12-04
 - **Bon de réception** : prix HT, TVA du document (taux par défaut = paramètres), droit de timbre (0,25 % proposé en espèces, modifiable), mode de règlement ; le solde fournisseur reçoit le net à payer.
 - **Commandes fournisseur** (`/achats/commandes`) : BCF- sans mouvement de stock, statuts en cours / réceptionnée / annulée ; « Réceptionner » pré-remplit le bon de réception et clôt la commande (transaction).
 - **Fiche produit** : unité, TVA (%), prix du colis, quantité carton + « Calculer nbr Carton », signalisation (jours), image produit (réduite à 400 px).
+- **Liste des produits** comme Gesfots : vues Liste / Fiches (image), colonnes Réf · CodeBarre · Libellé · Localisation · Qté · Prix d'achat · Valeur_Achat · Prix de vente · Valeur_Vente, filtres Stock disponible et Famille, recherche Par Nom / Code-barre / Référence, Imprimer, Modifier / Supprimer par ligne.
 - **Échéances** (`/echeances`) : FIFO des versements, en retard / bientôt (nbr de jours à signaler).
 
 ## Reste à faire (dans l'ordre)
@@ -19,7 +20,6 @@ Dernière mise à jour : 2026-12-04
 4. Paramètres : RC/ICE/AI/NIS/RIB de la société, champ de recherche par défaut, formats A5 / 50 mm, nombre de copies.
 
 ## Écarts avec Gesfots (comparaison du 2026-12-04, à corriger)
-- Produits — liste : manque les colonnes Réf, CodeBarre, Localisation, Prix d'achat, Valeur_Achat, Valeur_Vente ; filtres « Stock disponible » et « Famille » ; choix de recherche (Par Nom / …) ; bouton Imprimer ; vue galerie avec Image.
 - Produits — fiche : Famille en liste déroulante + ✖ (aujourd'hui saisie libre) ; Prix de vente du colis et Fournisseur (champs de l'import) absents.
 - Tiers : Type de tarif et ☐ Fidélité absents ; colonnes AjoutéPar / ModifiéPar et Somme des soldes en pied de liste.
 - Règlements : pas de table globale des versements (Nom · Date · Montant · AjoutéPar · ModifiéPar, totaux Standard / Retour / Total).
