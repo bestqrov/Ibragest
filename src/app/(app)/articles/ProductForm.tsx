@@ -11,10 +11,12 @@ import { saveProductAction } from "./actions";
 type Tab = "info" | "tarif" | "barcode" | "components";
 const TAB_OF: Record<string, Tab> = {
   name: "info", reference: "info", quantity: "info", alertQuantity: "info", vatRate: "info", packPrice: "info", cartonQuantity: "info", signalDays: "info", image: "info",
-  purchasePrice: "tarif", sellingPrice: "tarif", barcodes: "barcode", packBarcode: "barcode", packQuantity: "barcode", components: "components",
+  purchasePrice: "info", sellingPrice: "info", barcodes: "barcode", packBarcode: "barcode", packQuantity: "info", supplierId: "info", components: "components",
 };
 
-export function ProductForm({ t, product, families, saved }: { t: Dict; product: ProductView | null; families: string[]; saved: boolean }) {
+const NEW = "\u0000new";
+
+export function ProductForm({ t, product, families, suppliers, saved }: { t: Dict; product: ProductView | null; families: string[]; suppliers: { id: string; name: string }[]; saved: boolean }) {
   const a = t.articles;
   const [state, action, pending] = useActionState(saveProductAction, undefined);
   const errs = state?.errors ?? {};
@@ -28,6 +30,8 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
   const [barcodes, setBarcodes] = useState<string[]>(product?.barcodes.length ? product.barcodes : [""]);
   const [comps, setComps] = useState(product?.components.map((c) => ({ reference: c.reference, quantity: String(c.quantity) })) ?? []);
 
+  const [family, setFamily] = useState(product?.family ?? "");
+  const [newFamily, setNewFamily] = useState(false);
   const [image, setImage] = useState(product?.image ?? "");
   const [cartons, setCartons] = useState(String(product?.cartonQuantity ?? 0));
   const formRef = useRef<HTMLFormElement>(null);
@@ -83,32 +87,52 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
 
         <div className="card min-w-0 flex-1 p-5">
           <div role="tabpanel" hidden={active !== "info"} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <L label={a.f.name} className="sm:col-span-2 xl:col-span-3">
-              <input name="name" defaultValue={product?.name} className="input" required aria-invalid={!!errs.name} />{err("name")}
-            </L>
             <L label={a.f.reference}>
-              <input name="reference" defaultValue={product?.reference} className="input" aria-invalid={!!errs.reference} />
+              <input name="reference" defaultValue={product?.reference} className="input" dir="ltr" aria-invalid={!!errs.reference} />
               {err("reference") ?? <Hint>{a.f.referenceHint}</Hint>}
             </L>
+            <L label={a.f.name} className="sm:col-span-1 xl:col-span-2">
+              <input name="name" defaultValue={product?.name} className="input" required aria-invalid={!!errs.name} />{err("name")}
+            </L>
+            <L label={a.f.unit}><input name="unit" defaultValue={product?.unit} maxLength={30} className="input" /></L>
+            <L label={a.f.vatRate}><input name="vatRate" inputMode="decimal" defaultValue={product?.vatRate ?? 0} dir="ltr" className="input" />{err("vatRate")}</L>
             <L label={a.f.family}>
-              <input name="family" list="families" defaultValue={product?.family} className="input" />
-              <datalist id="families">{families.map((f) => <option key={f} value={f} />)}</datalist>
-              <Hint>{a.f.familyHint}</Hint>
+              <input type="hidden" name="family" value={family} />
+              {newFamily
+                ? <span className="flex gap-2"><input value={family} onChange={(e) => setFamily(e.target.value)} placeholder={a.f.newFamily} autoFocus className="input min-w-0 flex-1" />
+                    <button type="button" className="btn shrink-0" onClick={() => { setNewFamily(false); setFamily(product?.family ?? ""); }} aria-label={a.cancel}><X className="size-4" aria-hidden /></button></span>
+                : <span className="flex gap-2">
+                    <select value={family} onChange={(e) => (e.target.value === NEW ? (setNewFamily(true), setFamily("")) : setFamily(e.target.value))} className="input min-w-0 flex-1">
+                      <option value="">{a.f.noFamily}</option>
+                      {families.map((f) => <option key={f} value={f}>{f}</option>)}
+                      <option value={NEW}>+ {a.f.newFamily}</option>
+                    </select>
+                    <button type="button" className="btn shrink-0 text-red-700" onClick={() => setFamily("")} aria-label={a.f.clearFamily} title={a.f.clearFamily}><X className="size-4" aria-hidden /></button>
+                  </span>}
+            </L>
+            <L label={a.f.location}><input name="location" defaultValue={product?.location} className="input" /></L>
+            <L label={a.f.purchasePrice}><input name="purchasePrice" inputMode="decimal" value={buy} onChange={(e) => setBuy(e.target.value)} placeholder="0,00" className="input bg-yellow-50 font-semibold" dir="ltr" />{err("purchasePrice")}</L>
+            <L label={a.f.sellingPrice}><input name="sellingPrice" inputMode="decimal" value={sell} onChange={(e) => setSell(e.target.value)} placeholder="0,00" className="input bg-green-50 font-semibold" dir="ltr" />{err("sellingPrice")}</L>
+            <L label={`${a.f.margin} %`}>
+              <span className={`flex h-11 items-center justify-between rounded-lg border px-3 font-bold tabular-nums ${b !== null && s !== null && s < b ? "border-red-200 bg-red-50 text-red-700" : "border-slate-200 bg-slate-50 text-slate-800"}`} dir="ltr">
+                <span>{pct}</span><span className="text-xs font-normal text-slate-500">{margin}</span>
+              </span>
+            </L>
+            <L label={a.f.supplier}>
+              <select name="supplierId" defaultValue={product?.supplierId ?? ""} className="input">
+                <option value="">—</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
             </L>
             <Check name="stockManagementEnabled" checked={stockOn} onChange={setStockOn} label={a.f.stockManagement} hint={a.f.stockManagementHint} />
-            <Check name="isFavorite" defaultChecked={product?.isFavorite} label={a.f.favorite} hint={a.f.favoriteHint} />
-            <Check name="soldByWeight" defaultChecked={product?.soldByWeight} label={a.f.weight} hint={a.f.weightHint} />
             {stockOn && (
               <>
-                <L label={a.f.quantity}><input name="quantity" inputMode="decimal" defaultValue={product?.quantity ?? 0} className="input" />{err("quantity")}</L>
-                <L label={a.f.alertQuantity}><input name="alertQuantity" inputMode="decimal" defaultValue={product?.alertQuantity ?? 0} className="input" />{err("alertQuantity")}</L>
+                <L label={a.f.quantity}><input name="quantity" inputMode="decimal" defaultValue={product?.quantity ?? 0} dir="ltr" className="input" />{err("quantity")}</L>
+                <L label={a.f.alertQuantity}><input name="alertQuantity" inputMode="decimal" defaultValue={product?.alertQuantity ?? 0} dir="ltr" className="input" />{err("alertQuantity")}</L>
               </>
             )}
             {!stockOn && <input type="hidden" name="alertQuantity" value={product?.alertQuantity ?? 0} />}
-            <L label={a.f.location}><input name="location" defaultValue={product?.location} className="input" /></L>
-            <L label={a.f.unit}><input name="unit" defaultValue={product?.unit} maxLength={30} className="input" /></L>
-            <L label={a.f.vatRate}><input name="vatRate" inputMode="decimal" defaultValue={product?.vatRate ?? 0} dir="ltr" className="input" />{err("vatRate")}</L>
             <L label={a.f.packPrice}><input name="packPrice" inputMode="decimal" defaultValue={product ? centsToInput(product.packPrice) : ""} placeholder="0,00" dir="ltr" className="input" />{err("packPrice")}</L>
+            <L label={a.f.packQuantity}><input name="packQuantity" inputMode="numeric" defaultValue={product?.packQuantity ?? 1} dir="ltr" className="input" />{err("packQuantity") ?? <Hint>{a.f.packQuantityHint}</Hint>}</L>
             <L label={a.f.cartonQuantity}>
               <span className="flex gap-2">
                 <input name="cartonQuantity" inputMode="decimal" value={cartons} onChange={(e) => setCartons(e.target.value)} dir="ltr" className="input min-w-0 flex-1" />
@@ -117,14 +141,12 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
               {err("cartonQuantity")}
             </L>
             <L label={a.f.signalDays}><input name="signalDays" inputMode="numeric" defaultValue={product?.signalDays ?? 0} dir="ltr" className="input" />{err("signalDays")}</L>
+            <Check name="isFavorite" defaultChecked={product?.isFavorite} label={a.f.favorite} hint={a.f.favoriteHint} />
+            <Check name="soldByWeight" defaultChecked={product?.soldByWeight} label={a.f.weight} hint={a.f.weightHint} />
           </div>
 
-          <div role="tabpanel" hidden={active !== "tarif"} className="grid gap-4 sm:grid-cols-2">
-            <L label={a.f.purchasePrice}><input name="purchasePrice" inputMode="decimal" value={buy} onChange={(e) => setBuy(e.target.value)} placeholder="0,00" className="input" dir="ltr" />{err("purchasePrice")}</L>
-            <L label={a.f.sellingPrice}><input name="sellingPrice" inputMode="decimal" value={sell} onChange={(e) => setSell(e.target.value)} placeholder="0,00" className="input" dir="ltr" />{err("sellingPrice")}</L>
-            <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm sm:col-span-2">
-              <span className="text-slate-600">{a.f.margin} : </span><strong dir="ltr">{margin}</strong>
-            </p>
+          <div role="tabpanel" hidden={active !== "tarif"} className="flex flex-col gap-3">
+            <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">{a.f.tarifSoon}</p>
           </div>
 
           <div role="tabpanel" hidden={active !== "barcode"} className="flex flex-col gap-4">
@@ -142,7 +164,6 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
             </fieldset>
             <div className="grid gap-4 sm:grid-cols-2">
               <L label={a.f.packBarcode}><input name="packBarcode" defaultValue={product?.packBarcode} dir="ltr" className="input" />{err("packBarcode")}</L>
-              <L label={a.f.packQuantity}><input name="packQuantity" inputMode="numeric" defaultValue={product?.packQuantity ?? 1} className="input" />{err("packQuantity") ?? <Hint>{a.f.packQuantityHint}</Hint>}</L>
             </div>
           </div>
 

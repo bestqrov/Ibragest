@@ -13,7 +13,7 @@ export const articlesFr = {
   tabs: { info: "Informations", tarif: "Tarif", barcode: "Code Barre", components: "Composants" },
   f: {
     reference: "Référence", referenceHint: "Laisser vide pour une référence automatique.",
-    name: "Nom / Libellé", family: "Famille", familyHint: "Choisissez ou tapez une nouvelle famille.",
+    name: "Nom / Libellé", family: "Famille", familyHint: "Choisissez ou tapez une nouvelle famille.", noFamily: "Aucune famille", newFamily: "Nouvelle famille", clearFamily: "Retirer la famille", supplier: "Fournisseur", tarifSoon: "Les prix par type de tarif (grilles de prix) seront saisis ici.",
     purchasePrice: "Prix d'achat (DH)", sellingPrice: "Prix de vente (DH)", margin: "Marge",
     stockManagement: "Gestion de stock", stockManagementHint: "Décochez pour un service ou un article sans suivi de stock.",
     quantity: "Quantité", alertQuantity: "Qté d'alerte", favorite: "Produit favori", favoriteHint: "Affiché dans les Favoris de la caisse.",
@@ -46,7 +46,7 @@ export const articlesAr: typeof articlesFr = {
   tabs: { info: "المعلومات", tarif: "الأثمنة", barcode: "الباركود", components: "المكونات" },
   f: {
     reference: "المرجع", referenceHint: "اتركه فارغاً لإنشاء مرجع تلقائي.",
-    name: "الاسم / التسمية", family: "العائلة", familyHint: "اختر عائلة أو اكتب عائلة جديدة.",
+    name: "الاسم / التسمية", family: "العائلة", familyHint: "اختر عائلة أو اكتب عائلة جديدة.", noFamily: "بدون عائلة", newFamily: "عائلة جديدة", clearFamily: "إزالة العائلة", supplier: "المورد", tarifSoon: "أثمنة أنواع التعريفة (جداول الأثمنة) ستُدخل هنا.",
     purchasePrice: "ثمن الشراء (درهم)", sellingPrice: "ثمن البيع (درهم)", margin: "الهامش",
     stockManagement: "تسيير المخزون", stockManagementHint: "ألغِ التحديد للخدمات أو المنتجات بدون تتبع المخزون.",
     quantity: "الكمية", alertQuantity: "كمية التنبيه", favorite: "منتج مفضل", favoriteHint: "يظهر في مفضلة الصندوق.",

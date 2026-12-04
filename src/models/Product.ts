@@ -19,6 +19,7 @@ const productSchema = new Schema(
     isFavorite: { type: Boolean, default: false },
     soldByWeight: { type: Boolean, default: false },
     location: { type: String, trim: true, default: "" },
+    supplierId: { type: Types.ObjectId, ref: "Party", default: null },
     unit: { type: String, trim: true, default: "" },
     vatRate: { type: Number, default: 0, min: 0, max: 100 },
     packPrice: { type: Number, default: 0, min: 0 },

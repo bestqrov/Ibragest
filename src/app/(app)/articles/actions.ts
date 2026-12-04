@@ -23,7 +23,7 @@ export async function saveProductAction(_: ProductFormState, fd: FormData): Prom
       isFavorite: fd.get("isFavorite") === "on",
       soldByWeight: fd.get("soldByWeight") === "on", location: s("location"),
       barcodes: fd.getAll("barcodes").map(String), packBarcode: s("packBarcode"), packQuantity: s("packQuantity"),
-      unit: s("unit"), vatRate: s("vatRate"), packPrice: s("packPrice"), cartonQuantity: s("cartonQuantity"), signalDays: s("signalDays"), image: s("image"),
+      supplierId: s("supplierId"), unit: s("unit"), vatRate: s("vatRate"), packPrice: s("packPrice"), cartonQuantity: s("cartonQuantity"), signalDays: s("signalDays"), image: s("image"),
       components: compRefs.map((reference, i) => ({ reference, quantity: compQty[i] ?? "" })),
     });
   } catch (e) {
