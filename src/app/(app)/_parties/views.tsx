@@ -6,7 +6,9 @@ import { getDict } from "@/i18n/server";
 import { formatMoney } from "@/lib/money";
 import { getParty, listActivities, listParties, partyLedger, type PartyKind } from "@/lib/parties";
 import { listPriceTypes } from "@/lib/priceTypes";
+import { getSettings } from "@/lib/settings";
 import { PartyForm } from "./PartyForm";
+import { RedeemLoyalty } from "./RedeemLoyalty";
 import { PaymentForm } from "./PaymentForm";
 
 const base = (k: PartyKind) => (k === "client" ? "/clients" : "/fournisseurs");
@@ -143,7 +145,7 @@ export async function PartyDetailView({ kind, id, saved }: { kind: PartyKind; id
   const { lang, t } = await getDict();
   const party = await getParty(kind, id);
   if (!party) notFound();
-  const ledger = await partyLedger(kind, id);
+  const [ledger, settings] = await Promise.all([partyLedger(kind, id), getSettings()]);
   const L = t.parties[kind];
   const T = THEME[kind];
   const m = (v: number) => formatMoney(v, lang);
@@ -169,6 +171,18 @@ export async function PartyDetailView({ kind, id, saved }: { kind: PartyKind; id
             <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{L.balance}</span>
             <span className={`text-3xl font-extrabold tabular-nums ${party.balance > 0 ? "text-red-700" : "text-emerald-700"}`}>{m(party.balance)}</span>
           </div>
+          {party.loyalty && (
+            <div className="flex flex-col gap-2 border-b border-slate-100 bg-amber-50 p-4 text-sm">
+              <span className="font-bold text-amber-900">{t.parties.loyalty}</span>
+              {settings.loyaltyThreshold > 0 && <>
+                <div className="flex justify-between"><span className="text-slate-600">{t.parties.loyaltyProgress}</span><span className="tabular-nums">{m(party.loyaltyProgress)} / {m(settings.loyaltyThreshold)}</span></div>
+                <div className="h-2 overflow-hidden rounded-full bg-amber-100"><div className="h-full bg-amber-500" style={{ width: `${Math.min(100, (party.loyaltyProgress / settings.loyaltyThreshold) * 100)}%` }} /></div>
+              </>}
+              <div className="flex justify-between font-semibold"><span>{t.parties.loyaltyAvailable}</span><span className="tabular-nums">{m(party.loyaltyAvailable)}</span></div>
+              {party.loyaltyAvailable > 0 && <RedeemLoyalty partyId={party.id} label={t.parties.loyaltyRedeem} confirm={t.parties.loyaltyConfirm} />}
+              {settings.loyaltyThreshold === 0 && <span className="text-xs text-slate-500">{t.parties.loyaltyOff}</span>}
+            </div>
+          )}
           <ul className="flex flex-col gap-1 p-4 text-sm">
             <Line icon={Phone} v={party.phone} href={party.phone ? `tel:${party.phone}` : undefined} ltr />
             <Line icon={Mail} v={party.email} href={party.email ? `mailto:${party.email}` : undefined} ltr />

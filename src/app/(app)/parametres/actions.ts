@@ -1,5 +1,6 @@
 "use server";
 
+import { parseMoney } from "@/lib/money";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth";
 import { saveSettings } from "@/lib/settings";
@@ -22,6 +23,7 @@ export async function saveSettingsAction(_: { ok?: boolean; server?: boolean } |
       invoiceFooter: s("invoiceFooter"),
       logo, logoOnTicket: fd.get("logoOnTicket") === "on", logoOnInvoice: fd.get("logoOnInvoice") === "on",
       printers: cleanPrinters(printers),
+      loyaltyThreshold: Math.max(0, parseMoney(s("loyaltyThreshold") || "0") ?? 0), loyaltyBonus: Math.max(0, parseMoney(s("loyaltyBonus") || "0") ?? 0),
       prayerCity: s("prayerCity") in CITIES ? s("prayerCity") : "casablanca",
       fontFamily: (FONT_KEYS as readonly string[]).includes(s("fontFamily")) ? (s("fontFamily") as FontKey) : "inter",
       fontSize: (FONT_SIZES as readonly number[]).includes(Number(fd.get("fontSize"))) ? Number(fd.get("fontSize")) : 100,

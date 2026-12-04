@@ -14,15 +14,14 @@ Dernière mise à jour : 2026-12-04
 - **Fiche produit — onglet Informations** dans l'ordre de Gesfots : prix d'achat (fond jaune), prix de vente (fond vert), marge %, Famille en liste + ✖ (+ nouvelle famille), Qté par colis, Fournisseur.
 - **Types de tarif** : onglet Tarif de la fiche produit (prix par type, création d'un type), Type de tarif sur le tiers, prix appliqué automatiquement en caisse et accepté sur devis / commandes (contrôle serveur).
 - **Tiers** : liste en table comme Gesfots (Nom · Solde · Adresse · Téléphone · AjoutéPar · ModifiéPar, Somme, filtre Activité) ; case Fidélité.
+- **Fidélité** : Paramètres « Solde Fidélité » / « Bonus Fidélité » ; un client fidèle gagne le bonus à chaque tranche achetée en caisse ; sur sa fiche : progression, bonus disponible, « Utiliser le bonus » = avoir sur le compte (versement « loyalty », exclu du journal de caisse).
 - **Échéances** (`/echeances`) : FIFO des versements, en retard / bientôt (nbr de jours à signaler).
 
 ## Reste à faire (dans l'ordre)
-1. Fidélité (points, solde, bonus).
-2. Sauvegarde / restauration de la base + sauvegarde automatique.
-3. Paramètres : RC/ICE/AI/NIS/RIB de la société, champ de recherche par défaut, formats A5 / 50 mm, nombre de copies.
+1. Sauvegarde / restauration de la base + sauvegarde automatique.
+2. Paramètres : RC/ICE/AI/NIS/RIB de la société, champ de recherche par défaut, formats A5 / 50 mm, nombre de copies.
 
 ## Écarts avec Gesfots (comparaison du 2026-12-04, à corriger)
-- Fidélité : la case existe sur le tiers, mais pas encore les points / solde / bonus (Paramètres : Solde Fidelité, Bonus Fidelité).
 - Types de tarif : pas encore d'écran pour renommer / supprimer un type (création depuis la fiche produit).
 - Règlements : pas de table globale des versements (Nom · Date · Montant · AjoutéPar · ModifiéPar, totaux Standard / Retour / Total).
 - Achats : pas d'« Achat comptoir » (écran caisse côté fournisseur) ni de retour fournisseur ; table des achats sans Remise / Rendu / Bénéfice / Tarif ; Bon de réception ni modifiable ni supprimable, pas d'impression.

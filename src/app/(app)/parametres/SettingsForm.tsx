@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Building2, Monitor, Plus, X, Printer as PrinterIcon, Store, Trash2, Upload, type LucideIcon } from "lucide-react";
 import { Field, Notice } from "@/components/ui";
+import { centsToInput } from "@/lib/money";
 import type { Dict } from "@/i18n/dictionaries";
 import type { SettingsData } from "@/models/Settings";
 import { FONT_KEYS, FONT_SIZES, PAPERS, PRINTER_ROLES, type Printer, type PrinterRole } from "@/lib/fonts";
@@ -188,6 +189,13 @@ export function SettingsForm({ t, s, lang }: { t: Dict; s: SettingsData; lang: "
               <input type="checkbox" name="allowNegativeStock" defaultChecked={s.allowNegativeStock} className="mt-0.5 size-4" />
               <span><span className="font-medium">{p.allowNegativeStock}</span><span className="block text-xs text-slate-500">{p.allowNegativeHint}</span></span>
             </label>
+          </Box>
+          <Box title={p.loyalty} icon={Store}>
+            <p className="text-xs text-slate-500">{p.loyaltyHint}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={p.loyaltyThreshold}><input name="loyaltyThreshold" inputMode="decimal" dir="ltr" defaultValue={s.loyaltyThreshold ? centsToInput(s.loyaltyThreshold) : ""} placeholder="0,00" className="input" /></Field>
+              <Field label={p.loyaltyBonus}><input name="loyaltyBonus" inputMode="decimal" dir="ltr" defaultValue={s.loyaltyBonus ? centsToInput(s.loyaltyBonus) : ""} placeholder="0,00" className="input" /></Field>
+            </div>
           </Box>
           <Box title={p.stockReasons} icon={ArrowDownToLine} tint>
             <p className="flex items-center gap-2 text-sm text-slate-600"><ArrowUpFromLine className="size-4 shrink-0 text-slate-400" aria-hidden />{p.reasonsIntro}</p>

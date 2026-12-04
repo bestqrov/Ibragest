@@ -7,13 +7,15 @@ export type SettingsData = {
   stockReasons: string[]; vatRate: number; invoiceFooter: string;
   fontFamily: FontKey; fontSize: number;
   logo: string; logoOnTicket: boolean; logoOnInvoice: boolean; printers: Printer[]; prayerCity: string;
+  /** Fidélité : chaque tranche de « Solde » achetée donne « Bonus » (centimes ; 0 = désactivé). */
+  loyaltyThreshold: number; loyaltyBonus: number;
 };
 
 export const DEFAULT_SETTINGS: SettingsData = {
   companyName: "", activity: "", address: "", phone: "", taxIds: "", ticketFooter: "Merci pour votre visite",
   allowNegativeStock: true, autoPrintTicket: true, ticketWidth: "80",
   vatRate: 0, invoiceFooter: "", fontFamily: "inter", fontSize: 100,
-  logo: "", logoOnTicket: true, logoOnInvoice: true, printers: [], prayerCity: "casablanca",
+  logo: "", logoOnTicket: true, logoOnInvoice: true, printers: [], prayerCity: "casablanca", loyaltyThreshold: 0, loyaltyBonus: 0,
   stockReasons: ["Inventaire", "Casse", "Perte", "Usage interne", "Retour client", "Retour fournisseur", "Don"],
 };
 
@@ -24,7 +26,7 @@ const settingsSchema = new Schema(
     allowNegativeStock: Boolean, autoPrintTicket: Boolean, ticketWidth: { type: String, enum: ["58", "80"] },
     stockReasons: [String], vatRate: Number, invoiceFooter: String, fontFamily: String, fontSize: Number,
     logo: String, logoOnTicket: Boolean, logoOnInvoice: Boolean,
-    prayerCity: String,
+    prayerCity: String, loyaltyThreshold: Number, loyaltyBonus: Number,
     printers: [{ _id: false, name: String, role: String, paper: String, copies: Number }],
   },
   { timestamps: true },

@@ -1,7 +1,7 @@
 export const modulesFr = {
   parties: {
     col: { name: "Nom", balance: "Solde", address: "Adresse", phone: "Téléphone", createdBy: "AjoutéPar", updatedBy: "ModifiéPar", sum: "Somme", activity: "Activité" },
-    priceType: "Type de tarif", noPriceType: "Aucun", loyalty: "Fidélité",
+    priceType: "Type de tarif", noPriceType: "Aucun", loyalty: "Fidélité", loyaltyProgress: "Achats vers le prochain bonus", loyaltyAvailable: "Bonus disponible", loyaltyRedeem: "Utiliser le bonus (avoir sur le compte)", loyaltyConfirm: "Transformer le bonus en avoir sur le compte du client ?", loyaltyOff: "Fidélité désactivée dans les Paramètres (Solde Fidélité vide).",
     client: { title: "Clients", one: "Client", new: "Nouveau client", balance: "Doit", debtTotal: "Total des créances clients", onlyDebt: "Avec dette uniquement", sub: "Fichier clients, crédits et versements", count: "Clients", withDebt: "Clients avec crédit", empty: "Aucun client pour le moment." },
     supplier: { title: "Fournisseurs", one: "Fournisseur", new: "Nouveau fournisseur", balance: "À payer", debtTotal: "Total dû aux fournisseurs", onlyDebt: "Avec solde à payer", sub: "Fichier fournisseurs, achats et règlements", count: "Fournisseurs", withDebt: "Fournisseurs à régler", empty: "Aucun fournisseur pour le moment." },
     code: "Code", codeHint: "Laisser vide pour un code automatique.", name: "Nom / Raison sociale", activity: "Activité", phone: "Téléphone",
@@ -108,7 +108,7 @@ export const modulesFr = {
   settings: {
     title: "Paramètres", company: "Société (en-tête des tickets)", companyName: "Raison sociale", activity: "Activité", address: "Adresse",
     phone: "Téléphone", taxIds: "ICE / IF / RC / Patente", ticketFooter: "Message en bas du ticket", sales: "Caisse et stock",
-    allowNegativeStock: "Autoriser la vente quand le stock est insuffisant", allowNegativeHint: "Si désactivé, la caisse refuse la vente et les sorties dépassant le stock.",
+    loyalty: "Fidélité", loyaltyHint: "Un client avec la case Fidélité gagne le « Bonus Fidélité » à chaque tranche de « Solde Fidélité » achetée. Vide = désactivé.", loyaltyThreshold: "Solde Fidélité", loyaltyBonus: "Bonus Fidélité", allowNegativeStock: "Autoriser la vente quand le stock est insuffisant", allowNegativeHint: "Si désactivé, la caisse refuse la vente et les sorties dépassant le stock.",
     autoPrintTicket: "Imprimer le ticket automatiquement après chaque vente", ticketWidth: "Largeur du ticket", stockReasons: "Motifs d'entrée / sortie de stock",
     stockReasonsHint: "Un motif par ligne.", invoice: "Factures", vatRate: "TVA appliquée sur les factures",
     vatHint: "Les prix sont TTC ; la facture détaille HT / TVA / TTC.", noVat: "Sans TVA (non assujetti)", invoiceFooter: "Mention en bas de facture (RIB, conditions…)",
@@ -131,7 +131,7 @@ export const modulesFr = {
 export const modulesAr: typeof modulesFr = {
   parties: {
     col: { name: "الاسم", balance: "الرصيد", address: "العنوان", phone: "الهاتف", createdBy: "أضافه", updatedBy: "عدّله", sum: "المجموع", activity: "النشاط" },
-    priceType: "نوع التعريفة", noPriceType: "بدون", loyalty: "الوفاء",
+    priceType: "نوع التعريفة", noPriceType: "بدون", loyalty: "الوفاء", loyaltyProgress: "المشتريات نحو المكافأة القادمة", loyaltyAvailable: "المكافأة المتاحة", loyaltyRedeem: "استعمال المكافأة (رصيد لصالح الزبون)", loyaltyConfirm: "تحويل المكافأة إلى رصيد لصالح الزبون؟", loyaltyOff: "الوفاء غير مفعّل في الإعدادات (رصيد الوفاء فارغ).",
     client: { title: "الزبناء", one: "زبون", new: "زبون جديد", balance: "عليه", debtTotal: "مجموع ديون الزبناء", onlyDebt: "الذين عليهم دين فقط", sub: "ملف الزبناء، الديون والدفعات", count: "الزبناء", withDebt: "زبناء عليهم دين", empty: "لا يوجد زبناء بعد." },
     supplier: { title: "الموردون", one: "مورد", new: "مورد جديد", balance: "له", debtTotal: "مجموع المستحق للموردين", onlyDebt: "الذين لهم مستحقات فقط", sub: "ملف الموردين، المشتريات والتسديدات", count: "الموردون", withDebt: "موردون يجب الأداء لهم", empty: "لا يوجد موردون بعد." },
     code: "الرمز", codeHint: "اتركه فارغاً لرمز تلقائي.", name: "الاسم / الاسم التجاري", activity: "النشاط", phone: "الهاتف",
@@ -238,7 +238,7 @@ export const modulesAr: typeof modulesFr = {
   settings: {
     title: "الإعدادات", company: "الشركة (رأس التيكي)", companyName: "الاسم التجاري", activity: "النشاط", address: "العنوان",
     phone: "الهاتف", taxIds: "ICE / IF / RC / الباتنتا", ticketFooter: "رسالة أسفل التيكي", sales: "الصندوق والمخزون",
-    allowNegativeStock: "السماح بالبيع عندما يكون المخزون غير كافٍ", allowNegativeHint: "عند التعطيل، يرفض الصندوق البيع والإخراج الذي يتجاوز المخزون.",
+    loyalty: "الوفاء", loyaltyHint: "الزبون الذي فُعّلت له خانة الوفاء يربح «مكافأة الوفاء» عن كل شريحة من «رصيد الوفاء» يشتريها. فارغ = غير مفعّل.", loyaltyThreshold: "رصيد الوفاء", loyaltyBonus: "مكافأة الوفاء", allowNegativeStock: "السماح بالبيع عندما يكون المخزون غير كافٍ", allowNegativeHint: "عند التعطيل، يرفض الصندوق البيع والإخراج الذي يتجاوز المخزون.",
     autoPrintTicket: "طباعة التيكي تلقائياً بعد كل بيع", ticketWidth: "عرض التيكي", stockReasons: "أسباب إدخال / إخراج المخزون",
     stockReasonsHint: "سبب واحد في كل سطر.", invoice: "الفواتير", vatRate: "الضريبة على القيمة المضافة في الفواتير",
     vatHint: "الأثمنة شاملة للضريبة؛ الفاتورة تفصل HT / TVA / TTC.", noVat: "بدون ضريبة (غير خاضع)", invoiceFooter: "ملاحظة أسفل الفاتورة (RIB، الشروط…)",

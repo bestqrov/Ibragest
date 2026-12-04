@@ -24,6 +24,8 @@ const partySchema = new Schema(
     active: { type: Boolean, default: true },
     priceTypeId: { type: Types.ObjectId, ref: "PriceType", default: null }, // Type de tarif
     loyalty: { type: Boolean, default: false }, // Fidélité
+    loyaltyProgress: { type: Number, default: 0 }, // achats cumulés vers le prochain bonus (centimes)
+    loyaltyAvailable: { type: Number, default: 0 }, // bonus gagnés non utilisés (centimes)
     createdByName: { type: String, default: "" }, // AjoutéPar
     updatedByName: { type: String, default: "" }, // ModifiéPar
   },

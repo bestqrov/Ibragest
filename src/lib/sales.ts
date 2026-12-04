@@ -126,7 +126,7 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
 async function resolveClient(clientId: string | null | undefined, session?: mongoose.ClientSession) {
   if (!clientId) return null;
   if (!Types.ObjectId.isValid(clientId)) return undefined;
-  const c = await Party.findOne({ _id: clientId, kind: "client" }, "name balance creditLimit priceTypeId").session(session ?? null).lean();
+  const c = await Party.findOne({ _id: clientId, kind: "client" }, "name balance creditLimit priceTypeId loyalty loyaltyProgress").session(session ?? null).lean();
   return c ?? undefined;
 }
 
@@ -247,6 +247,11 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
         { session, allowNegative: isReturn || settings.allowNegativeStock, userId: user.id },
       );
       if (reste !== 0 && client) await Party.updateOne({ _id: client._id }, { $inc: { balance: reste } }, { session });
+      if (client?.loyalty && !isReturn && total > 0 && settings.loyaltyThreshold > 0 && settings.loyaltyBonus > 0) {
+        const cumul = (client.loyaltyProgress ?? 0) + total;
+        const n = Math.floor(cumul / settings.loyaltyThreshold);
+        await Party.updateOne({ _id: client._id }, { $set: { loyaltyProgress: cumul % settings.loyaltyThreshold }, $inc: { loyaltyAvailable: n * settings.loyaltyBonus } }, { session });
+      }
       if (heldId && Types.ObjectId.isValid(heldId)) await Sale.deleteOne({ _id: heldId, status: "held" }, { session });
       result = { id: String(sale._id), saleNumber, total, rendu, reste };
     });

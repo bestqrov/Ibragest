@@ -7,7 +7,7 @@ const paymentSchema = new Schema(
     partyId: { type: Types.ObjectId, ref: "Party", required: true },
     kind: { type: String, enum: ["client", "supplier"], required: true },
     amount: { type: Number, required: true, min: 1 },
-    method: { type: String, enum: ["cash", "check", "transfer", "card", "other"], default: "cash" },
+    method: { type: String, enum: ["cash", "check", "transfer", "card", "other", "loyalty"], default: "cash" },
     reference: { type: String, trim: true, default: "" },
     note: { type: String, trim: true, default: "" },
     date: { type: Date, default: () => new Date() },

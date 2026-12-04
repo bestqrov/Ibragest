@@ -13,7 +13,7 @@ import { Sale } from "@/models/Sale";
 
 export type PartyKind = "client" | "supplier";
 export type PartyRow = { id: string; code: string; name: string; activity: string; phone: string; balance: number; active: boolean; address: string; createdBy: string; updatedBy: string };
-export type PartyView = PartyRow & { email: string; address: string; taxIds: string; notes: string; openingBalance: number; rc: string; ice: string; fiscalId: string; nis: string; rib: string; creditLimit: number; termDays: number; priceTypeId: string | null; loyalty: boolean };
+export type PartyView = PartyRow & { email: string; address: string; taxIds: string; notes: string; openingBalance: number; rc: string; ice: string; fiscalId: string; nis: string; rib: string; creditLimit: number; termDays: number; priceTypeId: string | null; loyalty: boolean; loyaltyProgress: number; loyaltyAvailable: number };
 export type PartyErrors = Partial<Record<"name" | "code" | "openingBalance" | "creditLimit", "required" | "duplicate" | "invalidNumber">>;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -66,7 +66,7 @@ export async function getParty(kind: PartyKind, id: string): Promise<PartyView |
   return {
     id: String(d._id), code: d.code, name: d.name, activity: d.activity, phone: d.phone, balance: d.balance, active: d.active,
     address: d.address ?? "", createdBy: d.createdByName ?? "", updatedBy: d.updatedByName ?? "",
-    priceTypeId: d.priceTypeId ? String(d.priceTypeId) : null, loyalty: d.loyalty ?? false,
+    priceTypeId: d.priceTypeId ? String(d.priceTypeId) : null, loyalty: d.loyalty ?? false, loyaltyProgress: d.loyaltyProgress ?? 0, loyaltyAvailable: d.loyaltyAvailable ?? 0,
     email: d.email, taxIds: d.taxIds, notes: d.notes, openingBalance: d.openingBalance,
     rc: d.rc ?? "", ice: d.ice ?? "", fiscalId: d.fiscalId ?? "", nis: d.nis ?? "", rib: d.rib ?? "", creditLimit: d.creditLimit ?? 0, termDays: d.termDays ?? 30,
   };
@@ -171,6 +171,23 @@ export async function recordPayment(user: CurrentUser, kind: PartyKind, input: {
   });
   if (Object.keys(errors).length) return { errors };
   return { number };
+}
+
+/** Utiliser le bonus fidélité : il devient un avoir sur le compte du client (versement « Fidélité », hors caisse). */
+export async function redeemLoyalty(user: CurrentUser, partyId: string): Promise<{ number: string; amount: number } | null> {
+  if (!Types.ObjectId.isValid(partyId)) return null;
+  await connectDB();
+  let out: { number: string; amount: number } | null = null;
+  await mongoose.connection.transaction(async (session) => {
+    const p = await Party.findOne({ _id: partyId, kind: "client", loyaltyAvailable: { $gt: 0 } }, "loyaltyAvailable").session(session).lean();
+    if (!p) return;
+    const amount = p.loyaltyAvailable!;
+    await Party.updateOne({ _id: p._id }, { $set: { loyaltyAvailable: 0 }, $inc: { balance: -amount } }, { session });
+    const number = await nextNumber("payment-client", "VC-", session);
+    await Payment.create([{ number, partyId: p._id, kind: "client", amount, method: "loyalty", note: "Bonus fidélité", date: new Date(), createdBy: new Types.ObjectId(user.id) }], { session });
+    out = { number, amount };
+  });
+  return out;
 }
 
 export type DueRow = { partyId: string; name: string; phone: string; kind: PartyKind; number: string; docId?: string; date: string; due: string; amount: number; days: number };

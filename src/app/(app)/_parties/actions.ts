@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission, requireSession } from "@/lib/auth";
-import { recordPayment, saveParty, type PartyErrors, type PartyKind, type PaymentErrors } from "@/lib/parties";
+import { recordPayment, redeemLoyalty, saveParty, type PartyErrors, type PartyKind, type PaymentErrors } from "@/lib/parties";
 
 const base = (k: PartyKind) => (k === "client" ? "/clients" : "/fournisseurs");
 const guard = (k: PartyKind) => (k === "client" ? requireSession() : requirePermission("managePurchases"));
@@ -43,4 +43,11 @@ export async function paymentAction(kind: PartyKind, _: PaymentFormState, fd: Fo
     console.error("payment", e instanceof Error ? e.message : e);
     return { server: true };
   }
+}
+
+export async function redeemLoyaltyAction(partyId: string) {
+  const u = await requireSession();
+  const r = await redeemLoyalty(u, partyId);
+  revalidatePath(`/clients/${partyId}`);
+  return r;
 }

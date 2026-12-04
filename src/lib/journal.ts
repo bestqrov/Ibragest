@@ -15,7 +15,7 @@ async function sumAll(from?: Date, to?: Date) {
   const r = range(from, to);
   const [s, pc, ps, pu, ex] = await Promise.all([
     Sale.aggregate([{ $match: { status: "completed", ...r } }, { $group: { _id: null, v: { $sum: "$payment.paid" } } }]),
-    Payment.aggregate([{ $match: { kind: "client", ...r } }, { $group: { _id: null, v: { $sum: "$amount" } } }]),
+    Payment.aggregate([{ $match: { kind: "client", method: { $ne: "loyalty" }, ...r } }, { $group: { _id: null, v: { $sum: "$amount" } } }]),
     Payment.aggregate([{ $match: { kind: "supplier", ...r } }, { $group: { _id: null, v: { $sum: "$amount" } } }]),
     Purchase.aggregate([{ $match: r }, { $group: { _id: null, v: { $sum: "$paid" } } }]),
     Expense.aggregate([{ $match: r }, { $group: { _id: null, v: { $sum: "$amount" } } }]),
@@ -30,7 +30,7 @@ export async function cashJournal(fromStr: string, toStr: string) {
   const r = range(from, to);
   const [sales, pays, purchases, expenses, cashTotal, periodTotal] = await Promise.all([
     Sale.find({ status: "completed", ...r }, "saleNumber kind date clientName payment.paid").lean(),
-    Payment.find(r, "number kind date amount partyId").populate<{ partyId: { name: string } | null }>("partyId", "name").lean(),
+    Payment.find({ ...r, method: { $ne: "loyalty" } }, "number kind date amount partyId").populate<{ partyId: { name: string } | null }>("partyId", "name").lean(),
     Purchase.find(r, "number date supplierName paid").lean(),
     Expense.find(r, "date category label amount").lean(),
     sumAll(), sumAll(from, to),
