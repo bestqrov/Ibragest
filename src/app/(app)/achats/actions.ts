@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth";
-import { createPurchase, type PurchaseLineInput } from "@/lib/purchases";
+import { createPurchase, deletePurchase, type PurchaseLineInput } from "@/lib/purchases";
 
 export async function createPurchaseAction(input: {
   supplierId: string | null; supplierInvoice: string; date: string; note: string; paid: number; lines: PurchaseLineInput[]; key: string;
@@ -18,4 +18,12 @@ export async function createPurchaseAction(input: {
     console.error("purchase", e instanceof Error ? e.message : e);
     return { error: "server" as const };
   }
+}
+
+export async function deletePurchaseAction(id: string) {
+  const u = await requirePermission("admin");
+  const r = await deletePurchase(u, id);
+  revalidatePath("/achats");
+  revalidatePath("/achats/commandes");
+  return r;
 }

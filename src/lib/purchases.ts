@@ -90,6 +90,23 @@ export async function createPurchase(user: CurrentUser, input: {
 }
 class OrderClosed extends Error {}
 
+/** Supprimer un bon de réception : stock, solde fournisseur et commande liée sont rétablis. */
+export async function deletePurchase(user: CurrentUser, id: string): Promise<"ok" | "notFound"> {
+  if (!Types.ObjectId.isValid(id)) return "notFound";
+  await connectDB();
+  let out: "ok" | "notFound" = "notFound";
+  await mongoose.connection.transaction(async (session) => {
+    const d = await Purchase.findOneAndDelete({ _id: id }, { session }).lean();
+    if (!d) return;
+    await applyStock(d.items.map((i) => ({ productId: i.productId, delta: -i.quantity, type: "exit" as const, reason: "Suppression bon de réception", purchaseId: d._id, docNumber: d.number })),
+      { session, allowNegative: true, userId: user.id });
+    if (d.remaining > 0 && d.supplierId) await Party.updateOne({ _id: d.supplierId }, { $inc: { balance: -d.remaining } }, { session });
+    await SupplierOrder.updateOne({ purchaseId: d._id }, { $set: { status: "open", purchaseId: null } }, { session });
+    out = "ok";
+  });
+  return out;
+}
+
 export async function listPurchases(f: { q?: string; from?: string; to?: string; page?: number }) {
   await connectDB();
   const filter: Record<string, unknown> = {};

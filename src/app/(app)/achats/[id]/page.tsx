@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, Clock, FileText, Hash, Truck, Wallet } from "lucide-react";
+import { Printer, ArrowLeft, CheckCircle2, Clock, FileText, Hash, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ColorTile, PageHead } from "@/components/PageHead";
@@ -8,9 +8,10 @@ import { getDict } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import { getPurchase } from "@/lib/purchases";
+import { DeletePurchase } from "./DeletePurchase";
 
 export default async function PurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
-  await requirePermission("managePurchases");
+  const user = await requirePermission("managePurchases");
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const [{ lang, t }, p] = await Promise.all([getDict(), getPurchase(id)]);
   if (!p) notFound();
@@ -21,6 +22,8 @@ export default async function PurchasePage({ params, searchParams }: { params: P
     <main className="flex flex-col gap-5 p-5 lg:p-8">
       <PageHead icon={FileText} grad="from-indigo-500 to-blue-700" title={p.number} sub={fmt(a.detailSub, { d: dateFmt(p.date, lang, false) })}>
         <Link href="/achats" className="btn h-12"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{a.back}</Link>
+        <Link href={`/achats/${p.id}/print`} target="_blank" className="btn h-12"><Printer className="size-4" aria-hidden />{a.print}</Link>
+        {user.role === "admin" && <DeletePurchase id={p.id} label={a.del} confirm={a.confirmDelete} />}
       </PageHead>
       {sp.created && <Notice kind="ok">{fmt(a.created, { n: p.number })}</Notice>}
 
