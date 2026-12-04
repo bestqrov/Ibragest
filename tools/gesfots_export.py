@@ -10,7 +10,7 @@ Disposition des enregistrements déduite des fichiers (WinDev 25, enregistrement
   Tiers.fic (1255 octets) : 50 nom (UTF-16) · 452 téléphone (UTF-16) · 1015 solde (monétaire)
     · 1025 type (1 client / 2 fournisseur)
 """
-import csv, os, struct, sys
+import csv, os, re, struct, sys
 
 def u16(b: bytes) -> str:
     for k in range(0, len(b) - 1, 2):
@@ -41,6 +41,7 @@ def products(src: str, keep_negative: bool):
             skipped += 1; continue
         q = struct.unpack_from("<d", r, 756)[0]
         if q < 0 and not keep_negative: q = 0
+        IDS[struct.unpack_from("<q", r, 346)[0]] = (ascii_(r[1:16]), name, ascii_(r[812:837]))
         out.append({"Référence": ascii_(r[1:16]), "Désignation": name, "Prix d'achat": money(r, 798), "Prix de vente": money(r, 788),
                     "Quantité": f"{q:g}", "Code-barre": ascii_(r[812:837])})
     return out, skipped
@@ -61,6 +62,22 @@ def parties(src: str):
         (suppliers if r[1025] == 2 else clients).append(row)
     return clients, suppliers
 
+IDS: dict = {}  # IDProduit (offset 346) -> (référence, nom, code-barre principal)
+
+def barcodes(src: str):
+    """CodeBarre.fic (128 octets) : IDCodeBarre int64 · code (UTF-16, 50 car.) · IDProduit int64 (+102).
+    Ne garde que les codes en plus du code principal, pour les articles actifs."""
+    d = open(os.path.join(src, "CodeBarre.fic"), "rb").read()
+    out, seen = [], set()
+    for m in re.finditer(rb"(?:[\x20-\xff]\x00){3,}", d):
+        code = m.group().decode("utf-16le").strip()
+        pid = struct.unpack_from("<q", d, m.start() + 102)[0]
+        p = IDS.get(pid)
+        if not p or not code or code == p[2] or (pid, code) in seen: continue
+        seen.add((pid, code))
+        out.append({"Référence": p[0], "Désignation": p[1], "Code principal": p[2], "Code-barre": code})
+    return out
+
 def write(path, rows):
     if not rows: return
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
@@ -75,4 +92,7 @@ if __name__ == "__main__":
     cl, su = parties(src)
     write(os.path.join(dst, "clients.csv"), cl)
     write(os.path.join(dst, "fournisseurs.csv"), su)
+    cb = barcodes(src)
+    write(os.path.join(dst, "codes_barres.csv"), cb)
+    print(f"codes-barres en plus : {len(cb)}")
     print(f"produits: {len(prods)} (ignorés : {skipped} supprimés ou vides) · clients: {len(cl)} · fournisseurs: {len(su)}")
