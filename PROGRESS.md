@@ -18,5 +18,14 @@ Dernière mise à jour : 2026-12-04
 3. Sauvegarde / restauration de la base + sauvegarde automatique.
 4. Paramètres : RC/ICE/AI/NIS/RIB de la société, champ de recherche par défaut, formats A5 / 50 mm, nombre de copies.
 
+## Écarts avec Gesfots (comparaison du 2026-12-04, à corriger)
+- Produits — liste : manque les colonnes Réf, CodeBarre, Localisation, Prix d'achat, Valeur_Achat, Valeur_Vente ; filtres « Stock disponible » et « Famille » ; choix de recherche (Par Nom / …) ; bouton Imprimer ; vue galerie avec Image.
+- Produits — fiche : Famille en liste déroulante + ✖ (aujourd'hui saisie libre) ; Prix de vente du colis et Fournisseur (champs de l'import) absents.
+- Tiers : Type de tarif et ☐ Fidélité absents ; colonnes AjoutéPar / ModifiéPar et Somme des soldes en pied de liste.
+- Règlements : pas de table globale des versements (Nom · Date · Montant · AjoutéPar · ModifiéPar, totaux Standard / Retour / Total).
+- Achats : pas d'« Achat comptoir » (écran caisse côté fournisseur) ni de retour fournisseur ; table des achats sans Remise / Rendu / Bénéfice / Tarif ; Bon de réception ni modifiable ni supprimable, pas d'impression.
+- Paramètres : onglets différents de Gesfots (Paramètrage, Impression, Importation, Base de donnée) ; manquent RC/NIF-ICE/AI/NIS/RIB société, champ de recherche par défaut, Solde/Bonus fidélité, gestion des lots, formats 80/50 mm et A5 des documents, format des tables.
+- Sauvegarde de la base : absente.
+
 ## Non testé
 Build et TypeScript OK ; les nouveaux écrans n'ont pas encore été testés dans le navigateur.
