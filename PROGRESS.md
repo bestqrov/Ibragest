@@ -31,9 +31,11 @@ Dernière mise à jour : 2026-12-04
 - **Type Document en achat comptoir** : Bon de réception / Bon d'achat, ouvert à l'impression après F1 (Bon de retour si Retour).
 - **Import Gesfots** : `tools/gesfots_export.py` lit les .fic (produits, clients, fournisseurs, codes-barres en plus, historique des ventes) ; données chargées dans `ibragest` le 2026-12-04.
 
+- **Format d'impression des tables** (Paramètres › Impression : A4 / Ticket) appliqué aux listes imprimées (Produits, Journal de caisse).
+- **Papier à en-tête** sur tous les documents A4/A5 (vagues bleues, logo, pied adresse / tél / email).
+
 ## Écarts avec Gesfots (comparaison du 2026-12-04, à corriger)
 - Achats : colonnes Remise / Rendu / Tarif non reprises (sans objet sur un achat).
-- Paramètres : « Format d'impression des tables » (A4 / Ticket) non repris.
 - Gestion des lots : volontairement non construite — `Lot.fic` vide depuis l'installation (2021-07-07), jamais utilisée par la boutique (lots avec date d'expiration).
 
 ## Non testé

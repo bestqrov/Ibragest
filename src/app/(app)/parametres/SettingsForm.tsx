@@ -159,6 +159,9 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
             <button type="button" className="btn btn-primary self-start" onClick={() => setPrinters((ps) => [...ps, { name: "", role: ps.some((x) => x.role === "ticket") ? "facture" : "ticket", paper: ps.some((x) => x.role === "ticket") ? "A4" : "80", copies: 1 }])}>
               <Plus className="size-4" aria-hidden />{p.printerAdd}
             </button>
+            <fieldset className="flex flex-wrap items-center gap-4 text-sm"><legend className="mb-1 font-semibold">{p.tablePaper}</legend>
+              {(["A4", "ticket"] as const).map((v) => <label key={v} className="flex items-center gap-2"><input type="radio" name="tablePaper" value={v} defaultChecked={s.tablePaper === v} className="size-4" />{v === "A4" ? "A4" : "Ticket"}</label>)}
+            </fieldset>
             <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="preview" defaultChecked={!s.autoPrintTicket} className="size-4" /> {p.preview}<span className="text-xs text-slate-500">{p.previewHint}</span></label>
           </Box>
           <Box title={p.invoice}>

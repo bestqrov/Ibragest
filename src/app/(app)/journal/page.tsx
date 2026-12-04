@@ -1,3 +1,4 @@
+import { TablePrintStyle } from "@/components/TablePrintStyle";
 import { ArrowDownCircle, ArrowUpCircle, BookOpen } from "lucide-react";
 import Link from "next/link";
 import { todayStr } from "@/components/ui";
@@ -26,6 +27,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
 
   return (
     <main className="flex flex-col gap-5 p-5 lg:p-8">
+      <TablePrintStyle />
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-start gap-4">
           <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-b from-lime-500 to-green-800 text-white shadow-md"><BookOpen className="size-8" aria-hidden /></span>

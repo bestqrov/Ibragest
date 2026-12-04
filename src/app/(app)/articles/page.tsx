@@ -1,3 +1,4 @@
+import { TablePrintStyle } from "@/components/TablePrintStyle";
 import { AlertTriangle, Barcode, FileUp, LayoutGrid, List, Package, Plus, Search, Star, Tag } from "lucide-react";
 import Link from "next/link";
 import { ColorTile, MainButton, PageHead, Pill } from "@/components/PageHead";
@@ -39,6 +40,7 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
 
   return (
     <main className="flex flex-col gap-5 p-5 lg:p-8">
+      <TablePrintStyle />
       <div className="print:hidden"><PageHead icon={Package} grad="from-violet-500 to-purple-700" title={t.modules.articles} sub={a.subtitle}>
         <PrintButton label={a.print} href={qs({ print: "1" })} />
         {manage && <>
