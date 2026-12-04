@@ -80,7 +80,7 @@ export async function importProducts(rows: ImportRow[], opts: { firstLine: numbe
       res.errors.push({ line, reason: `${name} : nombre invalide` }); return;
     }
     const barcode = str(r.barcode), packBarcode = str(r.packBarcode), reference = str(r.reference);
-    const match = (barcode && byCode.get(barcode)) || (packBarcode && byCode.get(packBarcode)) || (reference && byRef.get(reference)) || byName.get(lower(name));
+    const match = (barcode && byCode.get(barcode)) || (packBarcode && byCode.get(packBarcode)) || (reference && byRef.get(reference)) || (!reference && !barcode && !packBarcode ? byName.get(lower(name)) : undefined);
     const fam = str(r.family) ? famIds.get(lower(str(r.family))) : undefined;
 
     if (match) {

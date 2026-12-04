@@ -69,7 +69,7 @@ export function Importer({ t, kinds, initial }: { t: Dict; kinds: Kind[]; initia
     setErr(""); setResult(null);
     if (!f) return;
     try {
-      const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
+      const wb = XLSX.read(await f.arrayBuffer(), { type: "array", raw: /\.(csv|txt)$/i.test(f.name) });
       const ws = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json<(string | number | null)[]>(ws, { header: 1, raw: true, defval: null, blankrows: false });
       setGrid(rows); setFileName(f.name); setHeaderRow(1);
