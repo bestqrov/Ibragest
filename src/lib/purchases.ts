@@ -20,7 +20,9 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export async function createPurchase(user: CurrentUser, input: {
   supplierId: string | null; supplierInvoice: string; date: string; note: string; paid: number; lines: PurchaseLineInput[]; key: string;
   vatRate: number; stamp: number; payMethod: string; orderId?: string | null;
-}): Promise<{ id: string; number: string } | { error: PurchaseError }> {
+  /** Modifier un bon existant : on annule son effet (stock, solde) puis on applique le nouveau contenu, même numéro. */
+  editId?: string | null;
+}): Promise<{ id: string; number: string } | { error: PurchaseError | "notFound" }> {
   const { lines } = input;
   if (!Array.isArray(lines) || !lines.length || lines.length > 500) return { error: "empty" };
   for (const l of lines) {
@@ -30,11 +32,14 @@ export async function createPurchase(user: CurrentUser, input: {
   if (!Number.isInteger(input.paid) || input.paid < 0) return { error: "invalidPayment" };
   if (!isVatRate(input.vatRate) || !Number.isInteger(input.stamp) || input.stamp < 0) return { error: "invalidPayment" };
   if (!/^[\w-]{8,64}$/.test(input.key)) return { error: "invalidPayment" };
+  if (input.editId && !Types.ObjectId.isValid(input.editId)) return { error: "notFound" };
   await connectDB();
-  const dup = await Purchase.findOne({ idempotencyKey: input.key }).lean();
-  if (dup) return { id: String(dup._id), number: dup.number };
+  if (!input.editId) {
+    const dup = await Purchase.findOne({ idempotencyKey: input.key }).lean();
+    if (dup) return { id: String(dup._id), number: dup.number };
+  }
 
-  let out: { id: string; number: string } | { error: PurchaseError } = { error: "empty" };
+  let out: { id: string; number: string } | { error: PurchaseError | "notFound" } = { error: "empty" };
   try {
   await mongoose.connection.transaction(async (session) => {
     let supplier: { _id: Types.ObjectId; name: string } | null = null;
@@ -57,13 +62,26 @@ export async function createPurchase(user: CurrentUser, input: {
     const remaining = total - paid;
     if (remaining > 0 && !supplier) { out = { error: "supplierRequired" }; return; }
     const date = input.date ? new Date(`${input.date}T12:00:00`) : new Date();
-    const number = await nextNumber("purchase", "BR-", session);
-    const [doc] = await Purchase.create([{
-      number, supplierId: supplier?._id ?? null, supplierName: supplier?.name ?? "", supplierInvoice: input.supplierInvoice.trim(),
+    const fields = {
+      supplierId: supplier?._id ?? null, supplierName: supplier?.name ?? "", supplierInvoice: input.supplierInvoice.trim(),
       date: Number.isNaN(date.getTime()) ? new Date() : date, items, totalHT: tt.ht, vatRate: input.vatRate, vatAmount: tt.vat, stamp: tt.stamp,
       payMethod: asMethod(input.payMethod), total, paid, remaining, note: input.note.trim(),
-      createdBy: new Types.ObjectId(user.id), idempotencyKey: input.key,
-    }], { session });
+    };
+    let doc: { _id: Types.ObjectId };
+    let number: string;
+    if (input.editId) {
+      const old = await Purchase.findById(input.editId).session(session).lean();
+      if (!old) { out = { error: "notFound" }; return; }
+      number = old.number;
+      await applyStock(old.items.map((i) => ({ productId: i.productId, delta: -i.quantity, type: "exit" as const, reason: "Modification bon de réception", purchaseId: old._id, docNumber: number })),
+        { session, allowNegative: true, userId: user.id });
+      if (old.remaining > 0 && old.supplierId) await Party.updateOne({ _id: old.supplierId }, { $inc: { balance: -old.remaining } }, { session });
+      await Purchase.updateOne({ _id: old._id }, { $set: { ...fields, updatedBy: new Types.ObjectId(user.id) } }, { session });
+      doc = { _id: old._id };
+    } else {
+      number = await nextNumber("purchase", "BR-", session);
+      [doc] = await Purchase.create([{ number, ...fields, createdBy: new Types.ObjectId(user.id), idempotencyKey: input.key }], { session });
+    }
     await applyStock(items.map((i) => ({ productId: i.productId, delta: i.quantity, type: "purchase" as const, purchaseId: doc._id, docNumber: number })),
       { session, allowNegative: true, userId: user.id });
     // Dernier prix d'achat + nouveau prix de vente éventuel.
@@ -73,7 +91,7 @@ export async function createPurchase(user: CurrentUser, input: {
         update: { $set: { purchasePrice: l.unitCost, ...(l.newSellingPrice !== null ? { sellingPrice: l.newSellingPrice } : {}) } },
       },
     })), { session });
-    if (input.orderId) {
+    if (input.orderId && !input.editId) {
       const r = Types.ObjectId.isValid(input.orderId)
         ? await SupplierOrder.updateOne({ _id: input.orderId, status: "open" }, { $set: { status: "received", purchaseId: doc._id } }, { session })
         : { modifiedCount: 0 };
@@ -145,8 +163,24 @@ export async function getPurchase(id: string) {
     id: String(d._id), number: d.number, date: d.date.toISOString(), supplierId: d.supplierId ? String(d.supplierId) : null,
     supplierName: d.supplierName, supplierInvoice: d.supplierInvoice, note: d.note, total: d.total,
     totalHT: d.totalHT ?? d.total - (d.stamp ?? 0) - (d.vatAmount ?? 0), vatRate: d.vatRate ?? 0, vatAmount: d.vatAmount ?? 0, stamp: d.stamp ?? 0,
-    payMethod: asMethod(d.payMethod), paid: d.paid, remaining: d.remaining,
-    items: d.items.map((i) => ({ reference: i.reference ?? "", name: i.name ?? "", quantity: i.quantity, unitCost: i.unitCost, lineTotal: i.lineTotal })),
+    payMethod: asMethod(d.payMethod),
+    paid: d.paid, remaining: d.remaining,
+    items: d.items.map((i) => ({ productId: String(i.productId), reference: i.reference ?? "", name: i.name ?? "", quantity: i.quantity, unitCost: i.unitCost, lineTotal: i.lineTotal })),
+  };
+}
+
+/** Bon existant au format du formulaire (prix de vente et stock actuels des produits). */
+export async function purchaseForEdit(id: string) {
+  const p = await getPurchase(id);
+  if (!p) return null;
+  const prods = await Product.find({ _id: { $in: p.items.map((i) => new Types.ObjectId(i.productId)) } }, "sellingPrice quantity stockManagementEnabled barcodes").lean();
+  const byId = new Map(prods.map((x) => [String(x._id), x]));
+  return {
+    ...p,
+    lines: p.items.filter((i) => byId.has(i.productId)).map((i) => {
+      const x = byId.get(i.productId)!;
+      return { p: { productId: i.productId, reference: i.reference, name: i.name, purchasePrice: i.unitCost, sellingPrice: x.sellingPrice, quantity: x.quantity, stockTracked: x.stockManagementEnabled, barcode: x.barcodes?.[0] ?? "" }, quantity: i.quantity };
+    }),
   };
 }
 

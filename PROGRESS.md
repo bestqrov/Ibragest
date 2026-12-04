@@ -18,7 +18,7 @@ Dernière mise à jour : 2026-12-04
 - **Base de donnée** (onglet des Paramètres) : liste « sauv du AAAA_MM_JJ », Sauvegarder, Aperçu l'archive, Télécharger, Récupérer (sauvegarde de sécurité avant), Supprimer ; ☑ Sauvegarde automatique (1 par jour, 14 gardées). Stockage GridFS « backups ».
 - **Paramètres** : RC, NIF/ICE, AI, NIS, RIB de la société (ligne fiscale des tickets / factures composée automatiquement), champ de recherche par défaut de la caisse (Code-barre / Désignation), papier ticket 50 mm (A5 et copies existaient déjà).
 - **Règlements** (`/reglements`, bouton dans Clients / Fournisseurs) : Nom · Date · Montant · Mode · AjoutéPar · ModifiéPar · Date de modification ; totaux Standard / Retour (rendus sur ventes Retour) / Total ; filtres période et recherche.
-- **Bon de réception** : impression A4 (N° · Désignation · Qté · Prix · Total, HT / TVA / TTC / timbre, payé / reste) ; suppression (admin) qui retire le stock, corrige le solde fournisseur et rouvre la commande liée.
+- **Bon de réception** : impression A4 (N° · Désignation · Qté · Prix · Total, HT / TVA / TTC / timbre, payé / reste) ; modification (admin, même numéro, stock et solde corrigés de la différence) ; suppression (admin) qui retire le stock, corrige le solde fournisseur et rouvre la commande liée.
 - **Échéances** (`/echeances`) : FIFO des versements, en retard / bientôt (nbr de jours à signaler).
 
 ## Reste à faire (dans l'ordre)
@@ -26,7 +26,7 @@ Dernière mise à jour : 2026-12-04
 
 ## Écarts avec Gesfots (comparaison du 2026-12-04, à corriger)
 - Types de tarif : pas encore d'écran pour renommer / supprimer un type (création depuis la fiche produit).
-- Achats : pas d'« Achat comptoir » (écran caisse côté fournisseur) ni de retour fournisseur ; table des achats sans Remise / Rendu / Bénéfice / Tarif ; Bon de réception pas encore modifiable.
+- Achats : pas d'« Achat comptoir » (écran caisse côté fournisseur) ni de retour fournisseur ; table des achats sans Remise / Rendu / Bénéfice / Tarif ; 
 - Paramètres : onglets encore nommés autrement que Gesfots ; manquent « Activer la gestion des lots », « Aperçu » avant impression et « Format d'impression des tables » (A4 / Ticket).
 
 ## Non testé

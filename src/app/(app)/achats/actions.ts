@@ -6,13 +6,14 @@ import { createPurchase, deletePurchase, type PurchaseLineInput } from "@/lib/pu
 
 export async function createPurchaseAction(input: {
   supplierId: string | null; supplierInvoice: string; date: string; note: string; paid: number; lines: PurchaseLineInput[]; key: string;
-  vatRate: number; stamp: number; payMethod: string; orderId?: string | null;
+  vatRate: number; stamp: number; payMethod: string; orderId?: string | null; editId?: string | null;
 }) {
   const u = await requirePermission("managePurchases");
   try {
     const r = await createPurchase(u, input);
     revalidatePath("/achats");
     if (input.orderId) revalidatePath("/achats/commandes");
+    if (input.editId) revalidatePath(`/achats/${input.editId}`);
     return r;
   } catch (e) {
     console.error("purchase", e instanceof Error ? e.message : e);

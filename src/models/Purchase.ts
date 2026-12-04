@@ -29,6 +29,7 @@ const purchaseSchema = new Schema(
     remaining: { type: Number, default: 0 },
     note: { type: String, trim: true, default: "" },
     createdBy: { type: Types.ObjectId, ref: "User", required: true },
+    updatedBy: { type: Types.ObjectId, ref: "User", default: null },
     idempotencyKey: String,
   },
   { timestamps: true },

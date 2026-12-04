@@ -13,7 +13,11 @@ import { VAT_RATES, purchaseTotals, suggestedStamp } from "@/lib/purchaseCalc";
 import { createPurchaseAction } from "./actions";
 import { createSupplierOrderAction } from "./commandes/actions";
 
-export type PurchaseInit = { orderId: string; orderNumber: string; supplierId: string; vatRate: number; lines: { p: LiteProduct; quantity: number }[] };
+export type PurchaseInit = {
+  orderId: string; orderNumber: string; supplierId: string; vatRate: number; lines: { p: LiteProduct; quantity: number }[];
+  /** Modification d'un bon existant. */
+  edit?: { id: string; number: string; supplierInvoice: string; date: string; note: string; paid: number; stamp: number; payMethod: string };
+};
 
 type Row = { p: LiteProduct; qty: string; cost: string; sell: string };
 
@@ -23,13 +27,13 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "pu
   const isOrder = mode === "order";
   const [rows, setRows] = useState<Row[]>(() => (init?.lines ?? []).map((l) => ({ p: l.p, qty: String(l.quantity), cost: centsToInput(l.p.purchasePrice), sell: "" })));
   const [supplierId, setSupplierId] = useState(init?.supplierId ?? "");
-  const [invoice, setInvoice] = useState("");
-  const [date, setDate] = useState(today);
-  const [note, setNote] = useState("");
-  const [paid, setPaid] = useState("");
+  const [invoice, setInvoice] = useState(init?.edit?.supplierInvoice ?? "");
+  const [date, setDate] = useState(init?.edit?.date ?? today);
+  const [note, setNote] = useState(init?.edit?.note ?? "");
+  const [paid, setPaid] = useState(init?.edit ? centsToInput(init.edit.paid) : "");
   const [vatRate, setVatRate] = useState(init?.vatRate ?? defaultVat);
-  const [method, setMethod] = useState("cash");
-  const [stampIn, setStampIn] = useState("");
+  const [method, setMethod] = useState(init?.edit?.payMethod ?? "cash");
+  const [stampIn, setStampIn] = useState(init?.edit ? centsToInput(init.edit.stamp) : "");
   const [err, setErr] = useState("");
   const [key] = useState(() => crypto.randomUUID());
   const [pending, start] = useTransition();
@@ -70,9 +74,9 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "pu
       });
     }
     start(async () => {
-      const res = await createPurchaseAction({ supplierId: supplierId || null, supplierInvoice: invoice, date, note, paid: paidC, lines, key, vatRate, orderId: init?.orderId ?? null, stamp: stampC, payMethod: method });
+      const res = await createPurchaseAction({ supplierId: supplierId || null, supplierInvoice: invoice, date, note, paid: paidC, lines, key, vatRate, orderId: init?.edit ? null : init?.orderId || null, editId: init?.edit?.id ?? null, stamp: stampC, payMethod: method });
       if ("error" in res) return setErr((a.err as Record<string, string>)[res.error] ?? t.common.serverError);
-      router.push(`/achats/${res.id}?created=1`);
+      router.push(`/achats/${res.id}?${init?.edit ? "saved" : "created"}=1`);
     });
   };
 
@@ -118,7 +122,7 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "pu
                 {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
               </select>
             </Field>
-            {init && <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800">{a.fromOrder} {init.orderNumber}</p>}
+            {init && <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800">{init.edit ? `${a.editing} ${init.edit.number}` : `${a.fromOrder} ${init.orderNumber}`}</p>}
             <div className="grid grid-cols-2 gap-3">
               {!isOrder && <Field label={a.supplierInvoice} hint={t.common.optional}><input value={invoice} onChange={(e) => setInvoice(e.target.value)} className="input" /></Field>}
               <Field label={t.common.date}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input" /></Field>
