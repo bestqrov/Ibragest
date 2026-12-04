@@ -17,9 +17,9 @@ Dernière mise à jour : 2026-12-04
 - **Échéances** (`/echeances`) : FIFO des versements, en retard / bientôt (nbr de jours à signaler).
 
 ## Reste à faire (dans l'ordre)
-2. Fidélité (points, solde, bonus).
-3. Sauvegarde / restauration de la base + sauvegarde automatique.
-4. Paramètres : RC/ICE/AI/NIS/RIB de la société, champ de recherche par défaut, formats A5 / 50 mm, nombre de copies.
+1. Fidélité (points, solde, bonus).
+2. Sauvegarde / restauration de la base + sauvegarde automatique.
+3. Paramètres : RC/ICE/AI/NIS/RIB de la société, champ de recherche par défaut, formats A5 / 50 mm, nombre de copies.
 
 ## Écarts avec Gesfots (comparaison du 2026-12-04, à corriger)
 - Fidélité : la case existe sur le tiers, mais pas encore les points / solde / bonus (Paramètres : Solde Fidelité, Bonus Fidelité).
