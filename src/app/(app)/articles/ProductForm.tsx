@@ -1,8 +1,8 @@
 "use client";
 
-import { Barcode, Boxes, Info, Layers, Save, Tag } from "lucide-react";
+import { Barcode, Boxes, Calculator, ImagePlus, Info, Layers, Save, Tag, X } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import type { Dict } from "@/i18n/dictionaries";
 import type { ProductView } from "@/lib/products";
 import { centsToInput, parseMoney } from "@/lib/money";
@@ -10,7 +10,7 @@ import { saveProductAction } from "./actions";
 
 type Tab = "info" | "tarif" | "barcode" | "components";
 const TAB_OF: Record<string, Tab> = {
-  name: "info", reference: "info", quantity: "info", alertQuantity: "info", weight: "info",
+  name: "info", reference: "info", quantity: "info", alertQuantity: "info", weight: "info", vatRate: "info", packPrice: "info", cartonQuantity: "info", signalDays: "info", image: "info",
   purchasePrice: "tarif", sellingPrice: "tarif", barcodes: "barcode", packBarcode: "barcode", packQuantity: "barcode", components: "components",
 };
 
@@ -28,6 +28,29 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
   const [barcodes, setBarcodes] = useState<string[]>(product?.barcodes.length ? product.barcodes : [""]);
   const [comps, setComps] = useState(product?.components.map((c) => ({ reference: c.reference, quantity: String(c.quantity) })) ?? []);
 
+  const [image, setImage] = useState(product?.image ?? "");
+  const [cartons, setCartons] = useState(String(product?.cartonQuantity ?? 0));
+  const formRef = useRef<HTMLFormElement>(null);
+  /** Calculer nbr Carton : quantité en stock ÷ quantité par colis. */
+  const calcCartons = () => {
+    const f = formRef.current; if (!f) return;
+    const q = Number(String((f.elements.namedItem("quantity") as HTMLInputElement | null)?.value ?? "0").replace(",", "."));
+    const per = Number((f.elements.namedItem("packQuantity") as HTMLInputElement | null)?.value || 1);
+    if (Number.isFinite(q) && per >= 1) setCartons(String(Math.floor(q / per)));
+  };
+  const pickImage = (file: File | undefined) => {
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 400 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      setImage(c.toDataURL("image/jpeg", 0.8));
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(file);
+  };
   const b = parseMoney(buy), s = parseMoney(sell);
   const margin = b !== null && s !== null ? centsToInput(s - b) : "—";
 
@@ -37,7 +60,8 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
   const pct = b !== null && s !== null && b > 0 ? `${(((s - b) / b) * 100).toFixed(1)} %` : "—";
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form ref={formRef} action={action} className="flex flex-col gap-4">
+      <input type="hidden" name="image" value={image} />
       {product && <input type="hidden" name="id" value={product.id} />}
       {saved && !state && <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">{a.saved}</p>}
       {state?.errors && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{a.formError}</p>}
@@ -82,6 +106,17 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
             {!stockOn && <input type="hidden" name="alertQuantity" value={product?.alertQuantity ?? 0} />}
             <L label={a.f.weight}><input name="weight" inputMode="decimal" defaultValue={product?.weight ?? ""} className="input" />{err("weight")}</L>
             <L label={a.f.location}><input name="location" defaultValue={product?.location} className="input" /></L>
+            <L label={a.f.unit}><input name="unit" defaultValue={product?.unit} maxLength={30} className="input" /></L>
+            <L label={a.f.vatRate}><input name="vatRate" inputMode="decimal" defaultValue={product?.vatRate ?? 0} dir="ltr" className="input" />{err("vatRate")}</L>
+            <L label={a.f.packPrice}><input name="packPrice" inputMode="decimal" defaultValue={product ? centsToInput(product.packPrice) : ""} placeholder="0,00" dir="ltr" className="input" />{err("packPrice")}</L>
+            <L label={a.f.cartonQuantity}>
+              <span className="flex gap-2">
+                <input name="cartonQuantity" inputMode="decimal" value={cartons} onChange={(e) => setCartons(e.target.value)} dir="ltr" className="input min-w-0 flex-1" />
+                <button type="button" onClick={calcCartons} className="btn shrink-0" title={a.f.calcCartonsHint}><Calculator className="size-4" aria-hidden />{a.f.calcCartons}</button>
+              </span>
+              {err("cartonQuantity")}
+            </L>
+            <L label={a.f.signalDays}><input name="signalDays" inputMode="numeric" defaultValue={product?.signalDays ?? 0} dir="ltr" className="input" />{err("signalDays")}</L>
           </div>
 
           <div role="tabpanel" hidden={active !== "tarif"} className="grid gap-4 sm:grid-cols-2">
@@ -128,6 +163,14 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
         </div>
 
         <aside className="card flex flex-col gap-3 p-5 lg:w-72 lg:shrink-0">
+          <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-50">
+            {image
+              ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={image} alt={a.f.image} className="size-full object-contain" />
+                  <button type="button" onClick={() => setImage("")} aria-label={a.f.removeImage} className="absolute end-2 top-2 rounded-full bg-red-600 p-1 text-white"><X className="size-4" aria-hidden /></button></>
+              : <label className="flex cursor-pointer flex-col items-center gap-2 text-sm text-slate-500"><ImagePlus className="size-8" aria-hidden />{a.f.image}
+                  <input type="file" accept="image/*" className="sr-only" onChange={(e) => pickImage(e.target.files?.[0])} /></label>}
+          </div>
+          {err("image")}
           <h2 className="flex items-center gap-2 font-bold"><Boxes className="size-5 text-violet-600" aria-hidden />{a.summary}</h2>
           <Sum label={a.f.purchasePrice} value={buy || "—"} />
           <Sum label={a.f.sellingPrice} value={sell || "—"} strong />
