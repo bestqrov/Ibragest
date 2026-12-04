@@ -47,6 +47,7 @@ export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: s
   return (
     <main className="flex flex-col gap-5 p-5 lg:p-8">
       <Header kind={kind} title={L.title} sub={L.sub}>
+        <Link href={`/reglements?kind=${kind}`} className="btn h-12"><Wallet className="size-4" aria-hidden />{t.parties.payments.title}</Link>
         <Link href={`/echeances?kind=${kind}`} className="btn h-12"><CalendarClock className="size-4" aria-hidden />{t.dues.title}</Link>
         <Link href={`/import?type=${kind === "client" ? "clients" : "suppliers"}`} className="btn h-12"><FileUp className="size-4" aria-hidden />{t.importer.button}</Link>
         <Link href={`${base(kind)}/new`} className={`inline-flex h-12 items-center gap-2 rounded-xl bg-gradient-to-b ${T.grad} px-5 font-semibold text-white shadow-md transition hover:shadow-lg`}>

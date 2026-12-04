@@ -1,6 +1,7 @@
 export const modulesFr = {
   parties: {
     col: { name: "Nom", balance: "Solde", address: "Adresse", phone: "Téléphone", createdBy: "AjoutéPar", updatedBy: "ModifiéPar", sum: "Somme", activity: "Activité" },
+    payments: { title: "Règlements", sub: "Versements des clients et aux fournisseurs", standard: "Standard", retour: "Retour", total: "Total", from: "Du", to: "Au", searchPh: "Nom ou n° de versement…", col: { name: "Nom", date: "Date", amount: "Montant", method: "Mode", createdBy: "AjoutéPar", updatedBy: "ModifiéPar", updatedAt: "Date de modification" } },
     priceType: "Type de tarif", noPriceType: "Aucun", loyalty: "Fidélité", loyaltyProgress: "Achats vers le prochain bonus", loyaltyAvailable: "Bonus disponible", loyaltyRedeem: "Utiliser le bonus (avoir sur le compte)", loyaltyConfirm: "Transformer le bonus en avoir sur le compte du client ?", loyaltyOff: "Fidélité désactivée dans les Paramètres (Solde Fidélité vide).",
     client: { title: "Clients", one: "Client", new: "Nouveau client", balance: "Doit", debtTotal: "Total des créances clients", onlyDebt: "Avec dette uniquement", sub: "Fichier clients, crédits et versements", count: "Clients", withDebt: "Clients avec crédit", empty: "Aucun client pour le moment." },
     supplier: { title: "Fournisseurs", one: "Fournisseur", new: "Nouveau fournisseur", balance: "À payer", debtTotal: "Total dû aux fournisseurs", onlyDebt: "Avec solde à payer", sub: "Fichier fournisseurs, achats et règlements", count: "Fournisseurs", withDebt: "Fournisseurs à régler", empty: "Aucun fournisseur pour le moment." },
@@ -134,6 +135,7 @@ export const modulesFr = {
 export const modulesAr: typeof modulesFr = {
   parties: {
     col: { name: "الاسم", balance: "الرصيد", address: "العنوان", phone: "الهاتف", createdBy: "أضافه", updatedBy: "عدّله", sum: "المجموع", activity: "النشاط" },
+    payments: { title: "التسديدات", sub: "دفعات الزبناء والدفعات للموردين", standard: "عادي", retour: "إرجاع", total: "المجموع", from: "من", to: "إلى", searchPh: "الاسم أو رقم الدفعة…", col: { name: "الاسم", date: "التاريخ", amount: "المبلغ", method: "الطريقة", createdBy: "أضافه", updatedBy: "عدّله", updatedAt: "تاريخ التعديل" } },
     priceType: "نوع التعريفة", noPriceType: "بدون", loyalty: "الوفاء", loyaltyProgress: "المشتريات نحو المكافأة القادمة", loyaltyAvailable: "المكافأة المتاحة", loyaltyRedeem: "استعمال المكافأة (رصيد لصالح الزبون)", loyaltyConfirm: "تحويل المكافأة إلى رصيد لصالح الزبون؟", loyaltyOff: "الوفاء غير مفعّل في الإعدادات (رصيد الوفاء فارغ).",
     client: { title: "الزبناء", one: "زبون", new: "زبون جديد", balance: "عليه", debtTotal: "مجموع ديون الزبناء", onlyDebt: "الذين عليهم دين فقط", sub: "ملف الزبناء، الديون والدفعات", count: "الزبناء", withDebt: "زبناء عليهم دين", empty: "لا يوجد زبناء بعد." },
     supplier: { title: "الموردون", one: "مورد", new: "مورد جديد", balance: "له", debtTotal: "مجموع المستحق للموردين", onlyDebt: "الذين لهم مستحقات فقط", sub: "ملف الموردين، المشتريات والتسديدات", count: "الموردون", withDebt: "موردون يجب الأداء لهم", empty: "لا يوجد موردون بعد." },

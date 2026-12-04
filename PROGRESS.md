@@ -17,6 +17,7 @@ Dernière mise à jour : 2026-12-04
 - **Fidélité** : Paramètres « Solde Fidélité » / « Bonus Fidélité » ; un client fidèle gagne le bonus à chaque tranche achetée en caisse ; sur sa fiche : progression, bonus disponible, « Utiliser le bonus » = avoir sur le compte (versement « loyalty », exclu du journal de caisse).
 - **Base de donnée** (onglet des Paramètres) : liste « sauv du AAAA_MM_JJ », Sauvegarder, Aperçu l'archive, Télécharger, Récupérer (sauvegarde de sécurité avant), Supprimer ; ☑ Sauvegarde automatique (1 par jour, 14 gardées). Stockage GridFS « backups ».
 - **Paramètres** : RC, NIF/ICE, AI, NIS, RIB de la société (ligne fiscale des tickets / factures composée automatiquement), champ de recherche par défaut de la caisse (Code-barre / Désignation), papier ticket 50 mm (A5 et copies existaient déjà).
+- **Règlements** (`/reglements`, bouton dans Clients / Fournisseurs) : Nom · Date · Montant · Mode · AjoutéPar · ModifiéPar · Date de modification ; totaux Standard / Retour (rendus sur ventes Retour) / Total ; filtres période et recherche.
 - **Échéances** (`/echeances`) : FIFO des versements, en retard / bientôt (nbr de jours à signaler).
 
 ## Reste à faire (dans l'ordre)
@@ -24,7 +25,6 @@ Dernière mise à jour : 2026-12-04
 
 ## Écarts avec Gesfots (comparaison du 2026-12-04, à corriger)
 - Types de tarif : pas encore d'écran pour renommer / supprimer un type (création depuis la fiche produit).
-- Règlements : pas de table globale des versements (Nom · Date · Montant · AjoutéPar · ModifiéPar, totaux Standard / Retour / Total).
 - Achats : pas d'« Achat comptoir » (écran caisse côté fournisseur) ni de retour fournisseur ; table des achats sans Remise / Rendu / Bénéfice / Tarif ; Bon de réception ni modifiable ni supprimable, pas d'impression.
 - Paramètres : onglets encore nommés autrement que Gesfots ; manquent « Activer la gestion des lots », « Aperçu » avant impression et « Format d'impression des tables » (A4 / Ticket).
 
