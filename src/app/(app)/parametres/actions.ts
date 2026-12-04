@@ -23,6 +23,7 @@ export async function saveSettingsAction(_: { ok?: boolean; server?: boolean } |
       invoiceFooter: s("invoiceFooter"),
       logo, logoOnTicket: fd.get("logoOnTicket") === "on", logoOnInvoice: fd.get("logoOnInvoice") === "on",
       printers: cleanPrinters(printers),
+      autoBackup: fd.get("autoBackup") === "on",
       loyaltyThreshold: Math.max(0, parseMoney(s("loyaltyThreshold") || "0") ?? 0), loyaltyBonus: Math.max(0, parseMoney(s("loyaltyBonus") || "0") ?? 0),
       prayerCity: s("prayerCity") in CITIES ? s("prayerCity") : "casablanca",
       fontFamily: (FONT_KEYS as readonly string[]).includes(s("fontFamily")) ? (s("fontFamily") as FontKey) : "inter",

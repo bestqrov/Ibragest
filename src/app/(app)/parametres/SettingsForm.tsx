@@ -1,9 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, Building2, Monitor, Plus, X, Printer as PrinterIcon, Store, Trash2, Upload, type LucideIcon } from "lucide-react";
+import { Database, ArrowDownToLine, ArrowUpFromLine, Building2, Monitor, Plus, X, Printer as PrinterIcon, Store, Trash2, Upload, type LucideIcon } from "lucide-react";
 import { Field, Notice } from "@/components/ui";
 import { centsToInput } from "@/lib/money";
+import type { BackupRow } from "@/lib/backup";
+import { BackupPanel } from "./BackupPanel";
 import type { Dict } from "@/i18n/dictionaries";
 import type { SettingsData } from "@/models/Settings";
 import { FONT_KEYS, FONT_SIZES, PAPERS, PRINTER_ROLES, type Printer, type PrinterRole } from "@/lib/fonts";
@@ -12,12 +14,12 @@ import { reasonLabel } from "@/lib/stockReasons";
 import { saveSettingsAction } from "./actions";
 
 const FONT_LABELS: Record<string, string> = { inter: "Inter", roboto: "Roboto", opensans: "Open Sans", cairo: "Cairo (عربي)", tajawal: "Tajawal (عربي)", kufi: "Noto Kufi (عربي)", almarai: "Almarai (عربي)" };
-type Tab = "company" | "print" | "display" | "sales";
+type Tab = "company" | "print" | "display" | "sales" | "database";
 const TABS: { key: Tab; icon: LucideIcon }[] = [
-  { key: "company", icon: Building2 }, { key: "print", icon: PrinterIcon }, { key: "display", icon: Monitor }, { key: "sales", icon: Store },
+  { key: "company", icon: Building2 }, { key: "print", icon: PrinterIcon }, { key: "display", icon: Monitor }, { key: "sales", icon: Store }, { key: "database", icon: Database },
 ];
 
-export function SettingsForm({ t, s, lang }: { t: Dict; s: SettingsData; lang: "fr" | "ar" }) {
+export function SettingsForm({ t, s, lang, backups }: { t: Dict; s: SettingsData; lang: "fr" | "ar"; backups: BackupRow[] }) {
   const p = t.settings;
   const [state, action, pending] = useActionState(saveSettingsAction, undefined);
   const [tab, setTab] = useState<Tab>("company");
@@ -56,7 +58,7 @@ export function SettingsForm({ t, s, lang }: { t: Dict; s: SettingsData; lang: "
   return (
     <form action={action} className="card overflow-hidden">
       {/* Onglets */}
-      <div role="tablist" className="grid grid-cols-2 border-b border-slate-200 sm:grid-cols-4">
+      <div role="tablist" className="grid grid-cols-2 border-b border-slate-200 sm:grid-cols-5">
         {TABS.map(({ key, icon: Icon }) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={`flex items-center justify-center gap-2 border-b-[3px] px-3 py-4 text-sm font-semibold transition sm:text-base ${
@@ -220,6 +222,11 @@ export function SettingsForm({ t, s, lang }: { t: Dict; s: SettingsData; lang: "
               <button type="button" onClick={addReason} disabled={!reason.trim() || reasons.length >= 50} className="btn btn-primary shrink-0"><Plus className="size-4" aria-hidden />{p.reasonAdd}</button>
             </div>
           </Box>
+        </div>
+
+        <div className={panel("database")}>
+          <Head title={p.tabs.database} sub={p.tabSub.database} />
+          <BackupPanel t={t} initial={backups} autoBackup={s.autoBackup} />
         </div>
 
         <div className="flex justify-end border-t border-slate-100 pt-5">

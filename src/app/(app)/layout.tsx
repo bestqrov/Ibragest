@@ -5,9 +5,12 @@ import { requireSession } from "@/lib/auth";
 import { getDict } from "@/i18n/server";
 import { getSettings } from "@/lib/settings";
 import { cookies } from "next/headers";
+import { after } from "next/server";
+import { autoBackupIfDue } from "@/lib/backup";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireSession();
+  after(autoBackupIfDue); // sauvegarde automatique quotidienne, sans ralentir la page
   const [{ lang, t }, settings] = await Promise.all([getDict(), getSettings()]);
   const allowed = new Set(visibleModules(user.role, user.permissions).flatMap((g) => g.items));
   const theme = (await cookies()).get("theme")?.value === "dark" ? "dark" : "light";
