@@ -58,6 +58,12 @@ export default async function PurchasePage({ params, searchParams }: { params: P
           <Row k={t.common.date} v={dateFmt(p.date, lang, false)} />
           <Row k={a.supplier} v={p.supplierId ? <Link href={`/fournisseurs/${p.supplierId}`} className="font-semibold text-indigo-700 hover:underline">{p.supplierName}</Link> : "—"} />
           {p.supplierInvoice && <Row k={a.supplierInvoice} v={p.supplierInvoice} />}
+          <Row k={a.method} v={t.common.methods[p.payMethod]} />
+          <Row k={a.ht} v={m(p.totalHT)} />
+          {p.vatRate > 0 && <Row k={`${a.vat} ${p.vatRate} %`} v={m(p.vatAmount)} />}
+          <Row k={a.ttc} v={m(p.totalHT + p.vatAmount)} />
+          {p.stamp > 0 && <Row k={a.stamp} v={m(p.stamp)} />}
+          <Row k={a.toPay} v={<b>{m(p.total)}</b>} />
           {p.note && <p className="rounded-lg bg-slate-50 p-3 text-slate-600">{p.note}</p>}
         </aside>
       </div>

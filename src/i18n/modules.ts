@@ -25,6 +25,7 @@ export const modulesFr = {
     noSupplier: "Sans fournisseur (paiement comptant)", supplierInvoice: "N° facture fournisseur", addProduct: "Ajouter un produit",
     addPh: "Scanner ou chercher un produit…", unitCost: "Prix d'achat", newSellingPrice: "Nouveau prix de vente", newSellingHint: "Vide = inchangé",
     paidNow: "Montant payé maintenant", validate: "Valider et entrer en stock", created: "Bon {n} enregistré, stock mis à jour.",
+    vatRate: "TVA", ht: "Total HT", vat: "TVA", ttc: "Total TTC", stamp: "Droit de timbre", stampHint: "0,25 % en espèces", method: "Mode de règlement", costHT: "Prix d'achat HT", toPay: "Net à payer",
     sumTotal: "Total des achats", sumRemaining: "Reste à payer", empty: "Aucun produit ajouté.",
     err: {
       empty: "Ajoutez au moins un produit.", invalidLine: "Une ligne contient une quantité ou un prix invalide.", productNotFound: "Un produit n'existe plus.",
@@ -148,6 +149,7 @@ export const modulesAr: typeof modulesFr = {
     noSupplier: "بدون مورد (أداء نقدي)", supplierInvoice: "رقم فاتورة المورد", addProduct: "إضافة منتج",
     addPh: "امسح أو ابحث عن منتج…", unitCost: "ثمن الشراء", newSellingPrice: "ثمن البيع الجديد", newSellingHint: "فارغ = بدون تغيير",
     paidNow: "المبلغ المدفوع الآن", validate: "تأكيد وإدخال المخزون", created: "تم تسجيل الوصل {n} وتحديث المخزون.",
+    vatRate: "الضريبة على القيمة المضافة", ht: "المجموع دون احتساب الضريبة", vat: "TVA", ttc: "المجموع مع الضريبة", stamp: "واجب التنبر", stampHint: "0,25 % نقداً", method: "طريقة الأداء", costHT: "ثمن الشراء HT", toPay: "الصافي للأداء",
     sumTotal: "مجموع المشتريات", sumRemaining: "المتبقي للأداء", empty: "لم تتم إضافة أي منتج.",
     err: {
       empty: "أضف منتجاً واحداً على الأقل.", invalidLine: "يوجد سطر بكمية أو ثمن غير صالح.", productNotFound: "أحد المنتجات لم يعد موجوداً.",

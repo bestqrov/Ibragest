@@ -6,6 +6,7 @@ import { createPurchase, type PurchaseLineInput } from "@/lib/purchases";
 
 export async function createPurchaseAction(input: {
   supplierId: string | null; supplierInvoice: string; date: string; note: string; paid: number; lines: PurchaseLineInput[]; key: string;
+  vatRate: number; stamp: number; payMethod: string;
 }) {
   const u = await requirePermission("managePurchases");
   try {

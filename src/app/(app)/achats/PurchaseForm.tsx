@@ -8,11 +8,13 @@ import { Field, Notice } from "@/components/ui";
 import type { Dict, Lang } from "@/i18n/dictionaries";
 import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import { isValidQty, lineTotal } from "@/lib/saleCalc";
+import { PAY_METHODS } from "@/lib/payMethods";
+import { VAT_RATES, purchaseTotals, suggestedStamp } from "@/lib/purchaseCalc";
 import { createPurchaseAction } from "./actions";
 
 type Row = { p: LiteProduct; qty: string; cost: string; sell: string };
 
-export function PurchaseForm({ t, lang, suppliers, today }: { t: Dict; lang: Lang; suppliers: { id: string; name: string; code: string }[]; today: string }) {
+export function PurchaseForm({ t, lang, suppliers, today, defaultVat }: { t: Dict; lang: Lang; suppliers: { id: string; name: string; code: string }[]; today: string; defaultVat: number }) {
   const a = t.purchases;
   const router = useRouter();
   const [rows, setRows] = useState<Row[]>([]);
@@ -21,6 +23,9 @@ export function PurchaseForm({ t, lang, suppliers, today }: { t: Dict; lang: Lan
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [paid, setPaid] = useState("");
+  const [vatRate, setVatRate] = useState(defaultVat);
+  const [method, setMethod] = useState("cash");
+  const [stampIn, setStampIn] = useState("");
   const [err, setErr] = useState("");
   const [key] = useState(() => crypto.randomUUID());
   const [pending, start] = useTransition();
@@ -32,10 +37,14 @@ export function PurchaseForm({ t, lang, suppliers, today }: { t: Dict; lang: Lan
     return [...rs, { p, qty: "1", cost: centsToInput(p.purchasePrice), sell: "" }];
   });
   const upd = (i: number, k: keyof Omit<Row, "p">, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
-  const total = rows.reduce((s, r) => {
+  const ht = rows.reduce((s, r) => {
     const q = Number(r.qty.replace(",", ".")), c = parseMoney(r.cost);
     return isValidQty(q) && c !== null ? s + lineTotal({ quantity: q, unitPrice: c }) : s;
   }, 0);
+  const autoStamp = suggestedStamp(ht + Math.round((ht * vatRate) / 100), method);
+  const stampC = stampIn.trim() === "" ? autoStamp : parseMoney(stampIn);
+  const tt = purchaseTotals(ht, vatRate, stampC ?? 0);
+  const total = tt.total;
   const paidC = paid.trim() === "" ? total : parseMoney(paid);
   const remaining = paidC === null ? total : Math.max(0, total - paidC);
 
@@ -47,9 +56,9 @@ export function PurchaseForm({ t, lang, suppliers, today }: { t: Dict; lang: Lan
       if (!isValidQty(q) || c === null || (r.sell.trim() && s === null)) return setErr(a.err.invalidLine);
       lines.push({ productId: r.p.productId, quantity: q, unitCost: c, newSellingPrice: s });
     }
-    if (paidC === null) return setErr(a.err.invalidPayment);
+    if (paidC === null || stampC === null) return setErr(a.err.invalidPayment);
     start(async () => {
-      const res = await createPurchaseAction({ supplierId: supplierId || null, supplierInvoice: invoice, date, note, paid: paidC, lines, key });
+      const res = await createPurchaseAction({ supplierId: supplierId || null, supplierInvoice: invoice, date, note, paid: paidC, lines, key, vatRate, stamp: stampC, payMethod: method });
       if ("error" in res) return setErr((a.err as Record<string, string>)[res.error] ?? t.common.serverError);
       router.push(`/achats/${res.id}?created=1`);
     });
@@ -67,7 +76,7 @@ export function PurchaseForm({ t, lang, suppliers, today }: { t: Dict; lang: Lan
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
                 <tr><th className="px-4 py-3 text-start">{t.common.product}</th><th className="px-4 py-3 text-end">{t.common.quantity}</th>
-                  <th className="px-4 py-3 text-end">{a.unitCost}</th><th className="px-4 py-3 text-end">{a.newSellingPrice}</th><th className="px-4 py-3 text-end">{t.common.total}</th><th /></tr>
+                  <th className="px-4 py-3 text-end">{vatRate ? a.costHT : a.unitCost}</th><th className="px-4 py-3 text-end">{a.newSellingPrice}</th><th className="px-4 py-3 text-end">{t.common.total}</th><th /></tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => {
@@ -105,8 +114,27 @@ export function PurchaseForm({ t, lang, suppliers, today }: { t: Dict; lang: Lan
           </section>
           <section className="card flex flex-col gap-3 p-5">
             <h2 className="flex items-center gap-2 font-bold"><Wallet className="size-5 text-indigo-600" aria-hidden />{a.payment}</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={a.vatRate}>
+                <select value={vatRate} onChange={(e) => setVatRate(Number(e.target.value))} className="input">
+                  {VAT_RATES.map((v) => <option key={v} value={v}>{v} %</option>)}
+                </select>
+              </Field>
+              <Field label={a.method}>
+                <select value={method} onChange={(e) => setMethod(e.target.value)} className="input">
+                  {PAY_METHODS.map((k) => <option key={k} value={k}>{t.common.methods[k]}</option>)}
+                </select>
+              </Field>
+            </div>
+            <Field label={a.stamp} hint={a.stampHint}><input value={stampIn} onChange={(e) => setStampIn(e.target.value)} placeholder={centsToInput(autoStamp)} inputMode="decimal" dir="ltr" className="input" /></Field>
+            <div className="flex flex-col gap-1 rounded-lg bg-slate-50 p-3 text-sm">
+              <div className="flex justify-between"><span className="text-slate-500">{a.ht}</span><span className="tabular-nums">{m(tt.ht)}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">{a.vat} {vatRate} %</span><span className="tabular-nums">{m(tt.vat)}</span></div>
+              <div className="flex justify-between font-semibold"><span>{a.ttc}</span><span className="tabular-nums">{m(tt.ttc)}</span></div>
+              {tt.stamp > 0 && <div className="flex justify-between"><span className="text-slate-500">{a.stamp}</span><span className="tabular-nums">{m(tt.stamp)}</span></div>}
+            </div>
             <div className="flex items-center justify-between rounded-xl bg-gradient-to-br from-indigo-500 to-blue-700 px-4 py-3 text-white shadow-md">
-              <span className="font-medium">{t.common.total}</span><span className="text-2xl font-extrabold tabular-nums">{m(total)}</span>
+              <span className="font-medium">{a.toPay}</span><span className="text-2xl font-extrabold tabular-nums">{m(total)}</span>
             </div>
             <Field label={a.paidNow}><input value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={centsToInput(total)} inputMode="decimal" dir="ltr" className="input" /></Field>
             <div className={`flex justify-between text-sm ${remaining > 0 ? "font-semibold text-red-700" : "text-slate-500"}`}><span>{t.common.remaining}</span><span>{m(remaining)}</span></div>

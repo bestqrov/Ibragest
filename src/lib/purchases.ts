@@ -4,6 +4,8 @@ import { connectDB } from "./db";
 import { nextNumber } from "./counter";
 import { applyStock } from "./stock";
 import { isValidQty, lineTotal } from "./saleCalc";
+import { isVatRate, purchaseTotals } from "./purchaseCalc";
+import { asMethod } from "./payMethods";
 import type { CurrentUser } from "./auth";
 import { Party } from "@/models/Party";
 import { Product } from "@/models/Product";
@@ -16,6 +18,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export async function createPurchase(user: CurrentUser, input: {
   supplierId: string | null; supplierInvoice: string; date: string; note: string; paid: number; lines: PurchaseLineInput[]; key: string;
+  vatRate: number; stamp: number; payMethod: string;
 }): Promise<{ id: string; number: string } | { error: PurchaseError }> {
   const { lines } = input;
   if (!Array.isArray(lines) || !lines.length || lines.length > 500) return { error: "empty" };
@@ -24,6 +27,7 @@ export async function createPurchase(user: CurrentUser, input: {
       || (l.newSellingPrice !== null && (!Number.isInteger(l.newSellingPrice) || l.newSellingPrice < 0))) return { error: "invalidLine" };
   }
   if (!Number.isInteger(input.paid) || input.paid < 0) return { error: "invalidPayment" };
+  if (!isVatRate(input.vatRate) || !Number.isInteger(input.stamp) || input.stamp < 0) return { error: "invalidPayment" };
   if (!/^[\w-]{8,64}$/.test(input.key)) return { error: "invalidPayment" };
   await connectDB();
   const dup = await Purchase.findOne({ idempotencyKey: input.key }).lean();
@@ -45,7 +49,8 @@ export async function createPurchase(user: CurrentUser, input: {
       if (!p) { out = { error: "productNotFound" }; return; }
       items.push({ productId: p._id, reference: p.reference, name: p.name, quantity: l.quantity, unitCost: l.unitCost, lineTotal: lineTotal({ quantity: l.quantity, unitPrice: l.unitCost }) });
     }
-    const total = items.reduce((s, i) => s + i.lineTotal, 0);
+    const tt = purchaseTotals(items.reduce((s, i) => s + i.lineTotal, 0), input.vatRate, input.stamp);
+    const total = tt.total;
     const paid = Math.min(input.paid, total);
     const remaining = total - paid;
     if (remaining > 0 && !supplier) { out = { error: "supplierRequired" }; return; }
@@ -53,7 +58,8 @@ export async function createPurchase(user: CurrentUser, input: {
     const number = await nextNumber("purchase", "BR-", session);
     const [doc] = await Purchase.create([{
       number, supplierId: supplier?._id ?? null, supplierName: supplier?.name ?? "", supplierInvoice: input.supplierInvoice.trim(),
-      date: Number.isNaN(date.getTime()) ? new Date() : date, items, total, paid, remaining, note: input.note.trim(),
+      date: Number.isNaN(date.getTime()) ? new Date() : date, items, totalHT: tt.ht, vatRate: input.vatRate, vatAmount: tt.vat, stamp: tt.stamp,
+      payMethod: asMethod(input.payMethod), total, paid, remaining, note: input.note.trim(),
       createdBy: new Types.ObjectId(user.id), idempotencyKey: input.key,
     }], { session });
     await applyStock(items.map((i) => ({ productId: i.productId, delta: i.quantity, type: "purchase" as const, purchaseId: doc._id, docNumber: number })),
@@ -107,7 +113,9 @@ export async function getPurchase(id: string) {
   if (!d) return null;
   return {
     id: String(d._id), number: d.number, date: d.date.toISOString(), supplierId: d.supplierId ? String(d.supplierId) : null,
-    supplierName: d.supplierName, supplierInvoice: d.supplierInvoice, note: d.note, total: d.total, paid: d.paid, remaining: d.remaining,
+    supplierName: d.supplierName, supplierInvoice: d.supplierInvoice, note: d.note, total: d.total,
+    totalHT: d.totalHT ?? d.total - (d.stamp ?? 0) - (d.vatAmount ?? 0), vatRate: d.vatRate ?? 0, vatAmount: d.vatAmount ?? 0, stamp: d.stamp ?? 0,
+    payMethod: asMethod(d.payMethod), paid: d.paid, remaining: d.remaining,
     items: d.items.map((i) => ({ reference: i.reference ?? "", name: i.name ?? "", quantity: i.quantity, unitCost: i.unitCost, lineTotal: i.lineTotal })),
   };
 }

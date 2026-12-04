@@ -7,10 +7,11 @@ Dernière mise à jour : 2026-12-04
 - **Journal de caisse** (`/journal`) : Caisse Total, entrées/sorties, filtre par période et type, impression.
 - **Devis → Commande → Livraison (vente) → BL / Facture** (`/ventes/documents`) : le stock ne bouge qu'à la livraison.
 - **Inventaire** (`/inventaire`) : brouillon puis validation qui corrige le stock (motif « Inventaire »).
+- **Bon de réception** : prix HT, TVA du document (taux par défaut = paramètres), droit de timbre (0,25 % proposé en espèces, modifiable), mode de règlement ; le solde fournisseur reçoit le net à payer.
 - **Échéances** (`/echeances`) : FIFO des versements, en retard / bientôt (nbr de jours à signaler).
 
 ## Reste à faire (dans l'ordre)
-1. Bon de réception + Commande fournisseur avec HT / TVA / TTC, timbre, mode de règlement.
+1. Commande fournisseur (sans mouvement de stock) → transformation en bon de réception.
 2. Fiche produit : unité, TVA par produit, prix du colis, quantité carton, signalisation (jours), image.
 3. Types de tarif (grilles de prix liées au client).
 4. Fidélité (points, solde, bonus).
