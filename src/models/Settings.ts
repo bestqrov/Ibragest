@@ -10,13 +10,16 @@ export type SettingsData = {
   /** Fidélité : chaque tranche de « Solde » achetée donne « Bonus » (centimes ; 0 = désactivé). */
   loyaltyThreshold: number; loyaltyBonus: number;
   autoBackup: boolean;
+  rc: string; ice: string; ai: string; nis: string; rib: string;
+  /** Champ de recherche par défaut de la caisse. */
+  defaultSearch: "barcode" | "name";
 };
 
 export const DEFAULT_SETTINGS: SettingsData = {
   companyName: "", activity: "", address: "", phone: "", taxIds: "", ticketFooter: "Merci pour votre visite",
   allowNegativeStock: true, autoPrintTicket: true, ticketWidth: "80",
   vatRate: 0, invoiceFooter: "", fontFamily: "inter", fontSize: 100,
-  logo: "", logoOnTicket: true, logoOnInvoice: true, printers: [], prayerCity: "casablanca", loyaltyThreshold: 0, loyaltyBonus: 0, autoBackup: true,
+  logo: "", logoOnTicket: true, logoOnInvoice: true, printers: [], prayerCity: "casablanca", loyaltyThreshold: 0, loyaltyBonus: 0, autoBackup: true, rc: "", ice: "", ai: "", nis: "", rib: "", defaultSearch: "barcode",
   stockReasons: ["Inventaire", "Casse", "Perte", "Usage interne", "Retour client", "Retour fournisseur", "Don"],
 };
 
@@ -27,7 +30,7 @@ const settingsSchema = new Schema(
     allowNegativeStock: Boolean, autoPrintTicket: Boolean, ticketWidth: { type: String, enum: ["58", "80"] },
     stockReasons: [String], vatRate: Number, invoiceFooter: String, fontFamily: String, fontSize: Number,
     logo: String, logoOnTicket: Boolean, logoOnInvoice: Boolean,
-    prayerCity: String, loyaltyThreshold: Number, loyaltyBonus: Number, autoBackup: Boolean,
+    prayerCity: String, loyaltyThreshold: Number, loyaltyBonus: Number, autoBackup: Boolean, rc: String, ice: String, ai: String, nis: String, rib: String, defaultSearch: String,
     printers: [{ _id: false, name: String, role: String, paper: String, copies: Number }],
   },
   { timestamps: true },

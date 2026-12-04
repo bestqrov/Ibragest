@@ -25,9 +25,9 @@ const PAD = "bg-[#3b2f6e] hover:bg-[#4a3b88] active:bg-[#5a49a3] text-white disa
 const EMPTY_DRAFT = { name: "", quantity: "1", purchasePrice: "", sellingPrice: "" };
 const DRAFT_INPUT = "h-8 w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 text-slate-900 placeholder:text-slate-400";
 
-export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canAddProduct, showCost, autoPrint, userName }: {
+export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canAddProduct, showCost, autoPrint, userName, defaultSearch = "barcode" }: {
   t: Dict; lang: Lang; initialCatalog: PosProduct[]; clients: ClientOpt[]; families: string[]; initialHeld: HeldSummary[];
-  canEditPrice: boolean; canAddProduct: boolean; showCost: boolean; autoPrint: boolean; userName: string;
+  canEditPrice: boolean; canAddProduct: boolean; showCost: boolean; autoPrint: boolean; userName: string; defaultSearch?: "barcode" | "name";
 }) {
   const c = t.caisse;
   const V = c.v;
@@ -96,7 +96,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     return () => clearTimeout(h);
   }, [q, family, fav, sort]);
 
-  const focusScan = () => setTimeout(() => scanRef.current?.focus(), 0);
+  const focusScan = () => setTimeout(() => (defaultSearch === "name" ? listRef : scanRef).current?.focus(), 0);
   const errText = (e: string, products?: string[]) =>
     e === "insufficientStock" ? fmt(c.err.insufficientStock, { p: (products ?? []).join(", ") }) : (c.err as Record<string, string>)[e] ?? c.err.server;
 
@@ -310,7 +310,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
         {/* Colonne gauche : code-barres + liste des articles */}
         <section className="flex min-h-0 flex-col md:max-lg:max-h-[70vh] gap-2 rounded-xl bg-[#1f2436] p-3">
           <form onSubmit={onScan} className="flex items-center gap-2">
-            <input ref={scanRef} autoFocus value={scan} onChange={(e) => setScan(e.target.value)} placeholder={c.barcode} aria-label={c.barcode}
+            <input ref={scanRef} autoFocus={defaultSearch !== "name"} value={scan} onChange={(e) => setScan(e.target.value)} placeholder={c.barcode} aria-label={c.barcode}
               autoComplete="off" className="h-11 flex-1 rounded-md bg-slate-100 px-3 text-lg font-semibold text-slate-900 placeholder:text-slate-400" />
             <button type="button" onClick={() => setAutoAdd((v) => { localStorage.setItem("ibragest.autoAdd", v ? "0" : "1"); return !v; })}
               title={c.autoAddHint} aria-pressed={autoAdd}
@@ -320,7 +320,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             <h2 className="text-base font-semibold">{V.listF7}</h2>
           </div>
           <div className="flex gap-2">
-            <input ref={listRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder={V.search} aria-label={V.search}
+            <input ref={listRef} autoFocus={defaultSearch === "name"} value={q} onChange={(e) => setQ(e.target.value)} placeholder={V.search} aria-label={V.search}
               className="h-9 min-w-0 flex-1 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white placeholder:text-slate-500" />
             <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label={V.byName}
               className="h-9 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:text-slate-900">

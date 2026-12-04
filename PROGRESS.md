@@ -16,10 +16,11 @@ Dernière mise à jour : 2026-12-04
 - **Tiers** : liste en table comme Gesfots (Nom · Solde · Adresse · Téléphone · AjoutéPar · ModifiéPar, Somme, filtre Activité) ; case Fidélité.
 - **Fidélité** : Paramètres « Solde Fidélité » / « Bonus Fidélité » ; un client fidèle gagne le bonus à chaque tranche achetée en caisse ; sur sa fiche : progression, bonus disponible, « Utiliser le bonus » = avoir sur le compte (versement « loyalty », exclu du journal de caisse).
 - **Base de donnée** (onglet des Paramètres) : liste « sauv du AAAA_MM_JJ », Sauvegarder, Aperçu l'archive, Télécharger, Récupérer (sauvegarde de sécurité avant), Supprimer ; ☑ Sauvegarde automatique (1 par jour, 14 gardées). Stockage GridFS « backups ».
+- **Paramètres** : RC, NIF/ICE, AI, NIS, RIB de la société (ligne fiscale des tickets / factures composée automatiquement), champ de recherche par défaut de la caisse (Code-barre / Désignation), papier ticket 50 mm (A5 et copies existaient déjà).
 - **Échéances** (`/echeances`) : FIFO des versements, en retard / bientôt (nbr de jours à signaler).
 
 ## Reste à faire (dans l'ordre)
-1. Paramètres : RC/ICE/AI/NIS/RIB de la société, champ de recherche par défaut, formats A5 / 50 mm, nombre de copies.
+(rien — toute la liste initiale est faite)
 
 ## Écarts avec Gesfots (comparaison du 2026-12-04, à corriger)
 - Types de tarif : pas encore d'écran pour renommer / supprimer un type (création depuis la fiche produit).

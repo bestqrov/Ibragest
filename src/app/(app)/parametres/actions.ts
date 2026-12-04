@@ -16,7 +16,11 @@ export async function saveSettingsAction(_: { ok?: boolean; server?: boolean } |
   const s = (k: string) => String(fd.get(k) ?? "").trim().slice(0, 500);
   try {
     await saveSettings({
-      companyName: s("companyName"), activity: s("activity"), address: s("address"), phone: s("phone"), taxIds: s("taxIds"),
+      companyName: s("companyName"), activity: s("activity"), address: s("address"), phone: s("phone"),
+      rc: s("rc"), ice: s("ice"), ai: s("ai"), nis: s("nis"), rib: s("rib"),
+      // Ligne fiscale imprimée sur tickets et factures.
+      taxIds: [["RC", s("rc")], ["ICE", s("ice")], ["AI", s("ai")], ["NIS", s("nis")], ["RIB", s("rib")]].filter(([, v]) => v).map(([k, v]) => `${k} : ${v}`).join(" · ") || s("taxIds"),
+      defaultSearch: s("defaultSearch") === "name" ? "name" : "barcode",
       ticketFooter: s("ticketFooter"), allowNegativeStock: fd.get("allowNegativeStock") === "on", autoPrintTicket: fd.get("autoPrintTicket") === "on",
       ticketWidth: cleanPrinters(printers).find((p) => p.role === "ticket")?.paper === "58" ? "58" : "80",
       vatRate: [0, 7, 10, 14, 20].includes(Number(fd.get("vatRate"))) ? Number(fd.get("vatRate")) : 0,

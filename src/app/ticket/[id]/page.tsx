@@ -18,7 +18,7 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
   const m = (v: number) => formatMoney(v, lang);
   const pr = printerFor(s, "ticket");
   const paper = asked && PAPERS.ticket.includes(asked) ? asked : pr.paper;
-  const width = paper === "58" ? "58mm" : "80mm";
+  const width = paper === "58" ? "58mm" : paper === "50" ? "50mm" : "80mm";
   const bar = (
     <>
       <div className="flex flex-wrap items-center gap-2 print:hidden">

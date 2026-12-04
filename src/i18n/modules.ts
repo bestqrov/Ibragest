@@ -108,7 +108,7 @@ export const modulesFr = {
   settings: {
     title: "Paramètres", company: "Société (en-tête des tickets)", companyName: "Raison sociale", activity: "Activité", address: "Adresse",
     phone: "Téléphone", taxIds: "ICE / IF / RC / Patente", ticketFooter: "Message en bas du ticket", sales: "Caisse et stock",
-    loyalty: "Fidélité", loyaltyHint: "Un client avec la case Fidélité gagne le « Bonus Fidélité » à chaque tranche de « Solde Fidélité » achetée. Vide = désactivé.", loyaltyThreshold: "Solde Fidélité", loyaltyBonus: "Bonus Fidélité", allowNegativeStock: "Autoriser la vente quand le stock est insuffisant", allowNegativeHint: "Si désactivé, la caisse refuse la vente et les sorties dépassant le stock.",
+    oldTaxIds: "Ancien texte fiscal, gardé tant que les champs ci-dessus sont vides :", defaultSearch: "Champ de recherche par défaut", searchBarcode: "Code-barre", searchName: "Désignation", defaultSearchHint: "Champ où le curseur se place en caisse.", loyalty: "Fidélité", loyaltyHint: "Un client avec la case Fidélité gagne le « Bonus Fidélité » à chaque tranche de « Solde Fidélité » achetée. Vide = désactivé.", loyaltyThreshold: "Solde Fidélité", loyaltyBonus: "Bonus Fidélité", allowNegativeStock: "Autoriser la vente quand le stock est insuffisant", allowNegativeHint: "Si désactivé, la caisse refuse la vente et les sorties dépassant le stock.",
     autoPrintTicket: "Imprimer le ticket automatiquement après chaque vente", ticketWidth: "Largeur du ticket", stockReasons: "Motifs d'entrée / sortie de stock",
     stockReasonsHint: "Un motif par ligne.", invoice: "Factures", vatRate: "TVA appliquée sur les factures",
     vatHint: "Les prix sont TTC ; la facture détaille HT / TVA / TTC.", noVat: "Sans TVA (non assujetti)", invoiceFooter: "Mention en bas de facture (RIB, conditions…)",
@@ -241,7 +241,7 @@ export const modulesAr: typeof modulesFr = {
   settings: {
     title: "الإعدادات", company: "الشركة (رأس التيكي)", companyName: "الاسم التجاري", activity: "النشاط", address: "العنوان",
     phone: "الهاتف", taxIds: "ICE / IF / RC / الباتنتا", ticketFooter: "رسالة أسفل التيكي", sales: "الصندوق والمخزون",
-    loyalty: "الوفاء", loyaltyHint: "الزبون الذي فُعّلت له خانة الوفاء يربح «مكافأة الوفاء» عن كل شريحة من «رصيد الوفاء» يشتريها. فارغ = غير مفعّل.", loyaltyThreshold: "رصيد الوفاء", loyaltyBonus: "مكافأة الوفاء", allowNegativeStock: "السماح بالبيع عندما يكون المخزون غير كافٍ", allowNegativeHint: "عند التعطيل، يرفض الصندوق البيع والإخراج الذي يتجاوز المخزون.",
+    oldTaxIds: "النص الجبائي القديم، يُحتفظ به ما دامت الحقول أعلاه فارغة:", defaultSearch: "حقل البحث الافتراضي", searchBarcode: "الباركود", searchName: "التسمية", defaultSearchHint: "الحقل الذي يوضع فيه المؤشر في الصندوق.", loyalty: "الوفاء", loyaltyHint: "الزبون الذي فُعّلت له خانة الوفاء يربح «مكافأة الوفاء» عن كل شريحة من «رصيد الوفاء» يشتريها. فارغ = غير مفعّل.", loyaltyThreshold: "رصيد الوفاء", loyaltyBonus: "مكافأة الوفاء", allowNegativeStock: "السماح بالبيع عندما يكون المخزون غير كافٍ", allowNegativeHint: "عند التعطيل، يرفض الصندوق البيع والإخراج الذي يتجاوز المخزون.",
     autoPrintTicket: "طباعة التيكي تلقائياً بعد كل بيع", ticketWidth: "عرض التيكي", stockReasons: "أسباب إدخال / إخراج المخزون",
     stockReasonsHint: "سبب واحد في كل سطر.", invoice: "الفواتير", vatRate: "الضريبة على القيمة المضافة في الفواتير",
     vatHint: "الأثمنة شاملة للضريبة؛ الفاتورة تفصل HT / TVA / TTC.", noVat: "بدون ضريبة (غير خاضع)", invoiceFooter: "ملاحظة أسفل الفاتورة (RIB، الشروط…)",

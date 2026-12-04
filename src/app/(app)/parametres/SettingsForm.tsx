@@ -107,9 +107,21 @@ export function SettingsForm({ t, s, lang, backups }: { t: Dict; s: SettingsData
               <Field label={p.activity}><input name="activity" defaultValue={s.activity} className="input" /></Field>
               <Field label={p.phone}><input name="phone" dir="ltr" defaultValue={s.phone} className="input" /></Field>
               <Field label={p.address} className="sm:col-span-2 xl:col-span-1"><input name="address" defaultValue={s.address} className="input" /></Field>
-              <Field label={p.taxIds}><input name="taxIds" defaultValue={s.taxIds} className="input" /></Field>
+              <Field label="RC"><input name="rc" dir="ltr" defaultValue={s.rc} className="input" /></Field>
+              <Field label="NIF / ICE"><input name="ice" dir="ltr" defaultValue={s.ice} className="input" /></Field>
+              <Field label="AI"><input name="ai" dir="ltr" defaultValue={s.ai} className="input" /></Field>
+              <Field label="NIS"><input name="nis" dir="ltr" defaultValue={s.nis} className="input" /></Field>
+              <Field label="RIB" className="sm:col-span-2"><input name="rib" dir="ltr" defaultValue={s.rib} className="input" /></Field>
+              {!s.rc && !s.ice && !s.ai && !s.nis && !s.rib && s.taxIds && <><input type="hidden" name="taxIds" value={s.taxIds} /><p className="text-xs text-amber-800 sm:col-span-2 xl:col-span-3">{p.oldTaxIds} {s.taxIds}</p></>}
               <Field label={p.ticketFooter}><input name="ticketFooter" defaultValue={s.ticketFooter} className="input" /></Field>
             </div>
+          </Box>
+          <Box title={p.defaultSearch} icon={Store}>
+            <div className="flex flex-wrap gap-6 text-sm">
+              <label className="flex items-center gap-2"><input type="radio" name="defaultSearch" value="barcode" defaultChecked={s.defaultSearch !== "name"} className="size-4" /> {p.searchBarcode}</label>
+              <label className="flex items-center gap-2"><input type="radio" name="defaultSearch" value="name" defaultChecked={s.defaultSearch === "name"} className="size-4" /> {p.searchName}</label>
+            </div>
+            <p className="text-xs text-slate-500">{p.defaultSearchHint}</p>
           </Box>
         </div>
 
