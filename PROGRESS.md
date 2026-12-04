@@ -22,6 +22,7 @@ Dernière mise à jour : 2026-12-04
 - **Achat comptoir** (`/achats/comptoir`) : écran caisse côté fournisseur (scan, pavé, Qte / Prix, ➕ / 🗑️, F1 / F11 / OFF) ; ☐ Retour = retour fournisseur (n° RF-, stock retiré, solde fournisseur réduit, remboursement en entrée de caisse ; statistiques et journal en tiennent compte).
 - **Table des achats** : Numéro · Date · Fournisseur · Total · Versement · Reste · Bénéfice (attendu) + Somme ; filtres Fournisseur, Du/Au, Retour.
 - **Types de tarif** : gestion dans Paramètres › Caisse et stock (ajouter, renommer, supprimer).
+- **Paramètres** : onglets comme Gesfots — Paramètrage (société, affichage, caisse, fidélité, types de tarif), Impression (☐ Aperçu), Importation, Base de donnée.
 - **Échéances** (`/echeances`) : FIFO des versements, en retard / bientôt (nbr de jours à signaler).
 
 ## Reste à faire (dans l'ordre)
@@ -29,7 +30,8 @@ Dernière mise à jour : 2026-12-04
 
 ## Écarts avec Gesfots (comparaison du 2026-12-04, à corriger)
 - Achats : colonnes Remise / Rendu / Tarif non reprises (sans objet sur un achat) ; « Type Document » de l'achat comptoir non repris.
-- Paramètres : onglets encore nommés autrement que Gesfots ; manquent « Activer la gestion des lots », « Aperçu » avant impression et « Format d'impression des tables » (A4 / Ticket).
+- Paramètres : « Format d'impression des tables » (A4 / Ticket) non repris.
+- Gestion des lots : volontairement non construite — `Lot.fic` vide depuis l'installation (2021-07-07), jamais utilisée par la boutique (lots avec date d'expiration).
 
 ## Non testé
 Build et TypeScript OK ; les nouveaux écrans n'ont pas encore été testés dans le navigateur.

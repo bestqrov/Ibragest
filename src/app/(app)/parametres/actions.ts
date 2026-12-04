@@ -21,7 +21,7 @@ export async function saveSettingsAction(_: { ok?: boolean; server?: boolean } |
       // Ligne fiscale imprimée sur tickets et factures.
       taxIds: [["RC", s("rc")], ["ICE", s("ice")], ["AI", s("ai")], ["NIS", s("nis")], ["RIB", s("rib")]].filter(([, v]) => v).map(([k, v]) => `${k} : ${v}`).join(" · ") || s("taxIds"),
       defaultSearch: s("defaultSearch") === "name" ? "name" : "barcode",
-      ticketFooter: s("ticketFooter"), allowNegativeStock: fd.get("allowNegativeStock") === "on", autoPrintTicket: fd.get("autoPrintTicket") === "on",
+      ticketFooter: s("ticketFooter"), allowNegativeStock: fd.get("allowNegativeStock") === "on", autoPrintTicket: fd.get("preview") !== "on",
       ticketWidth: cleanPrinters(printers).find((p) => p.role === "ticket")?.paper === "58" ? "58" : "80",
       vatRate: [0, 7, 10, 14, 20].includes(Number(fd.get("vatRate"))) ? Number(fd.get("vatRate")) : 0,
       invoiceFooter: s("invoiceFooter"),

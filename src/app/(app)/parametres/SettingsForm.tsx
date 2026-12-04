@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Database, ArrowDownToLine, ArrowUpFromLine, Building2, Monitor, Plus, X, Printer as PrinterIcon, Store, Trash2, Upload, type LucideIcon } from "lucide-react";
+import { FileUp, Database, ArrowDownToLine, ArrowUpFromLine, Building2, Monitor, Plus, X, Printer as PrinterIcon, Store, Trash2, Upload, type LucideIcon } from "lucide-react";
 import { Field, Notice } from "@/components/ui";
 import { centsToInput } from "@/lib/money";
 import type { BackupRow } from "@/lib/backup";
@@ -15,9 +15,9 @@ import { reasonLabel } from "@/lib/stockReasons";
 import { saveSettingsAction } from "./actions";
 
 const FONT_LABELS: Record<string, string> = { inter: "Inter", roboto: "Roboto", opensans: "Open Sans", cairo: "Cairo (عربي)", tajawal: "Tajawal (عربي)", kufi: "Noto Kufi (عربي)", almarai: "Almarai (عربي)" };
-type Tab = "company" | "print" | "display" | "sales" | "database";
+type Tab = "company" | "print" | "import" | "database";
 const TABS: { key: Tab; icon: LucideIcon }[] = [
-  { key: "company", icon: Building2 }, { key: "print", icon: PrinterIcon }, { key: "display", icon: Monitor }, { key: "sales", icon: Store }, { key: "database", icon: Database },
+  { key: "company", icon: Building2 }, { key: "print", icon: PrinterIcon }, { key: "import", icon: FileUp }, { key: "database", icon: Database },
 ];
 
 export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: SettingsData; lang: "fr" | "ar"; backups: BackupRow[]; priceTypes: { id: string; name: string }[] }) {
@@ -55,11 +55,12 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
     img.src = URL.createObjectURL(file);
   }
 
-  const panel = (k: Tab) => (tab === k ? "flex flex-col gap-6" : "hidden");
+  // Comme Gesfots : « Paramètrage » regroupe société, affichage, caisse et fidélité.
+  const panel = (k: Tab | "display" | "sales") => ((k === "display" || k === "sales" ? tab === "company" : tab === k) ? "flex flex-col gap-6" : "hidden");
   return (
     <form action={action} className="card overflow-hidden">
       {/* Onglets */}
-      <div role="tablist" className="grid grid-cols-2 border-b border-slate-200 sm:grid-cols-5">
+      <div role="tablist" className="grid grid-cols-2 border-b border-slate-200 sm:grid-cols-4">
         {TABS.map(({ key, icon: Icon }) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={`flex items-center justify-center gap-2 border-b-[3px] px-3 py-4 text-sm font-semibold transition sm:text-base ${
@@ -157,7 +158,7 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
             <button type="button" className="btn btn-primary self-start" onClick={() => setPrinters((ps) => [...ps, { name: "", role: ps.some((x) => x.role === "ticket") ? "facture" : "ticket", paper: ps.some((x) => x.role === "ticket") ? "A4" : "80", copies: 1 }])}>
               <Plus className="size-4" aria-hidden />{p.printerAdd}
             </button>
-            <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="autoPrintTicket" defaultChecked={s.autoPrintTicket} className="size-4" /> {p.autoPrintTicket}</label>
+            <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="preview" defaultChecked={!s.autoPrintTicket} className="size-4" /> {p.preview}<span className="text-xs text-slate-500">{p.previewHint}</span></label>
           </Box>
           <Box title={p.invoice}>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -173,7 +174,7 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
 
         {/* Affichage */}
         <div className={panel("display")}>
-          <Head title={p.tabs.display} sub={p.tabSub.display} />
+          
           <Box title={p.display} icon={Monitor} tint>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={p.fontFamily}>
@@ -198,7 +199,7 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
 
         {/* Caisse et stock */}
         <div className={panel("sales")}>
-          <Head title={p.tabs.sales} sub={p.tabSub.sales} />
+          
           <Box title={p.sales} icon={Store}>
             <label className="flex items-start gap-3 text-sm">
               <input type="checkbox" name="allowNegativeStock" defaultChecked={s.allowNegativeStock} className="mt-0.5 size-4" />
@@ -238,6 +239,16 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
               <button type="button" onClick={addReason} disabled={!reason.trim() || reasons.length >= 50} className="btn btn-primary shrink-0"><Plus className="size-4" aria-hidden />{p.reasonAdd}</button>
             </div>
           </Box>
+        </div>
+
+        <div className={panel("import")}>
+          <Head title={p.tabs.import} sub={p.tabSub.import} />
+          <div className="grid gap-3 sm:grid-cols-3">
+            {([["products", p.importKinds.products], ["clients", p.importKinds.clients], ["suppliers", p.importKinds.suppliers]] as const).map(([k, label]) => (
+              <a key={k} href={`/import?type=${k}`} className="card flex items-center gap-3 p-4 font-semibold hover:bg-slate-50"><FileUp className="size-6 text-brand-600" aria-hidden />{label}</a>
+            ))}
+          </div>
+          <p className="text-sm text-slate-500">{p.importHint}</p>
         </div>
 
         <div className={panel("database")}>
