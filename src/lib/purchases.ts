@@ -10,15 +10,16 @@ import type { CurrentUser } from "./auth";
 import { Party } from "@/models/Party";
 import { Product } from "@/models/Product";
 import { Purchase } from "@/models/Purchase";
+import { SupplierOrder } from "@/models/SupplierOrder";
 
 export type PurchaseLineInput = { productId: string; quantity: number; unitCost: number; newSellingPrice: number | null };
-export type PurchaseError = "empty" | "invalidLine" | "productNotFound" | "supplierRequired" | "supplierNotFound" | "invalidPayment";
+export type PurchaseError = "empty" | "invalidLine" | "productNotFound" | "supplierRequired" | "supplierNotFound" | "invalidPayment" | "orderClosed";
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export async function createPurchase(user: CurrentUser, input: {
   supplierId: string | null; supplierInvoice: string; date: string; note: string; paid: number; lines: PurchaseLineInput[]; key: string;
-  vatRate: number; stamp: number; payMethod: string;
+  vatRate: number; stamp: number; payMethod: string; orderId?: string | null;
 }): Promise<{ id: string; number: string } | { error: PurchaseError }> {
   const { lines } = input;
   if (!Array.isArray(lines) || !lines.length || lines.length > 500) return { error: "empty" };
@@ -34,6 +35,7 @@ export async function createPurchase(user: CurrentUser, input: {
   if (dup) return { id: String(dup._id), number: dup.number };
 
   let out: { id: string; number: string } | { error: PurchaseError } = { error: "empty" };
+  try {
   await mongoose.connection.transaction(async (session) => {
     let supplier: { _id: Types.ObjectId; name: string } | null = null;
     if (input.supplierId) {
@@ -71,11 +73,22 @@ export async function createPurchase(user: CurrentUser, input: {
         update: { $set: { purchasePrice: l.unitCost, ...(l.newSellingPrice !== null ? { sellingPrice: l.newSellingPrice } : {}) } },
       },
     })), { session });
+    if (input.orderId) {
+      const r = Types.ObjectId.isValid(input.orderId)
+        ? await SupplierOrder.updateOne({ _id: input.orderId, status: "open" }, { $set: { status: "received", purchaseId: doc._id } }, { session })
+        : { modifiedCount: 0 };
+      if (r.modifiedCount !== 1) throw new OrderClosed();
+    }
     if (remaining > 0 && supplier) await Party.updateOne({ _id: supplier._id }, { $inc: { balance: remaining } }, { session });
     out = { id: String(doc._id), number };
   });
+  } catch (e) {
+    if (e instanceof OrderClosed) return { error: "orderClosed" };
+    throw e;
+  }
   return out;
 }
+class OrderClosed extends Error {}
 
 export async function listPurchases(f: { q?: string; from?: string; to?: string; page?: number }) {
   await connectDB();

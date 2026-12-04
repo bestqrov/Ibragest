@@ -11,19 +11,23 @@ import { isValidQty, lineTotal } from "@/lib/saleCalc";
 import { PAY_METHODS } from "@/lib/payMethods";
 import { VAT_RATES, purchaseTotals, suggestedStamp } from "@/lib/purchaseCalc";
 import { createPurchaseAction } from "./actions";
+import { createSupplierOrderAction } from "./commandes/actions";
+
+export type PurchaseInit = { orderId: string; orderNumber: string; supplierId: string; vatRate: number; lines: { p: LiteProduct; quantity: number }[] };
 
 type Row = { p: LiteProduct; qty: string; cost: string; sell: string };
 
-export function PurchaseForm({ t, lang, suppliers, today, defaultVat }: { t: Dict; lang: Lang; suppliers: { id: string; name: string; code: string }[]; today: string; defaultVat: number }) {
+export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "purchase", init }: { t: Dict; lang: Lang; suppliers: { id: string; name: string; code: string }[]; today: string; defaultVat: number; mode?: "purchase" | "order"; init?: PurchaseInit | null }) {
   const a = t.purchases;
   const router = useRouter();
-  const [rows, setRows] = useState<Row[]>([]);
-  const [supplierId, setSupplierId] = useState("");
+  const isOrder = mode === "order";
+  const [rows, setRows] = useState<Row[]>(() => (init?.lines ?? []).map((l) => ({ p: l.p, qty: String(l.quantity), cost: centsToInput(l.p.purchasePrice), sell: "" })));
+  const [supplierId, setSupplierId] = useState(init?.supplierId ?? "");
   const [invoice, setInvoice] = useState("");
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [paid, setPaid] = useState("");
-  const [vatRate, setVatRate] = useState(defaultVat);
+  const [vatRate, setVatRate] = useState(init?.vatRate ?? defaultVat);
   const [method, setMethod] = useState("cash");
   const [stampIn, setStampIn] = useState("");
   const [err, setErr] = useState("");
@@ -41,11 +45,11 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat }: { t: Dic
     const q = Number(r.qty.replace(",", ".")), c = parseMoney(r.cost);
     return isValidQty(q) && c !== null ? s + lineTotal({ quantity: q, unitPrice: c }) : s;
   }, 0);
-  const autoStamp = suggestedStamp(ht + Math.round((ht * vatRate) / 100), method);
+  const autoStamp = isOrder ? 0 : suggestedStamp(ht + Math.round((ht * vatRate) / 100), method);
   const stampC = stampIn.trim() === "" ? autoStamp : parseMoney(stampIn);
   const tt = purchaseTotals(ht, vatRate, stampC ?? 0);
   const total = tt.total;
-  const paidC = paid.trim() === "" ? total : parseMoney(paid);
+  const paidC = isOrder ? 0 : paid.trim() === "" ? total : parseMoney(paid);
   const remaining = paidC === null ? total : Math.max(0, total - paidC);
 
   const submit = () => {
@@ -57,8 +61,16 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat }: { t: Dic
       lines.push({ productId: r.p.productId, quantity: q, unitCost: c, newSellingPrice: s });
     }
     if (paidC === null || stampC === null) return setErr(a.err.invalidPayment);
+    if (isOrder) {
+      if (!supplierId) return setErr(a.err.supplierRequired);
+      return start(async () => {
+        const res = await createSupplierOrderAction({ supplierId, date, note, vatRate, lines: lines.map(({ productId, quantity, unitCost }) => ({ productId, quantity, unitCost })), key });
+        if ("error" in res) return setErr((a.err as Record<string, string>)[res.error] ?? t.common.serverError);
+        router.push(`/achats/commandes/${res.id}?created=1`);
+      });
+    }
     start(async () => {
-      const res = await createPurchaseAction({ supplierId: supplierId || null, supplierInvoice: invoice, date, note, paid: paidC, lines, key, vatRate, stamp: stampC, payMethod: method });
+      const res = await createPurchaseAction({ supplierId: supplierId || null, supplierInvoice: invoice, date, note, paid: paidC, lines, key, vatRate, orderId: init?.orderId ?? null, stamp: stampC, payMethod: method });
       if ("error" in res) return setErr((a.err as Record<string, string>)[res.error] ?? t.common.serverError);
       router.push(`/achats/${res.id}?created=1`);
     });
@@ -76,7 +88,7 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat }: { t: Dic
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
                 <tr><th className="px-4 py-3 text-start">{t.common.product}</th><th className="px-4 py-3 text-end">{t.common.quantity}</th>
-                  <th className="px-4 py-3 text-end">{vatRate ? a.costHT : a.unitCost}</th><th className="px-4 py-3 text-end">{a.newSellingPrice}</th><th className="px-4 py-3 text-end">{t.common.total}</th><th /></tr>
+                  <th className="px-4 py-3 text-end">{vatRate ? a.costHT : a.unitCost}</th>{!isOrder && <th className="px-4 py-3 text-end">{a.newSellingPrice}</th>}<th className="px-4 py-3 text-end">{t.common.total}</th><th /></tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => {
@@ -86,7 +98,7 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat }: { t: Dic
                       <td className="px-4 py-2"><span className="font-medium">{r.p.name}</span><span className="block text-xs text-slate-500">{r.p.reference} · {m(r.p.sellingPrice)}</span></td>
                       <td className="px-4 py-2 text-end"><input aria-label={t.common.quantity} value={r.qty} onChange={(e) => upd(i, "qty", e.target.value)} inputMode="decimal" dir="ltr" className="input h-9 w-24 text-end" /></td>
                       <td className="px-4 py-2 text-end"><input aria-label={a.unitCost} value={r.cost} onChange={(e) => upd(i, "cost", e.target.value)} inputMode="decimal" dir="ltr" className="input h-9 w-28 text-end" /></td>
-                      <td className="px-4 py-2 text-end"><input aria-label={a.newSellingPrice} value={r.sell} onChange={(e) => upd(i, "sell", e.target.value)} placeholder={a.newSellingHint} inputMode="decimal" dir="ltr" className="input h-9 w-32 text-end" /></td>
+                      {!isOrder && <td className="px-4 py-2 text-end"><input aria-label={a.newSellingPrice} value={r.sell} onChange={(e) => upd(i, "sell", e.target.value)} placeholder={a.newSellingHint} inputMode="decimal" dir="ltr" className="input h-9 w-32 text-end" /></td>}
                       <td className="whitespace-nowrap px-4 py-2 text-end font-semibold tabular-nums">{isValidQty(q) && c !== null ? m(lineTotal({ quantity: q, unitPrice: c })) : "—"}</td>
                       <td className="px-2 py-2"><button type="button" className="btn h-9 px-3 text-red-700" aria-label={t.common.remove} onClick={() => setRows(rows.filter((_, j) => j !== i))}>✕</button></td>
                     </tr>
@@ -102,12 +114,13 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat }: { t: Dic
             <h2 className="flex items-center gap-2 font-bold"><FileText className="size-5 text-indigo-600" aria-hidden />{a.docInfo}</h2>
             <Field label={a.supplier}>
               <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className="input">
-                <option value="">{a.noSupplier}</option>
+                {!isOrder && <option value="">{a.noSupplier}</option>}{isOrder && <option value="">—</option>}
                 {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
               </select>
             </Field>
+            {init && <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800">{a.fromOrder} {init.orderNumber}</p>}
             <div className="grid grid-cols-2 gap-3">
-              <Field label={a.supplierInvoice} hint={t.common.optional}><input value={invoice} onChange={(e) => setInvoice(e.target.value)} className="input" /></Field>
+              {!isOrder && <Field label={a.supplierInvoice} hint={t.common.optional}><input value={invoice} onChange={(e) => setInvoice(e.target.value)} className="input" /></Field>}
               <Field label={t.common.date}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input" /></Field>
             </div>
             <Field label={t.common.note} hint={t.common.optional}><input value={note} onChange={(e) => setNote(e.target.value)} className="input" /></Field>
@@ -120,13 +133,13 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat }: { t: Dic
                   {VAT_RATES.map((v) => <option key={v} value={v}>{v} %</option>)}
                 </select>
               </Field>
-              <Field label={a.method}>
+              {!isOrder && <Field label={a.method}>
                 <select value={method} onChange={(e) => setMethod(e.target.value)} className="input">
                   {PAY_METHODS.map((k) => <option key={k} value={k}>{t.common.methods[k]}</option>)}
                 </select>
-              </Field>
+              </Field>}
             </div>
-            <Field label={a.stamp} hint={a.stampHint}><input value={stampIn} onChange={(e) => setStampIn(e.target.value)} placeholder={centsToInput(autoStamp)} inputMode="decimal" dir="ltr" className="input" /></Field>
+            {!isOrder && <Field label={a.stamp} hint={a.stampHint}><input value={stampIn} onChange={(e) => setStampIn(e.target.value)} placeholder={centsToInput(autoStamp)} inputMode="decimal" dir="ltr" className="input" /></Field>}
             <div className="flex flex-col gap-1 rounded-lg bg-slate-50 p-3 text-sm">
               <div className="flex justify-between"><span className="text-slate-500">{a.ht}</span><span className="tabular-nums">{m(tt.ht)}</span></div>
               <div className="flex justify-between"><span className="text-slate-500">{a.vat} {vatRate} %</span><span className="tabular-nums">{m(tt.vat)}</span></div>
@@ -134,15 +147,15 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat }: { t: Dic
               {tt.stamp > 0 && <div className="flex justify-between"><span className="text-slate-500">{a.stamp}</span><span className="tabular-nums">{m(tt.stamp)}</span></div>}
             </div>
             <div className="flex items-center justify-between rounded-xl bg-gradient-to-br from-indigo-500 to-blue-700 px-4 py-3 text-white shadow-md">
-              <span className="font-medium">{a.toPay}</span><span className="text-2xl font-extrabold tabular-nums">{m(total)}</span>
+              <span className="font-medium">{isOrder ? a.ttc : a.toPay}</span><span className="text-2xl font-extrabold tabular-nums">{m(total)}</span>
             </div>
-            <Field label={a.paidNow}><input value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={centsToInput(total)} inputMode="decimal" dir="ltr" className="input" /></Field>
-            <div className={`flex justify-between text-sm ${remaining > 0 ? "font-semibold text-red-700" : "text-slate-500"}`}><span>{t.common.remaining}</span><span>{m(remaining)}</span></div>
-            <button type="button" onClick={submit} disabled={pending || !rows.length || (remaining > 0 && !supplierId)}
+            {!isOrder && <Field label={a.paidNow}><input value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={centsToInput(total)} inputMode="decimal" dir="ltr" className="input" /></Field>}
+            {!isOrder && <div className={`flex justify-between text-sm ${remaining > 0 ? "font-semibold text-red-700" : "text-slate-500"}`}><span>{t.common.remaining}</span><span>{m(remaining)}</span></div>}
+            <button type="button" onClick={submit} disabled={pending || !rows.length || ((isOrder || remaining > 0) && !supplierId)}
               className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-indigo-500 to-blue-700 font-semibold text-white shadow-md transition hover:shadow-lg disabled:opacity-50">
-              <CheckCircle2 className="size-5" aria-hidden />{pending ? t.common.saving : a.validate}
+              <CheckCircle2 className="size-5" aria-hidden />{pending ? t.common.saving : isOrder ? a.saveOrder : a.validate}
             </button>
-            {remaining > 0 && !supplierId && <p className="text-xs text-amber-800">{a.err.supplierRequired}</p>}
+            {(isOrder || remaining > 0) && !supplierId && <p className="text-xs text-amber-800">{a.err.supplierRequired}</p>}
           </section>
         </aside>
       </div>

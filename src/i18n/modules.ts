@@ -26,10 +26,14 @@ export const modulesFr = {
     addPh: "Scanner ou chercher un produit…", unitCost: "Prix d'achat", newSellingPrice: "Nouveau prix de vente", newSellingHint: "Vide = inchangé",
     paidNow: "Montant payé maintenant", validate: "Valider et entrer en stock", created: "Bon {n} enregistré, stock mis à jour.",
     vatRate: "TVA", ht: "Total HT", vat: "TVA", ttc: "Total TTC", stamp: "Droit de timbre", stampHint: "0,25 % en espèces", method: "Mode de règlement", costHT: "Prix d'achat HT", toPay: "Net à payer",
+    fromOrder: "Réception de la commande", saveOrder: "Enregistrer la commande", orders: "Commandes fournisseur", newOrder: "Nouvelle commande fournisseur",
+    ordersSub: "Commandes passées aux fournisseurs, sans mouvement de stock", newOrderSub: "Choisissez le fournisseur et les produits à commander", orderSub: "Commande du {d}",
+    receive: "Réceptionner", cancelOrder: "Annuler la commande", confirmCancel: "Annuler cette commande ?", orderCreated: "Commande {n} enregistrée.", receivedAs: "Réceptionnée : {n}",
+    backOrders: "Retour aux commandes", openOrders: "Commandes en cours", openTotal: "Montant en cours", ost: { open: "En cours", received: "Réceptionnée", cancelled: "Annulée" },
     sumTotal: "Total des achats", sumRemaining: "Reste à payer", empty: "Aucun produit ajouté.",
     err: {
       empty: "Ajoutez au moins un produit.", invalidLine: "Une ligne contient une quantité ou un prix invalide.", productNotFound: "Un produit n'existe plus.",
-      supplierRequired: "Choisissez un fournisseur pour un achat non soldé.", supplierNotFound: "Fournisseur introuvable.", invalidPayment: "Montant payé invalide.",
+      supplierRequired: "Choisissez un fournisseur pour un achat non soldé.", supplierNotFound: "Fournisseur introuvable.", invalidPayment: "Montant payé invalide.", orderClosed: "Cette commande est déjà réceptionnée ou annulée.",
     },
   },
   stock: {
@@ -150,10 +154,14 @@ export const modulesAr: typeof modulesFr = {
     addPh: "امسح أو ابحث عن منتج…", unitCost: "ثمن الشراء", newSellingPrice: "ثمن البيع الجديد", newSellingHint: "فارغ = بدون تغيير",
     paidNow: "المبلغ المدفوع الآن", validate: "تأكيد وإدخال المخزون", created: "تم تسجيل الوصل {n} وتحديث المخزون.",
     vatRate: "الضريبة على القيمة المضافة", ht: "المجموع دون احتساب الضريبة", vat: "TVA", ttc: "المجموع مع الضريبة", stamp: "واجب التنبر", stampHint: "0,25 % نقداً", method: "طريقة الأداء", costHT: "ثمن الشراء HT", toPay: "الصافي للأداء",
+    fromOrder: "استلام الطلبية", saveOrder: "تسجيل الطلبية", orders: "طلبيات الموردين", newOrder: "طلبية مورد جديدة",
+    ordersSub: "الطلبيات المرسلة إلى الموردين، بدون حركة في المخزون", newOrderSub: "اختر المورد والمنتجات المطلوبة", orderSub: "طلبية بتاريخ {d}",
+    receive: "استلام", cancelOrder: "إلغاء الطلبية", confirmCancel: "إلغاء هذه الطلبية؟", orderCreated: "تم تسجيل الطلبية {n}.", receivedAs: "تم استلامها: {n}",
+    backOrders: "الرجوع إلى الطلبيات", openOrders: "طلبيات جارية", openTotal: "مبلغ الطلبيات الجارية", ost: { open: "جارية", received: "مستلمة", cancelled: "ملغاة" },
     sumTotal: "مجموع المشتريات", sumRemaining: "المتبقي للأداء", empty: "لم تتم إضافة أي منتج.",
     err: {
       empty: "أضف منتجاً واحداً على الأقل.", invalidLine: "يوجد سطر بكمية أو ثمن غير صالح.", productNotFound: "أحد المنتجات لم يعد موجوداً.",
-      supplierRequired: "اختر مورداً لشراء غير مؤدى بالكامل.", supplierNotFound: "المورد غير موجود.", invalidPayment: "المبلغ المدفوع غير صالح.",
+      supplierRequired: "اختر مورداً لشراء غير مؤدى بالكامل.", supplierNotFound: "المورد غير موجود.", invalidPayment: "المبلغ المدفوع غير صالح.", orderClosed: "هذه الطلبية مستلمة أو ملغاة مسبقاً.",
     },
   },
   stock: {

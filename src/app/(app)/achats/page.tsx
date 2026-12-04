@@ -24,6 +24,7 @@ export default async function AchatsPage({ searchParams }: { searchParams: Promi
   return (
     <main className="flex flex-col gap-5 p-5 lg:p-8">
       <PageHead icon={Truck} grad="from-indigo-500 to-blue-700" title={a.title} sub={a.subtitle}>
+        <Link href="/achats/commandes" className="btn h-12"><FileText className="size-4" aria-hidden />{a.orders}</Link>
         <MainButton href="/achats/new" grad="from-indigo-500 to-blue-700" icon={Plus}>{a.new}</MainButton>
       </PageHead>
 
