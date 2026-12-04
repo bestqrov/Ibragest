@@ -10,7 +10,7 @@ import { saveProductAction } from "./actions";
 
 type Tab = "info" | "tarif" | "barcode" | "components";
 const TAB_OF: Record<string, Tab> = {
-  name: "info", reference: "info", quantity: "info", alertQuantity: "info", weight: "info", vatRate: "info", packPrice: "info", cartonQuantity: "info", signalDays: "info", image: "info",
+  name: "info", reference: "info", quantity: "info", alertQuantity: "info", vatRate: "info", packPrice: "info", cartonQuantity: "info", signalDays: "info", image: "info",
   purchasePrice: "tarif", sellingPrice: "tarif", barcodes: "barcode", packBarcode: "barcode", packQuantity: "barcode", components: "components",
 };
 
@@ -97,6 +97,7 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
             </L>
             <Check name="stockManagementEnabled" checked={stockOn} onChange={setStockOn} label={a.f.stockManagement} hint={a.f.stockManagementHint} />
             <Check name="isFavorite" defaultChecked={product?.isFavorite} label={a.f.favorite} hint={a.f.favoriteHint} />
+            <Check name="soldByWeight" defaultChecked={product?.soldByWeight} label={a.f.weight} hint={a.f.weightHint} />
             {stockOn && (
               <>
                 <L label={a.f.quantity}><input name="quantity" inputMode="decimal" defaultValue={product?.quantity ?? 0} className="input" />{err("quantity")}</L>
@@ -104,7 +105,6 @@ export function ProductForm({ t, product, families, saved }: { t: Dict; product:
               </>
             )}
             {!stockOn && <input type="hidden" name="alertQuantity" value={product?.alertQuantity ?? 0} />}
-            <L label={a.f.weight}><input name="weight" inputMode="decimal" defaultValue={product?.weight ?? ""} className="input" />{err("weight")}</L>
             <L label={a.f.location}><input name="location" defaultValue={product?.location} className="input" /></L>
             <L label={a.f.unit}><input name="unit" defaultValue={product?.unit} maxLength={30} className="input" /></L>
             <L label={a.f.vatRate}><input name="vatRate" inputMode="decimal" defaultValue={product?.vatRate ?? 0} dir="ltr" className="input" />{err("vatRate")}</L>

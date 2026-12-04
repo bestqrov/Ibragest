@@ -9,7 +9,7 @@ export const PAGE_SIZE = 25;
 
 export type ProductErrors = Partial<
   Record<
-    "name" | "reference" | "purchasePrice" | "sellingPrice" | "quantity" | "alertQuantity" | "weight" | "barcodes" | "packBarcode" | "packQuantity" | "components" | "vatRate" | "packPrice" | "cartonQuantity" | "signalDays" | "image",
+    "name" | "reference" | "purchasePrice" | "sellingPrice" | "quantity" | "alertQuantity" | "barcodes" | "packBarcode" | "packQuantity" | "components" | "vatRate" | "packPrice" | "cartonQuantity" | "signalDays" | "image",
     "required" | "invalidNumber" | "duplicateBarcode" | "duplicateReference" | "componentNotFound" | "componentSelf"
   >
 >;
@@ -17,7 +17,7 @@ export type ProductErrors = Partial<
 export type ProductView = {
   id: string; reference: string; name: string; family: string;
   purchasePrice: number; sellingPrice: number; stockManagementEnabled: boolean;
-  quantity: number; alertQuantity: number; isFavorite: boolean; weight: number | null; location: string;
+  quantity: number; alertQuantity: number; isFavorite: boolean; soldByWeight: boolean; location: string;
   barcodes: string[]; packBarcode: string; packQuantity: number;
   unit: string; vatRate: number; packPrice: number; cartonQuantity: number; signalDays: number; image: string;
   components: { reference: string; name: string; quantity: number }[];
@@ -67,7 +67,7 @@ export async function getProduct(id: string): Promise<ProductView | null> {
   return {
     id: String(d._id), reference: d.reference, name: d.name, family: d.familyId?.name ?? "",
     purchasePrice: d.purchasePrice, sellingPrice: d.sellingPrice, stockManagementEnabled: d.stockManagementEnabled,
-    quantity: d.quantity, alertQuantity: d.alertQuantity, isFavorite: d.isFavorite, weight: d.weight ?? null,
+    quantity: d.quantity, alertQuantity: d.alertQuantity, isFavorite: d.isFavorite, soldByWeight: d.soldByWeight ?? false,
     location: d.location, barcodes: d.barcodes, packBarcode: d.packBarcode, packQuantity: d.packQuantity ?? 1,
     unit: d.unit ?? "", vatRate: d.vatRate ?? 0, packPrice: d.packPrice ?? 0, cartonQuantity: d.cartonQuantity ?? 0, signalDays: d.signalDays ?? 0, image: d.image ?? "",
     components: d.components.map((c) => {
@@ -80,7 +80,7 @@ export async function getProduct(id: string): Promise<ProductView | null> {
 export type ProductInput = {
   reference: string; name: string; family: string; purchasePrice: string; sellingPrice: string;
   stockManagementEnabled: boolean; quantity: string; alertQuantity: string; isFavorite: boolean;
-  weight: string; location: string; barcodes: string[]; packBarcode: string; packQuantity: string;
+  soldByWeight: boolean; location: string; barcodes: string[]; packBarcode: string; packQuantity: string;
   unit: string; vatRate: string; packPrice: string; cartonQuantity: string; signalDays: string; image: string;
   components: { reference: string; quantity: string }[];
 };
@@ -110,10 +110,8 @@ export async function saveProduct(id: string | null, input: ProductInput): Promi
   if (sellingPrice === null) errors.sellingPrice = "invalidNumber";
   const quantity = parseNum(input.quantity, false);
   const alertQuantity = parseNum(input.alertQuantity, false);
-  const weight = parseNum(input.weight, true);
   if (quantity === undefined) errors.quantity = "invalidNumber";
   if (alertQuantity === undefined || (alertQuantity ?? 0) < 0) errors.alertQuantity = "invalidNumber";
-  if (weight === undefined || (weight ?? 0) < 0) errors.weight = "invalidNumber";
 
   const packQty = parseNum(input.packQuantity, false);
   if (packQty === undefined || !Number.isInteger(packQty) || (packQty ?? 0) < 1) {
@@ -176,7 +174,7 @@ export async function saveProduct(id: string | null, input: ProductInput): Promi
     stockManagementEnabled: input.stockManagementEnabled,
     quantity: input.stockManagementEnabled ? (quantity as number) : 0,
     alertQuantity: alertQuantity as number, isFavorite: input.isFavorite,
-    weight: weight as number | null, location: input.location.trim(),
+    soldByWeight: input.soldByWeight, location: input.location.trim(),
     barcodes, packBarcode, packQuantity: Number.isInteger(packQty) && (packQty as number) >= 1 ? (packQty as number) : 1, components,
     unit: input.unit.trim().slice(0, 30), vatRate: vatRate as number, packPrice: packPrice as number,
     cartonQuantity: cartonQuantity as number, signalDays: signalDays as number, image,

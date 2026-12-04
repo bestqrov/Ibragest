@@ -17,7 +17,7 @@ const productSchema = new Schema(
     quantity: { type: Number, default: 0 },
     alertQuantity: { type: Number, default: 0, min: 0 },
     isFavorite: { type: Boolean, default: false },
-    weight: { type: Number, default: null, min: 0 },
+    soldByWeight: { type: Boolean, default: false },
     location: { type: String, trim: true, default: "" },
     unit: { type: String, trim: true, default: "" },
     vatRate: { type: Number, default: 0, min: 0, max: 100 },

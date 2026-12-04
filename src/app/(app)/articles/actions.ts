@@ -20,7 +20,7 @@ export async function saveProductAction(_: ProductFormState, fd: FormData): Prom
       stockManagementEnabled: fd.get("stockManagementEnabled") === "on",
       quantity: s("quantity"), alertQuantity: s("alertQuantity"),
       isFavorite: fd.get("isFavorite") === "on",
-      weight: s("weight"), location: s("location"),
+      soldByWeight: fd.get("soldByWeight") === "on", location: s("location"),
       barcodes: fd.getAll("barcodes").map(String), packBarcode: s("packBarcode"), packQuantity: s("packQuantity"),
       unit: s("unit"), vatRate: s("vatRate"), packPrice: s("packPrice"), cartonQuantity: s("cartonQuantity"), signalDays: s("signalDays"), image: s("image"),
       components: compRefs.map((reference, i) => ({ reference, quantity: compQty[i] ?? "" })),
