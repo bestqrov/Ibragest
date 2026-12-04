@@ -26,7 +26,7 @@ Dernière mise à jour : 2026-12-04
 - Types de tarif : pas encore d'écran pour renommer / supprimer un type (création depuis la fiche produit).
 - Règlements : pas de table globale des versements (Nom · Date · Montant · AjoutéPar · ModifiéPar, totaux Standard / Retour / Total).
 - Achats : pas d'« Achat comptoir » (écran caisse côté fournisseur) ni de retour fournisseur ; table des achats sans Remise / Rendu / Bénéfice / Tarif ; Bon de réception ni modifiable ni supprimable, pas d'impression.
-- Paramètres : onglets différents de Gesfots (Paramètrage, Impression, Importation, Base de donnée) ; manquent RC/NIF-ICE/AI/NIS/RIB société, champ de recherche par défaut, Solde/Bonus fidélité, gestion des lots, formats 80/50 mm et A5 des documents, format des tables.
+- Paramètres : onglets encore nommés autrement que Gesfots ; manquent « Activer la gestion des lots », « Aperçu » avant impression et « Format d'impression des tables » (A4 / Ticket).
 
 ## Non testé
 Build et TypeScript OK ; les nouveaux écrans n'ont pas encore été testés dans le navigateur.
