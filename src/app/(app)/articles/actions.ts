@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
+import { createPriceType } from "@/lib/priceTypes";
 import { deleteProduct, saveProduct, type ProductErrors } from "@/lib/products";
 
 export type ProductFormState = { errors?: ProductErrors; server?: boolean } | undefined;
@@ -23,6 +24,7 @@ export async function saveProductAction(_: ProductFormState, fd: FormData): Prom
       isFavorite: fd.get("isFavorite") === "on",
       soldByWeight: fd.get("soldByWeight") === "on", location: s("location"),
       barcodes: fd.getAll("barcodes").map(String), packBarcode: s("packBarcode"), packQuantity: s("packQuantity"),
+      tariffPrices: Object.fromEntries([...fd.keys()].filter((k) => k.startsWith("tariff_")).map((k) => [k.slice(7), s(k)])),
       supplierId: s("supplierId"), unit: s("unit"), vatRate: s("vatRate"), packPrice: s("packPrice"), cartonQuantity: s("cartonQuantity"), signalDays: s("signalDays"), image: s("image"),
       components: compRefs.map((reference, i) => ({ reference, quantity: compQty[i] ?? "" })),
     });
@@ -39,4 +41,9 @@ export async function deleteProductAction(id: string) {
   const r = await deleteProduct(id);
   revalidatePath("/articles");
   return r;
+}
+
+export async function createPriceTypeAction(name: string) {
+  await requirePermission("manageProducts");
+  return createPriceType(name);
 }

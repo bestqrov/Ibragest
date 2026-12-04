@@ -1,4 +1,4 @@
-import { Schema, model, models, type InferSchemaType, type Model } from "mongoose";
+import { Schema, Types, model, models, type InferSchemaType, type Model } from "mongoose";
 
 // Clients et fournisseurs. Le solde est calculé à partir des documents et des versements.
 const partySchema = new Schema(
@@ -22,6 +22,10 @@ const partySchema = new Schema(
     openingBalance: { type: Number, default: 0 }, // centimes, positif = il nous doit (client) / nous lui devons (fournisseur)
     balance: { type: Number, default: 0 }, // centimes, mis à jour à chaque opération
     active: { type: Boolean, default: true },
+    priceTypeId: { type: Types.ObjectId, ref: "PriceType", default: null }, // Type de tarif
+    loyalty: { type: Boolean, default: false }, // Fidélité
+    createdByName: { type: String, default: "" }, // AjoutéPar
+    updatedByName: { type: String, default: "" }, // ModifiéPar
   },
   { timestamps: true },
 );

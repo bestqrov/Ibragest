@@ -6,19 +6,25 @@ import { parseMoney } from "./money";
 import { asMethod } from "./payMethods";
 import type { CurrentUser } from "./auth";
 import { Party } from "@/models/Party";
+import { PriceType } from "@/models/PriceType";
 import { Payment } from "@/models/Payment";
 import { Purchase } from "@/models/Purchase";
 import { Sale } from "@/models/Sale";
 
 export type PartyKind = "client" | "supplier";
-export type PartyRow = { id: string; code: string; name: string; activity: string; phone: string; balance: number; active: boolean };
-export type PartyView = PartyRow & { email: string; address: string; taxIds: string; notes: string; openingBalance: number; rc: string; ice: string; fiscalId: string; nis: string; rib: string; creditLimit: number; termDays: number };
+export type PartyRow = { id: string; code: string; name: string; activity: string; phone: string; balance: number; active: boolean; address: string; createdBy: string; updatedBy: string };
+export type PartyView = PartyRow & { email: string; address: string; taxIds: string; notes: string; openingBalance: number; rc: string; ice: string; fiscalId: string; nis: string; rib: string; creditLimit: number; termDays: number; priceTypeId: string | null; loyalty: boolean };
 export type PartyErrors = Partial<Record<"name" | "code" | "openingBalance" | "creditLimit", "required" | "duplicate" | "invalidNumber">>;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const PREFIX: Record<PartyKind, string> = { client: "C-", supplier: "F-" };
 
-export async function listParties(kind: PartyKind, f: { q?: string; debt?: boolean; page?: number } = {}) {
+export async function listActivities(kind: PartyKind) {
+  await connectDB();
+  return ((await Party.distinct("activity", { kind })) as string[]).filter(Boolean).sort();
+}
+
+export async function listParties(kind: PartyKind, f: { q?: string; debt?: boolean; activity?: string; page?: number } = {}) {
   await connectDB();
   const filter: Record<string, unknown> = { kind };
   const term = f.q?.trim();
@@ -27,6 +33,7 @@ export async function listParties(kind: PartyKind, f: { q?: string; debt?: boole
     filter.$or = [{ name: re }, { code: re }, { phone: re }];
   }
   if (f.debt) filter.balance = { $gt: 0 };
+  if (f.activity) filter.activity = f.activity;
   const size = 30;
   const total = await Party.countDocuments(filter);
   const pages = Math.max(1, Math.ceil(total / size));
@@ -38,15 +45,17 @@ export async function listParties(kind: PartyKind, f: { q?: string; debt?: boole
   ]);
   const rows: PartyRow[] = docs.map((d) => ({
     id: String(d._id), code: d.code, name: d.name, activity: d.activity, phone: d.phone, balance: d.balance, active: d.active,
+    address: d.address ?? "", createdBy: d.createdByName ?? "", updatedBy: d.updatedByName ?? "",
   }));
-  return { rows, total, page, pages, totalDebt: sum[0]?.s ?? 0, debtCount: sum[0]?.n ?? 0, allCount: all };
+  const sumAll = await Party.aggregate([{ $match: filter }, { $group: { _id: null, s: { $sum: "$balance" } } }]);
+  return { sumBalance: sumAll[0]?.s ?? 0, rows, total, page, pages, totalDebt: sum[0]?.s ?? 0, debtCount: sum[0]?.n ?? 0, allCount: all };
 }
 
 /** Pour les listes déroulantes (caisse, achats, versements). */
 export async function partyOptions(kind: PartyKind) {
   await connectDB();
-  return (await Party.find({ kind, active: true }, "name code balance").sort({ name: 1 }).limit(2000).lean())
-    .map((d) => ({ id: String(d._id), name: d.name, code: d.code, balance: d.balance }));
+  return (await Party.find({ kind, active: true }, "name code balance priceTypeId").sort({ name: 1 }).limit(2000).lean())
+    .map((d) => ({ id: String(d._id), name: d.name, code: d.code, balance: d.balance, priceTypeId: d.priceTypeId ? String(d.priceTypeId) : null }));
 }
 
 export async function getParty(kind: PartyKind, id: string): Promise<PartyView | null> {
@@ -56,7 +65,9 @@ export async function getParty(kind: PartyKind, id: string): Promise<PartyView |
   if (!d) return null;
   return {
     id: String(d._id), code: d.code, name: d.name, activity: d.activity, phone: d.phone, balance: d.balance, active: d.active,
-    email: d.email, address: d.address, taxIds: d.taxIds, notes: d.notes, openingBalance: d.openingBalance,
+    address: d.address ?? "", createdBy: d.createdByName ?? "", updatedBy: d.updatedByName ?? "",
+    priceTypeId: d.priceTypeId ? String(d.priceTypeId) : null, loyalty: d.loyalty ?? false,
+    email: d.email, taxIds: d.taxIds, notes: d.notes, openingBalance: d.openingBalance,
     rc: d.rc ?? "", ice: d.ice ?? "", fiscalId: d.fiscalId ?? "", nis: d.nis ?? "", rib: d.rib ?? "", creditLimit: d.creditLimit ?? 0, termDays: d.termDays ?? 30,
   };
 }
@@ -65,9 +76,10 @@ export type PartyInput = {
   code: string; name: string; activity: string; phone: string; email: string; address: string; taxIds: string;
   notes: string; openingBalance: string; active: boolean;
   rc: string; ice: string; fiscalId: string; nis: string; rib: string; creditLimit: string; termDays: string;
+  priceTypeId: string; loyalty: boolean;
 };
 
-export async function saveParty(kind: PartyKind, id: string | null, input: PartyInput): Promise<{ id: string } | { errors: PartyErrors }> {
+export async function saveParty(kind: PartyKind, id: string | null, input: PartyInput, by = ""): Promise<{ id: string } | { errors: PartyErrors }> {
   await connectDB();
   const errors: PartyErrors = {};
   const name = input.name.trim();
@@ -81,6 +93,8 @@ export async function saveParty(kind: PartyKind, id: string | null, input: Party
   const selfId = id && Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null;
   let code = input.code.trim();
   if (code && (await Party.exists({ kind, code, _id: { $ne: selfId } }))) errors.code = "duplicate";
+  let priceTypeId: Types.ObjectId | null = null;
+  if (input.priceTypeId && Types.ObjectId.isValid(input.priceTypeId)) priceTypeId = (await PriceType.findById(input.priceTypeId, "_id").lean())?._id ?? null;
   if (Object.keys(errors).length) return { errors };
   if (!code) code = await nextNumber(`party-${kind}`, PREFIX[kind], undefined, 5);
 
@@ -88,6 +102,7 @@ export async function saveParty(kind: PartyKind, id: string | null, input: Party
     kind, code, name, activity: input.activity.trim(), phone: input.phone.trim(), email: input.email.trim(),
     address: input.address.trim(), taxIds: input.taxIds.trim(), notes: input.notes.trim(), active: input.active,
     rc: input.rc.trim(), ice: input.ice.trim(), fiscalId: input.fiscalId.trim(), nis: input.nis.trim(), rib: input.rib.trim(), creditLimit: limit ?? 0, termDays: Math.min(3650, Math.max(0, Math.round(Number(input.termDays) || 0))),
+    priceTypeId, loyalty: input.loyalty, updatedByName: by,
   };
   if (selfId) {
     const prev = await Party.findOne({ _id: selfId, kind }).lean();
@@ -95,7 +110,7 @@ export async function saveParty(kind: PartyKind, id: string | null, input: Party
     await Party.updateOne({ _id: selfId }, { $set: { ...data, openingBalance: opening }, $inc: { balance: opening - prev.openingBalance } });
     return { id: String(selfId) };
   }
-  const doc = await Party.create({ ...data, openingBalance: opening, balance: opening });
+  const doc = await Party.create({ ...data, updatedByName: "", createdByName: by, openingBalance: opening, balance: opening });
   return { id: String(doc._id) };
 }
 

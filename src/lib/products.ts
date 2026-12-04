@@ -4,13 +4,14 @@ import { connectDB } from "./db";
 import { parseMoney } from "./money";
 import { Family } from "@/models/Family";
 import { Party } from "@/models/Party";
+import { PriceType } from "@/models/PriceType";
 import { Product } from "@/models/Product";
 
 export const PAGE_SIZE = 25;
 
 export type ProductErrors = Partial<
   Record<
-    "name" | "reference" | "purchasePrice" | "sellingPrice" | "quantity" | "alertQuantity" | "barcodes" | "packBarcode" | "packQuantity" | "components" | "vatRate" | "packPrice" | "cartonQuantity" | "signalDays" | "image" | "supplierId",
+    "name" | "reference" | "purchasePrice" | "sellingPrice" | "quantity" | "alertQuantity" | "barcodes" | "packBarcode" | "packQuantity" | "components" | "vatRate" | "packPrice" | "cartonQuantity" | "signalDays" | "image" | "supplierId" | "tariffPrices",
     "required" | "invalidNumber" | "duplicateBarcode" | "duplicateReference" | "componentNotFound" | "componentSelf"
   >
 >;
@@ -20,7 +21,7 @@ export type ProductView = {
   purchasePrice: number; sellingPrice: number; stockManagementEnabled: boolean;
   quantity: number; alertQuantity: number; isFavorite: boolean; soldByWeight: boolean; location: string;
   barcodes: string[]; packBarcode: string; packQuantity: number;
-  supplierId: string | null; unit: string; vatRate: number; packPrice: number; cartonQuantity: number; signalDays: number; image: string;
+  tariffPrices: Record<string, number>; supplierId: string | null; unit: string; vatRate: number; packPrice: number; cartonQuantity: number; signalDays: number; image: string;
   components: { reference: string; name: string; quantity: number }[];
 };
 
@@ -93,6 +94,7 @@ export async function getProduct(id: string): Promise<ProductView | null> {
     purchasePrice: d.purchasePrice, sellingPrice: d.sellingPrice, stockManagementEnabled: d.stockManagementEnabled,
     quantity: d.quantity, alertQuantity: d.alertQuantity, isFavorite: d.isFavorite, soldByWeight: d.soldByWeight ?? false,
     location: d.location, barcodes: d.barcodes, packBarcode: d.packBarcode, packQuantity: d.packQuantity ?? 1,
+    tariffPrices: Object.fromEntries((d.tariffPrices ?? []).map((x) => [String(x.priceTypeId), x.price])),
     supplierId: d.supplierId ? String(d.supplierId) : null, unit: d.unit ?? "", vatRate: d.vatRate ?? 0, packPrice: d.packPrice ?? 0, cartonQuantity: d.cartonQuantity ?? 0, signalDays: d.signalDays ?? 0, image: d.image ?? "",
     components: d.components.map((c) => {
       const p = byId.get(String(c.productId));
@@ -105,7 +107,7 @@ export type ProductInput = {
   reference: string; name: string; family: string; purchasePrice: string; sellingPrice: string;
   stockManagementEnabled: boolean; quantity: string; alertQuantity: string; isFavorite: boolean;
   soldByWeight: boolean; location: string; barcodes: string[]; packBarcode: string; packQuantity: string;
-  supplierId: string; unit: string; vatRate: string; packPrice: string; cartonQuantity: string; signalDays: string; image: string;
+  tariffPrices: Record<string, string>; supplierId: string; unit: string; vatRate: string; packPrice: string; cartonQuantity: string; signalDays: string; image: string;
   components: { reference: string; quantity: string }[];
 };
 
@@ -151,6 +153,15 @@ export async function saveProduct(id: string | null, input: ProductInput): Promi
   if (signalDays === undefined || !Number.isInteger(signalDays) || (signalDays ?? 0) < 0) errors.signalDays = "invalidNumber";
   const image = input.image;
   if (image && (image.length > 400_000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image))) errors.image = "invalidNumber";
+  const tariffPrices: { priceTypeId: Types.ObjectId; price: number }[] = [];
+  const typeIds = Object.keys(input.tariffPrices).filter((k) => input.tariffPrices[k].trim() && Types.ObjectId.isValid(k));
+  const known = new Set((await PriceType.find({ _id: { $in: typeIds } }, "_id").lean()).map((x) => String(x._id)));
+  for (const k of typeIds) {
+    if (!known.has(k)) continue;
+    const v = parseMoney(input.tariffPrices[k]);
+    if (v === null) { errors.tariffPrices = "invalidNumber"; break; }
+    tariffPrices.push({ priceTypeId: new Types.ObjectId(k), price: v });
+  }
   let supplierId: Types.ObjectId | null = null;
   if (input.supplierId) {
     const sup = Types.ObjectId.isValid(input.supplierId) ? await Party.findOne({ _id: input.supplierId, kind: "supplier" }, "_id").lean() : null;
@@ -205,7 +216,7 @@ export async function saveProduct(id: string | null, input: ProductInput): Promi
     alertQuantity: alertQuantity as number, isFavorite: input.isFavorite,
     soldByWeight: input.soldByWeight, location: input.location.trim(),
     barcodes, packBarcode, packQuantity: Number.isInteger(packQty) && (packQty as number) >= 1 ? (packQty as number) : 1, components,
-    supplierId, unit: input.unit.trim().slice(0, 30), vatRate: vatRate as number, packPrice: packPrice as number,
+    tariffPrices, supplierId, unit: input.unit.trim().slice(0, 30), vatRate: vatRate as number, packPrice: packPrice as number,
     cartonQuantity: cartonQuantity as number, signalDays: signalDays as number, image,
   };
 

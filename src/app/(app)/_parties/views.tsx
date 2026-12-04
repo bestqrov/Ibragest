@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { Notice, Pager, dateFmt, qsBuilder, todayStr } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { formatMoney } from "@/lib/money";
-import { getParty, listParties, partyLedger, type PartyKind } from "@/lib/parties";
+import { getParty, listActivities, listParties, partyLedger, type PartyKind } from "@/lib/parties";
+import { listPriceTypes } from "@/lib/priceTypes";
 import { PartyForm } from "./PartyForm";
 import { PaymentForm } from "./PaymentForm";
 
@@ -32,11 +33,11 @@ function Header({ kind, title, sub, children }: { kind: PartyKind; title: string
   );
 }
 
-export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: string; debt?: string; page?: string } }) {
+export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: string; debt?: string; page?: string; activity?: string } }) {
   const { lang, t } = await getDict();
   const L = t.parties[kind];
   const T = THEME[kind];
-  const r = await listParties(kind, { q: sp.q, debt: sp.debt === "1", page: Number(sp.page) || 1 });
+  const [r, activities] = await Promise.all([listParties(kind, { q: sp.q, debt: sp.debt === "1", activity: sp.activity, page: Number(sp.page) || 1 }), listActivities(kind)]);
   const m = (v: number) => formatMoney(v, lang);
   const pill = (on: boolean) => `inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition ${on ? T.ring : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`;
   const q: Record<string, string> = sp.q ? { q: sp.q } : {};
@@ -64,6 +65,9 @@ export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: s
             <input name="q" defaultValue={sp.q} placeholder={t.parties.searchPh} aria-label={t.common.search} className="input h-12 ps-11" />
           </div>
           {sp.debt === "1" && <input type="hidden" name="debt" value="1" />}
+          <select name="activity" defaultValue={sp.activity ?? ""} aria-label={t.parties.col.activity} className="input h-12 w-auto max-w-56">
+            <option value="">{t.parties.col.activity} : {t.parties.all}</option>{activities.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
           <button className="btn h-12 px-5">{t.common.search}</button>
         </form>
         <nav className="flex gap-2">
@@ -79,36 +83,50 @@ export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: s
           <p>{sp.q || sp.debt ? t.common.noResult : L.empty}</p>
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {r.rows.map((p) => (
-            <li key={p.id} className={`card group relative flex flex-col gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-md ${!p.active ? "opacity-60" : ""}`}>
-              <Link href={`${base(kind)}/${p.id}`} className="flex items-center gap-3 after:absolute after:inset-0 after:content-['']">
-                <span className={`grid size-12 shrink-0 place-items-center rounded-full bg-gradient-to-br ${T.grad} text-base font-bold text-white shadow`}>{initials(p.name)}</span>
-                <span className="min-w-0">
-                  <span className="block truncate font-bold group-hover:text-brand-700">{p.name}</span>
-                  <span className="block truncate text-xs text-slate-500">{p.code}{p.activity && ` · ${p.activity}`}{!p.active && ` · ${t.parties.inactive}`}</span>
-                </span>
-              </Link>
-              <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                {p.phone
-                  ? <a href={`tel:${p.phone}`} dir="ltr" className="relative z-10 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-slate-600 hover:bg-slate-100"><Phone className="size-3.5" aria-hidden />{p.phone}</a>
-                  : <span className="text-sm text-slate-400">—</span>}
-                {p.balance > 0
-                  ? <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-bold tabular-nums text-red-700">{m(p.balance)}</span>
-                  : <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">{p.balance < 0 ? m(p.balance) : t.parties.settled}</span>}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="card overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-4 py-3 text-start font-semibold">{t.parties.col.name}</th>
+                <th className="px-4 py-3 text-end font-semibold">{t.parties.col.balance}</th>
+                <th className="hidden px-4 py-3 text-start font-semibold lg:table-cell">{t.parties.col.address}</th>
+                <th className="px-4 py-3 text-start font-semibold">{t.parties.col.phone}</th>
+                <th className="hidden px-4 py-3 text-start font-semibold md:table-cell">{t.parties.col.createdBy}</th>
+                <th className="hidden px-4 py-3 text-start font-semibold md:table-cell">{t.parties.col.updatedBy}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {r.rows.map((p) => (
+                <tr key={p.id} className={`hover:bg-slate-50 ${!p.active ? "opacity-60" : ""}`}>
+                  <td className="px-4 py-2.5">
+                    <Link href={`${base(kind)}/${p.id}`} className="flex items-center gap-3 hover:text-brand-700">
+                      <span className={`grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br ${T.grad} text-xs font-bold text-white`}>{initials(p.name)}</span>
+                      <span className="min-w-0"><span className="block truncate font-semibold">{p.name}</span>
+                        <span className="block truncate text-xs text-slate-500">{p.code}{p.activity && ` · ${p.activity}`}{!p.active && ` · ${t.parties.inactive}`}</span></span>
+                    </Link>
+                  </td>
+                  <td className={`whitespace-nowrap px-4 py-2.5 text-end font-bold tabular-nums ${p.balance > 0 ? "text-red-700" : "text-emerald-700"}`}>{m(p.balance)}</td>
+                  <td className="hidden max-w-64 truncate px-4 py-2.5 text-slate-600 lg:table-cell">{p.address}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5">{p.phone ? <a href={`tel:${p.phone}`} dir="ltr" className="inline-flex items-center gap-1.5 text-slate-600 hover:underline"><Phone className="size-3.5" aria-hidden />{p.phone}</a> : "—"}</td>
+                  <td className="hidden px-4 py-2.5 text-slate-600 md:table-cell">{p.createdBy || "—"}</td>
+                  <td className="hidden px-4 py-2.5 text-slate-600 md:table-cell">{p.updatedBy || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold">
+              <tr><td className="px-4 py-3">{t.parties.col.sum}</td><td className="px-4 py-3 text-end tabular-nums">{m(r.sumBalance)}</td><td colSpan={4} /></tr>
+            </tfoot>
+          </table>
+        </div>
       )}
-      <div className="card overflow-hidden"><Pager t={t} page={r.page} pages={r.pages} total={r.total} href={qsBuilder({ q: sp.q, debt: sp.debt })} /></div>
+      <div className="card overflow-hidden"><Pager t={t} page={r.page} pages={r.pages} total={r.total} href={qsBuilder({ q: sp.q, debt: sp.debt, activity: sp.activity })} /></div>
     </main>
   );
 }
 
 export async function PartyFormView({ kind, id }: { kind: PartyKind; id: string | null }) {
   const { t } = await getDict();
-  const party = id ? await getParty(kind, id) : null;
+  const [party, priceTypes] = await Promise.all([id ? getParty(kind, id) : null, listPriceTypes()]);
   if (id && !party) notFound();
   const L = t.parties[kind];
   return (
@@ -116,7 +134,7 @@ export async function PartyFormView({ kind, id }: { kind: PartyKind; id: string 
       <Header kind={kind} title={party ? party.name : L.new} sub={party ? t.common.edit : L.sub}>
         <Link href={party ? `${base(kind)}/${party.id}` : base(kind)} className="btn h-12"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{t.parties.back}</Link>
       </Header>
-      <PartyForm t={t} kind={kind} party={party} />
+      <PartyForm t={t} kind={kind} party={party} priceTypes={priceTypes} />
     </main>
   );
 }

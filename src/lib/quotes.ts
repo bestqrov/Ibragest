@@ -1,4 +1,5 @@
 import "server-only";
+import { tariffPrice } from "./priceTypes";
 import { Types } from "mongoose";
 import { connectDB } from "./db";
 import { nextNumber } from "./counter";
@@ -65,19 +66,19 @@ export function quoteAsSheet(q: QuoteView) {
   };
 }
 
-async function buildLines(user: CurrentUser, lines: QuoteLineInput[]) {
+async function buildLines(user: CurrentUser, lines: QuoteLineInput[], priceTypeId: string | null = null) {
   if (!Array.isArray(lines) || !lines.length || lines.length > 500) return { error: "empty" as const };
   for (const l of lines)
     if (!Types.ObjectId.isValid(l.productId) || !isValidQty(l.quantity) || !Number.isInteger(l.unitPrice) || l.unitPrice < 0 || l.unitPrice > 1e10 || !Number.isInteger(l.discount ?? 0) || (l.discount ?? 0) < 0)
       return { error: "invalidLine" as const };
-  const products = await Product.find({ _id: { $in: lines.map((l) => l.productId) } }, "reference name sellingPrice").lean();
+  const products = await Product.find({ _id: { $in: lines.map((l) => l.productId) } }, "reference name sellingPrice tariffPrices").lean();
   const byId = new Map(products.map((p) => [String(p._id), p]));
   const items = [];
   for (const l of lines) {
     const p = byId.get(l.productId);
     if (!p) return { error: "productNotFound" as const };
     const discount = l.discount ?? 0;
-    if ((l.unitPrice !== p.sellingPrice || discount > 0) && !user.permissions.editPrice) return { error: "priceLocked" as const };
+    if ((l.unitPrice !== tariffPrice(p, priceTypeId) || discount > 0) && !user.permissions.editPrice) return { error: "priceLocked" as const };
     items.push({ productId: p._id, reference: p.reference, name: p.name, quantity: l.quantity, unitPrice: l.unitPrice, discount, lineTotal: lineTotal({ ...l, discount }) });
   }
   return { items };
@@ -85,7 +86,9 @@ async function buildLines(user: CurrentUser, lines: QuoteLineInput[]) {
 
 export async function saveQuote(user: CurrentUser, kind: QuoteKind, id: string | null, input: { clientId: string | null; date: string; validUntil: string; note: string; lines: QuoteLineInput[] }): Promise<{ id: string } | { error: QuoteError }> {
   await connectDB();
-  const built = await buildLines(user, input.lines);
+  const pt = input.clientId && Types.ObjectId.isValid(input.clientId)
+    ? (await Party.findOne({ _id: input.clientId, kind: "client" }, "priceTypeId").lean())?.priceTypeId : null;
+  const built = await buildLines(user, input.lines, pt ? String(pt) : null);
   if ("error" in built) return { error: built.error! };
   let client = null;
   if (input.clientId) {

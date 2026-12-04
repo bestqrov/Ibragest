@@ -6,17 +6,17 @@ import { useActionState, useRef, useState } from "react";
 import type { Dict } from "@/i18n/dictionaries";
 import type { ProductView } from "@/lib/products";
 import { centsToInput, parseMoney } from "@/lib/money";
-import { saveProductAction } from "./actions";
+import { createPriceTypeAction, saveProductAction } from "./actions";
 
 type Tab = "info" | "tarif" | "barcode" | "components";
 const TAB_OF: Record<string, Tab> = {
-  name: "info", reference: "info", quantity: "info", alertQuantity: "info", vatRate: "info", packPrice: "info", cartonQuantity: "info", signalDays: "info", image: "info",
+  name: "info", reference: "info", quantity: "info", alertQuantity: "info", tariffPrices: "tarif", vatRate: "info", packPrice: "info", cartonQuantity: "info", signalDays: "info", image: "info",
   purchasePrice: "info", sellingPrice: "info", barcodes: "barcode", packBarcode: "barcode", packQuantity: "info", supplierId: "info", components: "components",
 };
 
 const NEW = "\u0000new";
 
-export function ProductForm({ t, product, families, suppliers, saved }: { t: Dict; product: ProductView | null; families: string[]; suppliers: { id: string; name: string }[]; saved: boolean }) {
+export function ProductForm({ t, product, families, suppliers, priceTypes: initialTypes, saved }: { t: Dict; product: ProductView | null; families: string[]; suppliers: { id: string; name: string }[]; priceTypes: { id: string; name: string }[]; saved: boolean }) {
   const a = t.articles;
   const [state, action, pending] = useActionState(saveProductAction, undefined);
   const errs = state?.errors ?? {};
@@ -32,6 +32,15 @@ export function ProductForm({ t, product, families, suppliers, saved }: { t: Dic
 
   const [family, setFamily] = useState(product?.family ?? "");
   const [newFamily, setNewFamily] = useState(false);
+  const [priceTypes, setPriceTypes] = useState(initialTypes);
+  const [newType, setNewType] = useState("");
+  const [typeErr, setTypeErr] = useState("");
+  const addType = async () => {
+    setTypeErr("");
+    const r = await createPriceTypeAction(newType);
+    if ("error" in r) return setTypeErr(a.f.typeErr[r.error]);
+    setPriceTypes([...priceTypes, r].sort((x, y) => x.name.localeCompare(y.name))); setNewType("");
+  };
   const [image, setImage] = useState(product?.image ?? "");
   const [cartons, setCartons] = useState(String(product?.cartonQuantity ?? 0));
   const formRef = useRef<HTMLFormElement>(null);
@@ -146,7 +155,23 @@ export function ProductForm({ t, product, families, suppliers, saved }: { t: Dic
           </div>
 
           <div role="tabpanel" hidden={active !== "tarif"} className="flex flex-col gap-3">
-            <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">{a.f.tarifSoon}</p>
+            <p className="text-sm text-slate-600">{a.f.tarifHelp}</p>
+            {priceTypes.length === 0 && <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-500">{a.f.noTypes}</p>}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {priceTypes.map((pt) => (
+                <L key={pt.id} label={pt.name}>
+                  <input name={`tariff_${pt.id}`} inputMode="decimal" dir="ltr" placeholder={sell || "0,00"} className="input bg-green-50"
+                    defaultValue={product?.tariffPrices[pt.id] !== undefined ? centsToInput(product.tariffPrices[pt.id]) : ""} />
+                </L>
+              ))}
+            </div>
+            {err("tariffPrices")}
+            <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
+              <L label={a.f.newType} className="min-w-48 flex-1"><input value={newType} onChange={(e) => setNewType(e.target.value)} maxLength={60} className="input"
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addType(); } }} /></L>
+              <button type="button" className="btn h-11" disabled={!newType.trim()} onClick={() => void addType()}>+ {a.f.addType}</button>
+              {typeErr && <span role="alert" className="w-full text-xs text-red-700">{typeErr}</span>}
+            </div>
           </div>
 
           <div role="tabpanel" hidden={active !== "barcode"} className="flex flex-col gap-4">

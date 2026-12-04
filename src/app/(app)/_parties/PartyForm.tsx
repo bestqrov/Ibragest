@@ -8,7 +8,7 @@ import { centsToInput } from "@/lib/money";
 import type { PartyKind, PartyView } from "@/lib/parties";
 import { savePartyAction } from "./actions";
 
-export function PartyForm({ t, kind, party }: { t: Dict; kind: PartyKind; party: PartyView | null }) {
+export function PartyForm({ t, kind, party, priceTypes }: { t: Dict; kind: PartyKind; party: PartyView | null; priceTypes: { id: string; name: string }[] }) {
   const p = t.parties;
   const [state, action, pending] = useActionState(savePartyAction.bind(null, kind), undefined);
   const e = state?.errors ?? {};
@@ -35,6 +35,12 @@ export function PartyForm({ t, kind, party }: { t: Dict; kind: PartyKind; party:
         <Field label={p.termDays} hint={p.termDaysHint}>
           <input name="termDays" type="number" min={0} dir="ltr" defaultValue={party?.termDays ?? 30} className="input" />
         </Field>
+        <Field label={t.parties.priceType}>
+          <select name="priceTypeId" defaultValue={party?.priceTypeId ?? ""} className="input">
+            <option value="">{t.parties.noPriceType}</option>{priceTypes.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </Field>
+        <label className="flex items-center gap-2 self-end pb-3 text-sm"><input type="checkbox" name="loyalty" defaultChecked={party?.loyalty} className="size-4" /> {t.parties.loyalty}</label>
         <Field label={p.notes} className="sm:col-span-2"><textarea name="notes" defaultValue={party?.notes} rows={3} className="input h-auto py-2" /></Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={party?.active ?? true} className="size-4" /> {p.active}</label>
       </section>

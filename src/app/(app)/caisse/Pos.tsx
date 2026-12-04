@@ -14,9 +14,11 @@ import {
 } from "./actions";
 import { ClientDocs, DOCS, docUrl, type DocType } from "./ClientDocs";
 
-type Line = PosProduct & { quantity: number; discount: number };
+type Line = PosProduct & { quantity: number; discount: number; basePrice?: number };
 type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string; doc?: DocType } | null;
-type ClientOpt = { id: string; name: string; code: string; balance: number };
+type ClientOpt = { id: string; name: string; code: string; balance: number; priceTypeId?: string | null };
+/** Prix selon le type de tarif du client (TypeTarif_Produit), sinon prix de vente. */
+const priceFor = (p: { unitPrice: number; tariffs?: Record<string, number> }, typeId: string | null | undefined) => (typeId ? p.tariffs?.[typeId] : undefined) ?? p.unitPrice;
 
 const PAD = "bg-[#3b2f6e] hover:bg-[#4a3b88] active:bg-[#5a49a3] text-white disabled:opacity-40 disabled:hover:bg-[#3b2f6e]";
 
@@ -98,14 +100,27 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const errText = (e: string, products?: string[]) =>
     e === "insufficientStock" ? fmt(c.err.insufficientStock, { p: (products ?? []).join(", ") }) : (c.err as Record<string, string>)[e] ?? c.err.server;
 
+  const typeOf = (id: string) => clients.find((x) => x.id === id)?.priceTypeId ?? null;
   const add = (p: PosProduct, qty = 1) => {
     setMsg(null);
+    const price = p.productId ? priceFor(p, typeOf(clientId)) : p.unitPrice;
     setLines((ls) => {
-      const i = ls.findIndex((l) => l.productId === p.productId && l.unitPrice === p.unitPrice && !l.discount);
+      const i = ls.findIndex((l) => l.productId === p.productId && l.unitPrice === price && !l.discount);
       if (i >= 0) { setSel(i); return ls.map((l, j) => (j === i ? { ...l, quantity: l.quantity + qty } : l)); }
       setSel(ls.length);
-      return [...ls, { ...p, quantity: qty, discount: 0 }];
+      return [...ls, { ...p, basePrice: p.unitPrice, unitPrice: price, quantity: qty, discount: 0 }];
     });
+  };
+  /** Changer de client applique son type de tarif aux lignes encore au prix automatique. */
+  const changeClient = (id: string) => {
+    const from = typeOf(clientId), to = typeOf(id);
+    setClientId(id);
+    if (from === to) return;
+    setLines((ls) => ls.map((l) => {
+      if (l.basePrice === undefined || l.discount) return l;
+      const base = { unitPrice: l.basePrice, tariffs: l.tariffs };
+      return l.unitPrice === priceFor(base, from) ? { ...l, unitPrice: priceFor(base, to) } : l;
+    }));
   };
 
   const onScan = async (e: React.FormEvent) => {
@@ -257,7 +272,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <label htmlFor="client" className="text-xs text-slate-400">{c.client}</label>
-            <select id="client" value={clientId} onChange={(e) => { setClientId(e.target.value); if (e.target.value) setAskDoc(true); else setDoc("ticket"); }}
+            <select id="client" value={clientId} onChange={(e) => { changeClient(e.target.value); if (e.target.value) setAskDoc(true); else setDoc("ticket"); }}
               className="h-9 w-40 sm:w-56 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:text-slate-900">
               <option value="">{c.counter}</option>
               {clients.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.code}){x.balance > 0 ? ` — ${money(x.balance)}` : ""}</option>)}
@@ -518,7 +533,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             {reste > 0 && (client
               ? <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm">{client.name} — {fmt(c.clientCredit, { r: money(reste) })}</p>
               : <label className="flex flex-col gap-1.5 text-sm font-medium text-amber-900">{c.err.clientRequired}
-                  <select value={clientId} onChange={(e) => setClientId(e.target.value)} className="input h-10 text-sm">
+                  <select value={clientId} onChange={(e) => changeClient(e.target.value)} className="input h-10 text-sm">
                     <option value="">—</option>
                     {clients.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.code})</option>)}
                   </select>

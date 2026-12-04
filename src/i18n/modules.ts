@@ -1,5 +1,7 @@
 export const modulesFr = {
   parties: {
+    col: { name: "Nom", balance: "Solde", address: "Adresse", phone: "Téléphone", createdBy: "AjoutéPar", updatedBy: "ModifiéPar", sum: "Somme", activity: "Activité" },
+    priceType: "Type de tarif", noPriceType: "Aucun", loyalty: "Fidélité",
     client: { title: "Clients", one: "Client", new: "Nouveau client", balance: "Doit", debtTotal: "Total des créances clients", onlyDebt: "Avec dette uniquement", sub: "Fichier clients, crédits et versements", count: "Clients", withDebt: "Clients avec crédit", empty: "Aucun client pour le moment." },
     supplier: { title: "Fournisseurs", one: "Fournisseur", new: "Nouveau fournisseur", balance: "À payer", debtTotal: "Total dû aux fournisseurs", onlyDebt: "Avec solde à payer", sub: "Fichier fournisseurs, achats et règlements", count: "Fournisseurs", withDebt: "Fournisseurs à régler", empty: "Aucun fournisseur pour le moment." },
     code: "Code", codeHint: "Laisser vide pour un code automatique.", name: "Nom / Raison sociale", activity: "Activité", phone: "Téléphone",
@@ -128,6 +130,8 @@ export const modulesFr = {
 
 export const modulesAr: typeof modulesFr = {
   parties: {
+    col: { name: "الاسم", balance: "الرصيد", address: "العنوان", phone: "الهاتف", createdBy: "أضافه", updatedBy: "عدّله", sum: "المجموع", activity: "النشاط" },
+    priceType: "نوع التعريفة", noPriceType: "بدون", loyalty: "الوفاء",
     client: { title: "الزبناء", one: "زبون", new: "زبون جديد", balance: "عليه", debtTotal: "مجموع ديون الزبناء", onlyDebt: "الذين عليهم دين فقط", sub: "ملف الزبناء، الديون والدفعات", count: "الزبناء", withDebt: "زبناء عليهم دين", empty: "لا يوجد زبناء بعد." },
     supplier: { title: "الموردون", one: "مورد", new: "مورد جديد", balance: "له", debtTotal: "مجموع المستحق للموردين", onlyDebt: "الذين لهم مستحقات فقط", sub: "ملف الموردين، المشتريات والتسديدات", count: "الموردون", withDebt: "موردون يجب الأداء لهم", empty: "لا يوجد موردون بعد." },
     code: "الرمز", codeHint: "اتركه فارغاً لرمز تلقائي.", name: "الاسم / الاسم التجاري", activity: "النشاط", phone: "الهاتف",

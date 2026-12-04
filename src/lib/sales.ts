@@ -11,11 +11,14 @@ import { Product } from "@/models/Product";
 import { Sale } from "@/models/Sale";
 
 import { PAY_METHODS, type PayMethod } from "./payMethods";
+import { tariffPrice } from "./priceTypes";
 export { PAY_METHODS, type PayMethod };
 
 export type PosProduct = {
   productId: string; reference: string; name: string; unitPrice: number; stockTracked: boolean; available: number;
   packQuantity: number; purchasePrice?: number;
+  /** Prix par type de tarif (id du type → centimes). */
+  tariffs?: Record<string, number>;
 };
 /** productId vide = produit additionnel : il n'existe que dans la vente ou le bon en attente (ni catalogue, ni stock). */
 export type CartLineInput = { productId: string; quantity: number; unitPrice: number; discount?: number; name?: string; unitCost?: number };
@@ -28,11 +31,13 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 type ProductLean = {
   _id: Types.ObjectId; reference: string; name: string; sellingPrice: number; purchasePrice: number;
   stockManagementEnabled: boolean; quantity: number; packQuantity?: number; packBarcode?: string;
+  tariffPrices?: { priceTypeId: Types.ObjectId; price: number }[];
 };
-const FIELDS = "reference name sellingPrice purchasePrice stockManagementEnabled quantity packQuantity packBarcode";
+const FIELDS = "reference name sellingPrice purchasePrice stockManagementEnabled quantity packQuantity packBarcode tariffPrices";
 const toPos = (p: ProductLean): PosProduct => ({
   productId: String(p._id), reference: p.reference, name: p.name, unitPrice: p.sellingPrice,
   stockTracked: p.stockManagementEnabled, available: p.quantity, packQuantity: Math.max(1, p.packQuantity ?? 1),
+  ...(p.tariffPrices?.length ? { tariffs: Object.fromEntries(p.tariffPrices.map((x) => [String(x.priceTypeId), x.price])) } : {}),
 });
 
 /** Liste des articles de la caisse (colonne de gauche) : recherche, famille, favoris, tri. */
@@ -75,7 +80,7 @@ export async function favoritesPos(): Promise<PosProduct[]> {
   return (await Product.find({ isFavorite: true }, FIELDS).sort({ name: 1 }).limit(80).lean<ProductLean[]>()).map(toPos);
 }
 
-async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: string | null, session?: mongoose.ClientSession) {
+async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: string | null, session?: mongoose.ClientSession, priceTypeId?: string | null) {
   if (!Array.isArray(lines) || lines.length === 0 || lines.length > 500) return { error: "empty" as const };
   for (const l of lines) {
     if ((l.productId !== "" && !Types.ObjectId.isValid(l.productId)) || !isValidQty(l.quantity) || !Number.isInteger(l.unitPrice) || l.unitPrice < 0 || l.unitPrice > 1e10)
@@ -108,7 +113,8 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
     const p = byId.get(l.productId);
     if (!p) return { error: "productNotFound" as const };
     const discount = l.discount ?? 0;
-    if ((l.unitPrice !== p.sellingPrice || discount > 0) && !user.permissions.editPrice) return { error: "priceLocked" as const };
+    // Prix autorisé sans permission : prix du type de tarif du client, sinon prix de vente.
+    if ((l.unitPrice !== tariffPrice(p, priceTypeId) || discount > 0) && !user.permissions.editPrice) return { error: "priceLocked" as const };
     items.push({
       productId: p._id, reference: p.reference, name: p.name, quantity: l.quantity,
       unitPrice: l.unitPrice, discount, unitCost: p.purchasePrice ?? 0, lineTotal: lineTotal({ ...l, discount }),
@@ -120,17 +126,17 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
 async function resolveClient(clientId: string | null | undefined, session?: mongoose.ClientSession) {
   if (!clientId) return null;
   if (!Types.ObjectId.isValid(clientId)) return undefined;
-  const c = await Party.findOne({ _id: clientId, kind: "client" }, "name balance creditLimit").session(session ?? null).lean();
+  const c = await Party.findOne({ _id: clientId, kind: "client" }, "name balance creditLimit priceTypeId").session(session ?? null).lean();
   return c ?? undefined;
 }
 
 /** Enregistre (ou met à jour) un bon en attente. Le stock n'est pas touché. */
 export async function holdSale(user: CurrentUser, lines: CartLineInput[], clientId: string | null, heldId: string | null) {
   await connectDB();
-  const built = await buildItems(user, lines, heldId);
-  if ("error" in built) return { error: built.error! };
   const client = await resolveClient(clientId);
   if (client === undefined) return { error: "clientNotFound" as const };
+  const built = await buildItems(user, lines, heldId, undefined, client?.priceTypeId ? String(client.priceTypeId) : null);
+  if ("error" in built) return { error: built.error! };
   const data = {
     status: "held" as const, items: built.items, total: saleTotal(built.items), date: new Date(),
     clientId: client?._id ?? null, clientName: client?.name ?? "",
@@ -201,10 +207,10 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
   let result: CheckoutResult = { error: "server" };
   try {
     await mongoose.connection.transaction(async (session) => {
-      const built = await buildItems(user, lines, heldId, session);
-      if ("error" in built) { result = { error: built.error! }; return; }
       const client = await resolveClient(clientId, session);
       if (client === undefined) { result = { error: "clientNotFound" }; return; }
+      const built = await buildItems(user, lines, heldId, session, client?.priceTypeId ? String(client.priceTypeId) : null);
+      if ("error" in built) { result = { error: built.error! }; return; }
 
       const isReturn = input.mode === "return";
       // Retour : quantités et montants négatifs (les statistiques et le stock se corrigent naturellement).

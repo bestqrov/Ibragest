@@ -6,6 +6,11 @@ const componentSchema = new Schema(
   { _id: false },
 );
 
+const tariffSchema = new Schema(
+  { priceTypeId: { type: Types.ObjectId, ref: "PriceType", required: true }, price: { type: Number, required: true, min: 0 } },
+  { _id: false },
+);
+
 const productSchema = new Schema(
   {
     reference: { type: String, required: true, trim: true, unique: true },
@@ -20,6 +25,7 @@ const productSchema = new Schema(
     soldByWeight: { type: Boolean, default: false },
     location: { type: String, trim: true, default: "" },
     supplierId: { type: Types.ObjectId, ref: "Party", default: null },
+    tariffPrices: { type: [tariffSchema], default: [] },
     unit: { type: String, trim: true, default: "" },
     vatRate: { type: Number, default: 0, min: 0, max: 100 },
     packPrice: { type: Number, default: 0, min: 0 },
