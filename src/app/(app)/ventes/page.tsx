@@ -1,4 +1,4 @@
-import { Clock, Hash, Receipt, RotateCcw, Search, ShoppingCart, UserRound } from "lucide-react";
+import { ClipboardList, Clock, FileText, Hash, Receipt, RotateCcw, Search, ShoppingCart, UserRound } from "lucide-react";
 import Link from "next/link";
 import { ColorTile, MainButton, PageHead, Pill, periodPresets } from "@/components/PageHead";
 import { Pager, dateFmt, qsBuilder, todayStr } from "@/components/ui";
@@ -22,6 +22,8 @@ export default async function VentesPage({ searchParams }: { searchParams: Promi
   return (
     <main className="flex flex-col gap-5 p-5 lg:p-8">
       <PageHead icon={Receipt} grad="from-emerald-500 to-green-700" title={s.title} sub={s.subtitle}>
+        <Link href="/ventes/documents?kind=devis" className="btn h-12"><FileText className="size-4" aria-hidden />{t.quotes.devis}</Link>
+        <Link href="/ventes/documents?kind=commande" className="btn h-12"><ClipboardList className="size-4" aria-hidden />{t.quotes.commande}</Link>
         <MainButton href="/caisse" grad="from-emerald-500 to-green-700" icon={ShoppingCart}>{t.modules.caisse}</MainButton>
       </PageHead>
 

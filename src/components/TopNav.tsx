@@ -12,7 +12,7 @@ import { TopExtras } from "./TopExtras";
 /** Dégradé de la tuile d'icône de chaque module (style barre d'outils de l'ancien Gesfots). */
 export const MODULE_COLORS: Record<ModuleKey | "home", string> = {
   home: "from-sky-400 to-sky-700", caisse: "from-blue-400 to-blue-700", ventes: "from-emerald-400 to-emerald-700",
-  achats: "from-indigo-400 to-indigo-700", depenses: "from-rose-400 to-rose-700", articles: "from-violet-400 to-violet-700",
+  achats: "from-indigo-400 to-indigo-700", depenses: "from-rose-400 to-rose-700", journal: "from-lime-500 to-green-800", articles: "from-violet-400 to-violet-700",
   stock: "from-amber-400 to-amber-700", "entree-stock": "from-teal-400 to-teal-700", "sortie-stock": "from-red-400 to-red-700",
   clients: "from-pink-400 to-pink-700", fournisseurs: "from-orange-400 to-orange-700", statistiques: "from-green-400 to-green-700",
   utilisateurs: "from-slate-400 to-slate-700", parametres: "from-orange-500 to-red-600", "a-propos": "from-yellow-300 to-yellow-600",

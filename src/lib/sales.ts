@@ -22,7 +22,7 @@ export type CartLineInput = { productId: string; quantity: number; unitPrice: nu
 export type HeldSummary = { id: string; date: string; total: number; count: number; clientName: string; by: string };
 export type SaleError =
   | "empty" | "invalidLine" | "productNotFound" | "insufficientPayment" | "invalidPayment"
-  | "clientRequired" | "clientNotFound" | "priceLocked" | "insufficientStock" | "notFound" | "alreadyCancelled" | "server";
+  | "clientRequired" | "overLimit" | "clientNotFound" | "priceLocked" | "insufficientStock" | "notFound" | "alreadyCancelled" | "server";
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 type ProductLean = {
@@ -120,7 +120,7 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
 async function resolveClient(clientId: string | null | undefined, session?: mongoose.ClientSession) {
   if (!clientId) return null;
   if (!Types.ObjectId.isValid(clientId)) return undefined;
-  const c = await Party.findOne({ _id: clientId, kind: "client" }, "name").session(session ?? null).lean();
+  const c = await Party.findOne({ _id: clientId, kind: "client" }, "name balance creditLimit").session(session ?? null).lean();
   return c ?? undefined;
 }
 
@@ -222,6 +222,7 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
         rendu = Math.max(0, versement - total);
         reste = total - paid;
         if (reste > 0 && !client) { result = { error: "clientRequired" }; return; }
+        if (reste > 0 && client?.creditLimit && (client.balance ?? 0) + reste > client.creditLimit) { result = { error: "overLimit" }; return; }
       }
 
       const saleNumber = await nextNumber(isReturn ? "return" : "sale", isReturn ? "R-" : "T-", session);

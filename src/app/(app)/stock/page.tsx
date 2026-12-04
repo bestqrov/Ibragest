@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, History, PackageX, Search, Tag, Warehouse, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ClipboardCheck, ArrowDownToLine, ArrowUpFromLine, History, PackageX, Search, Tag, Warehouse, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Pager, qsBuilder } from "@/components/ui";
 import { getDict } from "@/i18n/server";
@@ -37,6 +37,9 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             </Link>
             <Link href="/sortie-stock" className="inline-flex h-12 items-center gap-2 rounded-xl bg-gradient-to-b from-rose-400 to-red-600 px-5 font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg">
               <ArrowUpFromLine className="size-5" aria-hidden />{s.exit}
+            </Link>
+            <Link href="/inventaire" className="inline-flex h-12 items-center gap-2 rounded-xl bg-gradient-to-b from-amber-400 to-amber-700 px-5 font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg">
+              <ClipboardCheck className="size-5" aria-hidden />{t.inventory.title}
             </Link>
           </div>
         )}

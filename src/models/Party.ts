@@ -11,6 +11,13 @@ const partySchema = new Schema(
     email: { type: String, trim: true, default: "" },
     address: { type: String, trim: true, default: "" },
     taxIds: { type: String, trim: true, default: "" },
+    rc: { type: String, trim: true, default: "" },
+    ice: { type: String, trim: true, default: "" },
+    fiscalId: { type: String, trim: true, default: "" }, // IF / AI
+    nis: { type: String, trim: true, default: "" },
+    rib: { type: String, trim: true, default: "" },
+    termDays: { type: Number, default: 30, min: 0 }, // délai de paiement pour les échéances
+    creditLimit: { type: Number, default: 0, min: 0 }, // centimes, 0 = sans limite
     notes: { type: String, trim: true, default: "" },
     openingBalance: { type: Number, default: 0 }, // centimes, positif = il nous doit (client) / nous lui devons (fournisseur)
     balance: { type: Number, default: 0 }, // centimes, mis à jour à chaque opération

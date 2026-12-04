@@ -12,8 +12,8 @@ import { Sale } from "@/models/Sale";
 
 export type PartyKind = "client" | "supplier";
 export type PartyRow = { id: string; code: string; name: string; activity: string; phone: string; balance: number; active: boolean };
-export type PartyView = PartyRow & { email: string; address: string; taxIds: string; notes: string; openingBalance: number };
-export type PartyErrors = Partial<Record<"name" | "code" | "openingBalance", "required" | "duplicate" | "invalidNumber">>;
+export type PartyView = PartyRow & { email: string; address: string; taxIds: string; notes: string; openingBalance: number; rc: string; ice: string; fiscalId: string; nis: string; rib: string; creditLimit: number; termDays: number };
+export type PartyErrors = Partial<Record<"name" | "code" | "openingBalance" | "creditLimit", "required" | "duplicate" | "invalidNumber">>;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const PREFIX: Record<PartyKind, string> = { client: "C-", supplier: "F-" };
@@ -57,12 +57,14 @@ export async function getParty(kind: PartyKind, id: string): Promise<PartyView |
   return {
     id: String(d._id), code: d.code, name: d.name, activity: d.activity, phone: d.phone, balance: d.balance, active: d.active,
     email: d.email, address: d.address, taxIds: d.taxIds, notes: d.notes, openingBalance: d.openingBalance,
+    rc: d.rc ?? "", ice: d.ice ?? "", fiscalId: d.fiscalId ?? "", nis: d.nis ?? "", rib: d.rib ?? "", creditLimit: d.creditLimit ?? 0, termDays: d.termDays ?? 30,
   };
 }
 
 export type PartyInput = {
   code: string; name: string; activity: string; phone: string; email: string; address: string; taxIds: string;
   notes: string; openingBalance: string; active: boolean;
+  rc: string; ice: string; fiscalId: string; nis: string; rib: string; creditLimit: string; termDays: string;
 };
 
 export async function saveParty(kind: PartyKind, id: string | null, input: PartyInput): Promise<{ id: string } | { errors: PartyErrors }> {
@@ -74,6 +76,8 @@ export async function saveParty(kind: PartyKind, id: string | null, input: Party
   const ob = parseMoney(input.openingBalance.trim().replace(/^-/, ""));
   if (ob === null) errors.openingBalance = "invalidNumber";
   const opening = (ob ?? 0) * (neg ? -1 : 1);
+  const limit = input.creditLimit.trim() ? parseMoney(input.creditLimit.trim()) : 0;
+  if (limit === null) errors.creditLimit = "invalidNumber";
   const selfId = id && Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null;
   let code = input.code.trim();
   if (code && (await Party.exists({ kind, code, _id: { $ne: selfId } }))) errors.code = "duplicate";
@@ -83,6 +87,7 @@ export async function saveParty(kind: PartyKind, id: string | null, input: Party
   const data = {
     kind, code, name, activity: input.activity.trim(), phone: input.phone.trim(), email: input.email.trim(),
     address: input.address.trim(), taxIds: input.taxIds.trim(), notes: input.notes.trim(), active: input.active,
+    rc: input.rc.trim(), ice: input.ice.trim(), fiscalId: input.fiscalId.trim(), nis: input.nis.trim(), rib: input.rib.trim(), creditLimit: limit ?? 0, termDays: Math.min(3650, Math.max(0, Math.round(Number(input.termDays) || 0))),
   };
   if (selfId) {
     const prev = await Party.findOne({ _id: selfId, kind }).lean();
@@ -151,4 +156,29 @@ export async function recordPayment(user: CurrentUser, kind: PartyKind, input: {
   });
   if (Object.keys(errors).length) return { errors };
   return { number };
+}
+
+export type DueRow = { partyId: string; name: string; phone: string; kind: PartyKind; number: string; docId?: string; date: string; due: string; amount: number; days: number };
+
+/** Échéances : les versements soldent d'abord les plus anciens documents (FIFO) ; le reste est dû à date + délai du tiers. */
+export async function listDues(kind: PartyKind): Promise<DueRow[]> {
+  await connectDB();
+  const parties = await Party.find({ kind, balance: { $gt: 0 } }, "name phone termDays").lean();
+  const out: DueRow[] = [];
+  const now = Date.now();
+  for (const p of parties) {
+    const ledger = await partyLedger(kind, String(p._id));
+    const open: { row: LedgerRow; left: number }[] = [];
+    let credit = 0;
+    for (const r of ledger) {
+      if (r.debit > 0) open.push({ row: r, left: r.debit });
+      credit += r.credit;
+    }
+    for (const o of open) { const used = Math.min(o.left, credit); o.left -= used; credit -= used; }
+    for (const o of open.filter((x) => x.left > 0)) {
+      const due = new Date(new Date(o.row.date).getTime() + (p.termDays ?? 30) * 86400000);
+      out.push({ partyId: String(p._id), name: p.name, phone: p.phone, kind, number: o.row.number, docId: o.row.id, date: o.row.date, due: due.toISOString(), amount: o.left, days: Math.ceil((due.getTime() - now) / 86400000) });
+    }
+  }
+  return out.sort((a, b) => a.due.localeCompare(b.due));
 }

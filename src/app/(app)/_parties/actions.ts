@@ -19,6 +19,7 @@ export async function savePartyAction(kind: PartyKind, _: PartyFormState, fd: Fo
     r = await saveParty(kind, s("id") || null, {
       code: s("code"), name: s("name"), activity: s("activity"), phone: s("phone"), email: s("email"), address: s("address"),
       taxIds: s("taxIds"), notes: s("notes"), openingBalance: s("openingBalance"), active: fd.get("active") === "on",
+      rc: s("rc"), ice: s("ice"), fiscalId: s("fiscalId"), nis: s("nis"), rib: s("rib"), creditLimit: s("creditLimit"), termDays: s("termDays"),
     });
   } catch (e) {
     console.error("saveParty", e instanceof Error ? e.message : e);

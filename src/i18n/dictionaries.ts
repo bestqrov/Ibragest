@@ -12,7 +12,7 @@ export const ARABIC_ENABLED = false;
 
 export const MODULES = [
   "caisse", "ventes", "achats", "clients", "fournisseurs", "articles", "stock",
-  "entree-stock", "sortie-stock", "depenses", "statistiques", "utilisateurs", "parametres", "a-propos",
+  "entree-stock", "sortie-stock", "depenses", "journal", "statistiques", "utilisateurs", "parametres", "a-propos",
 ] as const;
 export type ModuleKey = (typeof MODULES)[number];
 
@@ -25,7 +25,7 @@ const fr = {
   modules: {
     caisse: "Caisse", ventes: "Ventes", achats: "Achats", clients: "Clients", fournisseurs: "Fournisseurs",
     articles: "Produits", stock: "Stock", "entree-stock": "Entrée en stock", "sortie-stock": "Sortie de stock",
-    depenses: "Dépenses", statistiques: "Statistiques", utilisateurs: "Utilisateurs", parametres: "Paramètres", "a-propos": "À propos",
+    depenses: "Dépenses", journal: "Journal de caisse", statistiques: "Statistiques", utilisateurs: "Utilisateurs", parametres: "Paramètres", "a-propos": "À propos",
   } satisfies Record<ModuleKey, string>,
   home: { title: "Accueil", welcome: "Bienvenue, {name}", subtitle: "Choisissez un module pour commencer.", todaySales: "Ventes du jour", todayCount: "Nombre de ventes aujourd'hui" },
   wip: { title: "Module en cours de construction", body: "Cette partie sera disponible dans une prochaine étape." },
@@ -64,7 +64,7 @@ const ar: Dict = {
   modules: {
     caisse: "الصندوق", ventes: "المبيعات", achats: "المشتريات", clients: "الزبناء", fournisseurs: "الموردون",
     articles: "المنتجات", stock: "المخزون", "entree-stock": "إدخال المخزون", "sortie-stock": "إخراج المخزون",
-    depenses: "المصاريف", statistiques: "الإحصائيات", utilisateurs: "المستخدمون", parametres: "الإعدادات", "a-propos": "حول البرنامج",
+    depenses: "المصاريف", journal: "يومية الصندوق", statistiques: "الإحصائيات", utilisateurs: "المستخدمون", parametres: "الإعدادات", "a-propos": "حول البرنامج",
   },
   home: { title: "الرئيسية", welcome: "مرحباً، {name}", subtitle: "اختر وحدة للبدء.", todaySales: "مبيعات اليوم", todayCount: "عدد البيوع اليوم" },
   wip: { title: "هذه الوحدة قيد الإنجاز", body: "سيتم توفير هذا الجزء في مرحلة قادمة." },
