@@ -8,9 +8,10 @@ import { getPurchase } from "@/lib/purchases";
 import { getSettings } from "@/lib/settings";
 
 /** Impression A4 du bon de réception : lignes N° · Désignation · Qté · Prix HT · Total, puis HT / TVA / TTC / timbre. */
-export default async function PrintPurchasePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PrintPurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string; auto?: string }> }) {
   await requirePermission("managePurchases");
   const { id } = await params;
+  const sp = await searchParams;
   const [{ lang, t }, p, s] = await Promise.all([getDict(), getPurchase(id), getSettings()]);
   if (!p) notFound();
   const sup = p.supplierId ? await getParty("supplier", p.supplierId) : null;
@@ -20,7 +21,7 @@ export default async function PrintPurchasePage({ params }: { params: Promise<{ 
   const row = "flex justify-between border-b border-slate-300 py-1";
   return (
     <div className="flex min-h-screen flex-col items-center gap-4 bg-slate-100 py-6 print:block print:min-h-0 print:bg-white print:py-0">
-      <div className="print:hidden"><PrintButton label={t.ticket.printAgain} /></div>
+      <div className="print:hidden"><PrintButton label={t.ticket.printAgain} auto={sp.auto === "1"} /></div>
       <article className="flex w-[210mm] min-h-[297mm] flex-col gap-5 bg-white p-[14mm] text-[12px] text-black shadow print:shadow-none">
         <header className="flex items-start justify-between gap-6">
           <div className="flex items-start gap-3">
@@ -29,7 +30,7 @@ export default async function PrintPurchasePage({ params }: { params: Promise<{ 
             <div><p className="text-lg font-bold">{s.companyName}</p><p>{s.activity}</p><p>{s.address}</p><p dir="ltr">{s.phone}</p></div>
           </div>
           <div className="text-end">
-            <p className="text-2xl font-extrabold">BON DE RÉCEPTION</p>
+            <p className="text-2xl font-extrabold">{p.isReturn ? "BON DE RETOUR" : sp.type === "achat" ? "BON D'ACHAT" : "BON DE RÉCEPTION"}</p>
             <p className="font-semibold">N° {p.number}</p><p>Date : {d}</p>
             {p.supplierInvoice && <p>Facture fournisseur : {p.supplierInvoice}</p>}
           </div>

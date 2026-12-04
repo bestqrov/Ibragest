@@ -24,6 +24,7 @@ export function PurchasePos({ t, lang, suppliers }: { t: Dict; lang: Lang; suppl
   const [results, setResults] = useState<LiteProduct[]>([]);
   const [supplierId, setSupplierId] = useState("");
   const [isReturn, setIsReturn] = useState(false);
+  const [docType, setDocType] = useState<"" | "br" | "achat">("");
   const [versement, setVersement] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string; id?: string } | null>(null);
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -73,12 +74,14 @@ export function PurchasePos({ t, lang, suppliers }: { t: Dict; lang: Lang; suppl
     if (!lines.length || pending) return;
     if (vers === null) return setMsg({ ok: false, text: a.err.invalidPayment });
     if (reste > 0 && !supplierId) return setMsg({ ok: false, text: a.err.supplierRequired });
+    const win = docType ? window.open("", "_blank") : null;
     start(async () => {
       const res = await createPurchaseAction({
         supplierId: supplierId || null, supplierInvoice: "", date: "", note: "", paid: Math.min(vers, total), key, vatRate: 0, stamp: 0, payMethod: "cash", isReturn,
         lines: lines.map((l) => ({ productId: l.p.productId, quantity: l.qty, unitCost: l.cost, newSellingPrice: null })),
       });
-      if ("error" in res) return setMsg({ ok: false, text: (a.err as Record<string, string>)[res.error] ?? t.common.serverError });
+      if ("error" in res) { win?.close(); return setMsg({ ok: false, text: (a.err as Record<string, string>)[res.error] ?? t.common.serverError }); }
+      if (win) win.location.href = `/achats/${res.id}/print?type=${docType}&auto=1`;
       setMsg({ ok: true, text: `${isReturn ? P.returned : P.saved} ${res.number}`, id: res.id });
       reset();
     });
@@ -114,6 +117,9 @@ export function PurchasePos({ t, lang, suppliers }: { t: Dict; lang: Lang; suppl
             <option value="">{a.noSupplier}</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
           </select>
           <label className="flex h-14 items-center gap-2 rounded-lg bg-white/10 px-3 font-semibold"><input type="checkbox" checked={isReturn} onChange={(e) => setIsReturn(e.target.checked)} className="size-5" />{P.retour}</label>
+          <select value={docType} onChange={(e) => setDocType(e.target.value as "" | "br" | "achat")} aria-label={P.docType} className="input h-14 w-48 bg-white text-slate-900">
+            <option value="">{P.docType} : —</option><option value="br">{P.docs.br}</option><option value="achat">{P.docs.achat}</option>
+          </select>
         </div>
       </header>
       {msg && <p role="status" className={`rounded-lg px-4 py-2 text-sm font-semibold ${msg.ok ? "bg-emerald-600" : "bg-red-600"}`}>{msg.text}{msg.id && <Link href={`/achats/${msg.id}`} className="ms-3 underline">{P.open}</Link>}</p>}
