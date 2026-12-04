@@ -108,6 +108,7 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
               <Field label={p.companyName}><input name="companyName" defaultValue={s.companyName} className="input" /></Field>
               <Field label={p.activity}><input name="activity" defaultValue={s.activity} className="input" /></Field>
               <Field label={p.phone}><input name="phone" dir="ltr" defaultValue={s.phone} className="input" /></Field>
+              <Field label="Email"><input name="email" type="email" dir="ltr" defaultValue={s.email} className="input" /></Field>
               <Field label={p.address} className="sm:col-span-2 xl:col-span-1"><input name="address" defaultValue={s.address} className="input" /></Field>
               <Field label="RC"><input name="rc" dir="ltr" defaultValue={s.rc} className="input" /></Field>
               <Field label="NIF / ICE"><input name="ice" dir="ltr" defaultValue={s.ice} className="input" /></Field>

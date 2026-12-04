@@ -1,3 +1,4 @@
+import { LetterBottom, LetterTop } from "@/components/Letterhead";
 import { formatMoney } from "@/lib/money";
 import type { getSale } from "@/lib/sales";
 import type { SettingsData } from "@/models/Settings";
@@ -8,8 +9,8 @@ export type SheetPaper = "A4" | "A5";
 
 // Tailles en pt / em (et non en rem) : l'impression ne dépend pas de la taille de police choisie pour l'écran.
 const SHEET: Record<SheetPaper, { margin: string; cls: string }> = {
-  A4: { margin: "14mm", cls: "w-[210mm] min-h-[297mm] p-[14mm] text-[11.5pt] print:min-h-[265mm]" },
-  A5: { margin: "8mm", cls: "w-[148mm] min-h-[210mm] p-[8mm] text-[8.5pt] print:min-h-[190mm]" },
+  A4: { margin: "0", cls: "w-[210mm] min-h-[297mm] px-[14mm] pt-[6mm] text-[11.5pt] print:min-h-[296mm]" },
+  A5: { margin: "0", cls: "w-[148mm] min-h-[210mm] px-[8mm] pt-[4mm] text-[8.5pt] print:min-h-[209mm]" },
 };
 
 /** Document commercial pleine page (A4 ou A5) : facture, BL, avoir ou bon de vente. En français, comme l'usage au Maroc. */
@@ -32,20 +33,8 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
       <style>{`@page { size: ${paper} portrait; margin: ${sheet.margin} } @media print { body { background: #fff } }`}</style>
       {Array.from({ length: copies }, (_, copy) => (
         <article key={copy} lang="fr" dir="ltr"
-          className={`flex flex-col gap-[1.4em] bg-white leading-normal text-black shadow break-after-page last:break-after-auto [print-color-adjust:exact] print:w-auto print:p-0 print:shadow-none ${sheet.cls}`}>
-          <header className="flex items-center justify-between gap-[2em] border-b-[3px] border-[#124464] pb-[1em]">
-            <div className="flex items-center gap-[1.2em]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {showLogo && <img src={s.logo || "/logo.png"} alt="" className="max-h-[7em] max-w-[11em] object-contain" />}
-              <div>
-                <div className="text-[1.5em] font-bold leading-tight">{s.companyName}</div>
-                {s.activity && <div className="text-slate-700">{s.activity}</div>}
-                {s.address && <div>{s.address}</div>}
-                {s.phone && <div>Tél : {s.phone}</div>}
-              </div>
-            </div>
-            <div className="shrink-0 text-end text-[1.9em] font-extrabold leading-tight tracking-wide text-[#124464]">{title}</div>
-          </header>
+          className={`flex flex-col gap-[1.4em] bg-white leading-normal text-black shadow break-after-page last:break-after-auto [print-color-adjust:exact] relative overflow-hidden print:w-auto print:shadow-none ${sheet.cls}`}>
+          <LetterTop s={s} showLogo={showLogo} title={title} />
 
           {sale.status === "cancelled" && <div className="border-2 border-black py-[0.3em] text-center text-[1.3em] font-bold">VENTE ANNULÉE</div>}
 
@@ -116,12 +105,7 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
             {!payment && (
               <div className="ms-auto h-[8em] w-[45%] rounded border border-slate-400 p-[0.6em] text-center text-[0.9em] text-slate-600">{T.signature}</div>
             )}
-            {(s.taxIds || footer) && (
-              <div className="border-t border-slate-400 pt-[0.6em] text-center text-[0.85em] text-slate-600">
-                {s.taxIds && <div>{s.taxIds}</div>}
-                {footer && <div>{footer}</div>}
-              </div>
-            )}
+            <LetterBottom s={s} extra={footer ? <div className="mb-[0.3em] text-center">{footer}</div> : undefined} />
           </footer>
         </article>
       ))}

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { LetterBottom, LetterTop } from "@/components/Letterhead";
 import { PrintButton } from "@/components/PrintButton";
 import { getDict } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
@@ -22,19 +23,10 @@ export default async function PrintPurchasePage({ params, searchParams }: { para
   return (
     <div className="flex min-h-screen flex-col items-center gap-4 bg-slate-100 py-6 print:block print:min-h-0 print:bg-white print:py-0">
       <div className="print:hidden"><PrintButton label={t.ticket.printAgain} auto={sp.auto === "1"} /></div>
-      <article className="flex w-[210mm] min-h-[297mm] flex-col gap-5 bg-white p-[14mm] text-[12px] text-black shadow print:shadow-none">
-        <header className="flex items-start justify-between gap-6">
-          <div className="flex items-start gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {s.logo && s.logoOnInvoice && <img src={s.logo} alt="" className="max-h-20 max-w-32 object-contain" />}
-            <div><p className="text-lg font-bold">{s.companyName}</p><p>{s.activity}</p><p>{s.address}</p><p dir="ltr">{s.phone}</p></div>
-          </div>
-          <div className="text-end">
-            <p className="text-2xl font-extrabold">{p.isReturn ? "BON DE RETOUR" : sp.type === "achat" ? "BON D'ACHAT" : "BON DE RÉCEPTION"}</p>
-            <p className="font-semibold">N° {p.number}</p><p>Date : {d}</p>
-            {p.supplierInvoice && <p>Facture fournisseur : {p.supplierInvoice}</p>}
-          </div>
-        </header>
+      <style>{"@page { size: A4 portrait; margin: 0 }"}</style>
+      <article className="relative flex w-[210mm] min-h-[297mm] flex-col gap-5 overflow-hidden bg-white px-[14mm] pt-[6mm] text-[12px] text-black shadow [print-color-adjust:exact] print:min-h-[296mm] print:shadow-none">
+        <LetterTop s={s} showLogo={s.logoOnInvoice} title={<>{p.isReturn ? "BON DE RETOUR" : sp.type === "achat" ? "BON D'ACHAT" : "BON DE RÉCEPTION"}
+          <div className="mt-1 text-[12px] font-normal text-black"><p className="font-semibold">N° {p.number}</p><p>Date : {d}</p>{p.supplierInvoice && <p>Facture fournisseur : {p.supplierInvoice}</p>}</div></>} />
         <section className="rounded border border-slate-400 p-3">
           <p className="text-xs uppercase text-slate-600">Fournisseur</p>
           <p className="font-bold">{p.supplierName || "—"}</p>
@@ -62,7 +54,7 @@ export default async function PrintPurchasePage({ params, searchParams }: { para
           <div className={row}><span>Reste</span><span>{m(p.remaining)}</span></div>
         </div>
         {p.note && <p className="rounded bg-slate-50 p-2">{p.note}</p>}
-        <footer className="mt-auto border-t border-slate-300 pt-2 text-center text-[10px] text-slate-600">{s.taxIds}</footer>
+        <LetterBottom s={s} />
       </article>
     </div>
   );
