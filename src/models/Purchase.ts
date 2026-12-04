@@ -24,6 +24,7 @@ const purchaseSchema = new Schema(
     vatAmount: { type: Number, default: 0 },
     stamp: { type: Number, default: 0 },
     payMethod: { type: String, default: "cash" },
+    profit: { type: Number, default: null }, // bénéfice attendu : (prix de vente − prix d'achat) × qté
     isReturn: { type: Boolean, default: false }, // retour fournisseur : stock et solde inversés
     total: { type: Number, required: true },
     paid: { type: Number, default: 0 },

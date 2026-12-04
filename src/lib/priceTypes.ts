@@ -19,6 +19,15 @@ export async function createPriceType(name: string): Promise<{ id: string; name:
   return { id: String(d._id), name: d.name };
 }
 
+export async function renamePriceType(id: string, name: string): Promise<"ok" | "required" | "duplicate" | "notFound"> {
+  const n = name.trim().slice(0, 60);
+  if (!n) return "required";
+  if (!Types.ObjectId.isValid(id)) return "notFound";
+  await connectDB();
+  if (await PriceType.exists({ name: n, _id: { $ne: id } })) return "duplicate";
+  return (await PriceType.updateOne({ _id: id }, { $set: { name: n } })).matchedCount ? "ok" : "notFound";
+}
+
 /** Supprime le type, ses prix dans les produits et le détache des tiers. */
 export async function deletePriceType(id: string) {
   if (!Types.ObjectId.isValid(id)) return false;

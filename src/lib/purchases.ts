@@ -50,12 +50,14 @@ export async function createPurchase(user: CurrentUser, input: {
       supplier = await Party.findOne({ _id: input.supplierId, kind: "supplier" }, "name").session(session).lean();
       if (!supplier) { out = { error: "supplierNotFound" }; return; }
     }
-    const prods = await Product.find({ _id: { $in: lines.map((l) => new Types.ObjectId(l.productId)) } }, "reference name").session(session).lean();
+    const prods = await Product.find({ _id: { $in: lines.map((l) => new Types.ObjectId(l.productId)) } }, "reference name sellingPrice").session(session).lean();
     const byId = new Map(prods.map((p) => [String(p._id), p]));
     const items = [];
+    let profit = 0;
     for (const l of lines) {
       const p = byId.get(l.productId);
       if (!p) { out = { error: "productNotFound" }; return; }
+      profit += Math.round(l.quantity * ((l.newSellingPrice ?? p.sellingPrice) - l.unitCost));
       items.push({ productId: p._id, reference: p.reference, name: p.name, quantity: l.quantity, unitCost: l.unitCost, lineTotal: lineTotal({ quantity: l.quantity, unitPrice: l.unitCost }) });
     }
     const tt = purchaseTotals(items.reduce((s, i) => s + i.lineTotal, 0), input.vatRate, input.stamp);
@@ -67,7 +69,7 @@ export async function createPurchase(user: CurrentUser, input: {
     const fields = {
       supplierId: supplier?._id ?? null, supplierName: supplier?.name ?? "", supplierInvoice: input.supplierInvoice.trim(),
       date: Number.isNaN(date.getTime()) ? new Date() : date, items, totalHT: tt.ht, vatRate: input.vatRate, vatAmount: tt.vat, stamp: tt.stamp,
-      payMethod: asMethod(input.payMethod), total, paid, remaining, note: input.note.trim(),
+      payMethod: asMethod(input.payMethod), total, paid, remaining, note: input.note.trim(), profit: input.isReturn ? -profit : profit,
     };
     let doc: { _id: Types.ObjectId };
     let number: string;
@@ -132,13 +134,16 @@ export async function deletePurchase(user: CurrentUser, id: string): Promise<"ok
   return out;
 }
 
-export async function listPurchases(f: { q?: string; from?: string; to?: string; page?: number }) {
+export async function listPurchases(f: { q?: string; from?: string; to?: string; page?: number; supplierId?: string; retour?: string }) {
   await connectDB();
   const filter: Record<string, unknown> = {};
   const date: Record<string, Date> = {};
   if (f.from) date.$gte = new Date(`${f.from}T00:00:00`);
   if (f.to) date.$lte = new Date(`${f.to}T23:59:59.999`);
   if (Object.keys(date).length) filter.date = date;
+  if (f.supplierId && Types.ObjectId.isValid(f.supplierId)) filter.supplierId = new Types.ObjectId(f.supplierId);
+  if (f.retour === "1") filter.isReturn = true;
+  if (f.retour === "0") filter.isReturn = { $ne: true };
   const term = f.q?.trim();
   if (term) {
     const re = new RegExp(escapeRe(term), "i");
@@ -150,14 +155,14 @@ export async function listPurchases(f: { q?: string; from?: string; to?: string;
   const page = Math.min(Math.max(1, f.page ?? 1), pages);
   const [docs, sums] = await Promise.all([
     Purchase.find(filter).sort({ date: -1 }).skip((page - 1) * size).limit(size).lean(),
-    Purchase.aggregate([{ $match: filter }, { $group: { _id: null, t: { $sum: { $cond: ["$isReturn", { $multiply: ["$total", -1] }, "$total"] } }, r: { $sum: { $cond: ["$isReturn", { $multiply: ["$remaining", -1] }, "$remaining"] } } } }]),
+    Purchase.aggregate([{ $match: filter }, { $group: { _id: null, p: { $sum: { $ifNull: ["$profit", 0] } }, v: { $sum: { $cond: ["$isReturn", { $multiply: ["$paid", -1] }, "$paid"] } }, t: { $sum: { $cond: ["$isReturn", { $multiply: ["$total", -1] }, "$total"] } }, r: { $sum: { $cond: ["$isReturn", { $multiply: ["$remaining", -1] }, "$remaining"] } } } }]),
   ]);
   return {
     rows: docs.map((d) => ({
       id: String(d._id), number: d.number, date: d.date.toISOString(), supplierName: d.supplierName, supplierInvoice: d.supplierInvoice,
-      total: d.total, paid: d.paid, remaining: d.remaining, count: d.items.length, isReturn: Boolean(d.isReturn),
+      total: d.total, paid: d.paid, remaining: d.remaining, count: d.items.length, isReturn: Boolean(d.isReturn), profit: d.profit ?? null,
     })),
-    total, page, pages, sumTotal: sums[0]?.t ?? 0, sumRemaining: sums[0]?.r ?? 0,
+    total, page, pages, sumTotal: sums[0]?.t ?? 0, sumPaid: sums[0]?.v ?? 0, sumProfit: sums[0]?.p ?? 0, sumRemaining: sums[0]?.r ?? 0,
   };
 }
 

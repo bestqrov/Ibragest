@@ -6,6 +6,7 @@ import { Field, Notice } from "@/components/ui";
 import { centsToInput } from "@/lib/money";
 import type { BackupRow } from "@/lib/backup";
 import { BackupPanel } from "./BackupPanel";
+import { PriceTypes } from "./PriceTypes";
 import type { Dict } from "@/i18n/dictionaries";
 import type { SettingsData } from "@/models/Settings";
 import { FONT_KEYS, FONT_SIZES, PAPERS, PRINTER_ROLES, type Printer, type PrinterRole } from "@/lib/fonts";
@@ -19,7 +20,7 @@ const TABS: { key: Tab; icon: LucideIcon }[] = [
   { key: "company", icon: Building2 }, { key: "print", icon: PrinterIcon }, { key: "display", icon: Monitor }, { key: "sales", icon: Store }, { key: "database", icon: Database },
 ];
 
-export function SettingsForm({ t, s, lang, backups }: { t: Dict; s: SettingsData; lang: "fr" | "ar"; backups: BackupRow[] }) {
+export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: SettingsData; lang: "fr" | "ar"; backups: BackupRow[]; priceTypes: { id: string; name: string }[] }) {
   const p = t.settings;
   const [state, action, pending] = useActionState(saveSettingsAction, undefined);
   const [tab, setTab] = useState<Tab>("company");
@@ -203,6 +204,9 @@ export function SettingsForm({ t, s, lang, backups }: { t: Dict; s: SettingsData
               <input type="checkbox" name="allowNegativeStock" defaultChecked={s.allowNegativeStock} className="mt-0.5 size-4" />
               <span><span className="font-medium">{p.allowNegativeStock}</span><span className="block text-xs text-slate-500">{p.allowNegativeHint}</span></span>
             </label>
+          </Box>
+          <Box title={p.priceTypes.title} icon={Store}>
+            <PriceTypes t={t} initial={priceTypes} />
           </Box>
           <Box title={p.loyalty} icon={Store}>
             <p className="text-xs text-slate-500">{p.loyaltyHint}</p>
