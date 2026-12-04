@@ -27,7 +27,7 @@ export async function statistics(fromStr: string, toStr: string) {
       { $sort: { total: -1 } }, { $limit: 15 },
     ]),
     Sale.aggregate([{ $match: done }, { $group: { _id: "$payment.method", total: { $sum: "$payment.paid" } } }]),
-    Purchase.aggregate([{ $match: range }, { $group: { _id: null, total: { $sum: "$total" }, count: { $sum: 1 } } }]),
+    Purchase.aggregate([{ $match: range }, { $group: { _id: null, total: { $sum: { $cond: ["$isReturn", { $multiply: ["$total", -1] }, "$total"] } }, count: { $sum: 1 } } }]),
     Expense.aggregate([{ $match: range }, { $group: { _id: null, total: { $sum: "$amount" } } }]),
     Party.aggregate([{ $match: { balance: { $gt: 0 } } }, { $group: { _id: "$kind", s: { $sum: "$balance" } } }]),
   ]);

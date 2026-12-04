@@ -20,7 +20,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const qty = p.items.reduce((s, i) => s + i.quantity, 0);
   return (
     <main className="flex flex-col gap-5 p-5 lg:p-8">
-      <PageHead icon={FileText} grad="from-indigo-500 to-blue-700" title={p.number} sub={fmt(a.detailSub, { d: dateFmt(p.date, lang, false) })}>
+      <PageHead icon={FileText} grad="from-indigo-500 to-blue-700" title={p.isReturn ? `${p.number} · ${a.returnBadge}` : p.number} sub={fmt(a.detailSub, { d: dateFmt(p.date, lang, false) })}>
         <Link href="/achats" className="btn h-12"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{a.back}</Link>
         <Link href={`/achats/${p.id}/print`} target="_blank" className="btn h-12"><Printer className="size-4" aria-hidden />{a.print}</Link>
         {user.role === "admin" && <Link href={`/achats/${p.id}/edit`} className="btn h-12"><Pencil className="size-4" aria-hidden />{a.edit}</Link>}

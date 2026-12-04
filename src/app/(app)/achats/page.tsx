@@ -24,6 +24,7 @@ export default async function AchatsPage({ searchParams }: { searchParams: Promi
   return (
     <main className="flex flex-col gap-5 p-5 lg:p-8">
       <PageHead icon={Truck} grad="from-indigo-500 to-blue-700" title={a.title} sub={a.subtitle}>
+        <Link href="/achats/comptoir" className="btn h-12"><Truck className="size-4" aria-hidden />{a.comptoir}</Link>
         <Link href="/achats/commandes" className="btn h-12"><FileText className="size-4" aria-hidden />{a.orders}</Link>
         <MainButton href="/achats/new" grad="from-indigo-500 to-blue-700" icon={Plus}>{a.new}</MainButton>
       </PageHead>
@@ -61,7 +62,7 @@ export default async function AchatsPage({ searchParams }: { searchParams: Promi
                 <Link href={`/achats/${x.id}`} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 hover:bg-slate-50 sm:grid-cols-[auto_minmax(0,1.2fr)_minmax(0,1fr)_auto_auto]">
                   <span className="grid size-10 place-items-center rounded-lg bg-indigo-100 text-indigo-700"><FileText className="size-5" aria-hidden /></span>
                   <span className="min-w-0">
-                    <span className="block font-semibold">{x.number}</span>
+                    <span className="block font-semibold">{x.number}{x.isReturn && <span className="ms-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">{a.returnBadge}</span>}</span>
                     <span className="block text-xs text-slate-500">{dateFmt(x.date, lang, false)}{x.supplierInvoice && ` · ${a.supplierInvoice} ${x.supplierInvoice}`}</span>
                   </span>
                   <span className="hidden min-w-0 items-center gap-2 text-sm sm:flex">

@@ -136,7 +136,7 @@ export async function partyLedger(kind: PartyKind, id: string): Promise<LedgerRo
     }
   } else {
     const purchases = await Purchase.find({ supplierId: pid }).sort({ date: 1 }).lean();
-    for (const p of purchases) events.push({ date: p.date.toISOString(), type: "purchase", number: p.number, id: String(p._id), debit: p.total, credit: p.paid, note: p.supplierInvoice });
+    for (const p of purchases) events.push({ date: p.date.toISOString(), type: "purchase", number: p.number, id: String(p._id), debit: p.isReturn ? p.paid : p.total, credit: p.isReturn ? p.total : p.paid, note: p.isReturn ? "Retour" : p.supplierInvoice });
   }
   const pays = await Payment.find({ partyId: pid }).sort({ date: 1 }).lean();
   for (const p of pays) events.push({ date: p.date.toISOString(), type: "payment", number: p.number, debit: 0, credit: p.amount, note: [p.method, p.reference, p.note].filter(Boolean).join(" · ") });

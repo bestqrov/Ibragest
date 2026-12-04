@@ -22,6 +22,8 @@ export async function createPurchase(user: CurrentUser, input: {
   vatRate: number; stamp: number; payMethod: string; orderId?: string | null;
   /** Modifier un bon existant : on annule son effet (stock, solde) puis on applique le nouveau contenu, même numéro. */
   editId?: string | null;
+  /** Retour fournisseur (Achat comptoir ☐ Retour). */
+  isReturn?: boolean;
 }): Promise<{ id: string; number: string } | { error: PurchaseError | "notFound" }> {
   const { lines } = input;
   if (!Array.isArray(lines) || !lines.length || lines.length > 500) return { error: "empty" };
@@ -69,23 +71,27 @@ export async function createPurchase(user: CurrentUser, input: {
     };
     let doc: { _id: Types.ObjectId };
     let number: string;
+    let isReturn = Boolean(input.isReturn);
     if (input.editId) {
       const old = await Purchase.findById(input.editId).session(session).lean();
       if (!old) { out = { error: "notFound" }; return; }
       number = old.number;
-      await applyStock(old.items.map((i) => ({ productId: i.productId, delta: -i.quantity, type: "exit" as const, reason: "Modification bon de réception", purchaseId: old._id, docNumber: number })),
+      isReturn = Boolean(old.isReturn);
+      const os = isReturn ? -1 : 1;
+      await applyStock(old.items.map((i) => ({ productId: i.productId, delta: -os * i.quantity, type: (os > 0 ? "exit" : "entry") as "exit" | "entry", reason: "Modification bon de réception", purchaseId: old._id, docNumber: number })),
         { session, allowNegative: true, userId: user.id });
-      if (old.remaining > 0 && old.supplierId) await Party.updateOne({ _id: old.supplierId }, { $inc: { balance: -old.remaining } }, { session });
+      if (old.remaining > 0 && old.supplierId) await Party.updateOne({ _id: old.supplierId }, { $inc: { balance: -os * old.remaining } }, { session });
       await Purchase.updateOne({ _id: old._id }, { $set: { ...fields, updatedBy: new Types.ObjectId(user.id) } }, { session });
       doc = { _id: old._id };
     } else {
-      number = await nextNumber("purchase", "BR-", session);
-      [doc] = await Purchase.create([{ number, ...fields, createdBy: new Types.ObjectId(user.id), idempotencyKey: input.key }], { session });
+      number = isReturn ? await nextNumber("purchaseReturn", "RF-", session) : await nextNumber("purchase", "BR-", session);
+      [doc] = await Purchase.create([{ number, ...fields, isReturn, createdBy: new Types.ObjectId(user.id), idempotencyKey: input.key }], { session });
     }
-    await applyStock(items.map((i) => ({ productId: i.productId, delta: i.quantity, type: "purchase" as const, purchaseId: doc._id, docNumber: number })),
+    const sign = isReturn ? -1 : 1;
+    await applyStock(items.map((i) => ({ productId: i.productId, delta: sign * i.quantity, type: (isReturn ? "exit" : "purchase") as "exit" | "purchase", reason: isReturn ? "Retour fournisseur" : "", purchaseId: doc._id, docNumber: number })),
       { session, allowNegative: true, userId: user.id });
     // Dernier prix d'achat + nouveau prix de vente éventuel.
-    await Product.bulkWrite(lines.map((l) => ({
+    if (!isReturn) await Product.bulkWrite(lines.map((l) => ({
       updateOne: {
         filter: { _id: new Types.ObjectId(l.productId) },
         update: { $set: { purchasePrice: l.unitCost, ...(l.newSellingPrice !== null ? { sellingPrice: l.newSellingPrice } : {}) } },
@@ -97,7 +103,7 @@ export async function createPurchase(user: CurrentUser, input: {
         : { modifiedCount: 0 };
       if (r.modifiedCount !== 1) throw new OrderClosed();
     }
-    if (remaining > 0 && supplier) await Party.updateOne({ _id: supplier._id }, { $inc: { balance: remaining } }, { session });
+    if (remaining > 0 && supplier) await Party.updateOne({ _id: supplier._id }, { $inc: { balance: sign * remaining } }, { session });
     out = { id: String(doc._id), number };
   });
   } catch (e) {
@@ -116,9 +122,10 @@ export async function deletePurchase(user: CurrentUser, id: string): Promise<"ok
   await mongoose.connection.transaction(async (session) => {
     const d = await Purchase.findOneAndDelete({ _id: id }, { session }).lean();
     if (!d) return;
-    await applyStock(d.items.map((i) => ({ productId: i.productId, delta: -i.quantity, type: "exit" as const, reason: "Suppression bon de réception", purchaseId: d._id, docNumber: d.number })),
+    const ds = d.isReturn ? -1 : 1;
+    await applyStock(d.items.map((i) => ({ productId: i.productId, delta: -ds * i.quantity, type: (ds > 0 ? "exit" : "entry") as "exit" | "entry", reason: "Suppression bon de réception", purchaseId: d._id, docNumber: d.number })),
       { session, allowNegative: true, userId: user.id });
-    if (d.remaining > 0 && d.supplierId) await Party.updateOne({ _id: d.supplierId }, { $inc: { balance: -d.remaining } }, { session });
+    if (d.remaining > 0 && d.supplierId) await Party.updateOne({ _id: d.supplierId }, { $inc: { balance: -ds * d.remaining } }, { session });
     await SupplierOrder.updateOne({ purchaseId: d._id }, { $set: { status: "open", purchaseId: null } }, { session });
     out = "ok";
   });
@@ -143,12 +150,12 @@ export async function listPurchases(f: { q?: string; from?: string; to?: string;
   const page = Math.min(Math.max(1, f.page ?? 1), pages);
   const [docs, sums] = await Promise.all([
     Purchase.find(filter).sort({ date: -1 }).skip((page - 1) * size).limit(size).lean(),
-    Purchase.aggregate([{ $match: filter }, { $group: { _id: null, t: { $sum: "$total" }, r: { $sum: "$remaining" } } }]),
+    Purchase.aggregate([{ $match: filter }, { $group: { _id: null, t: { $sum: { $cond: ["$isReturn", { $multiply: ["$total", -1] }, "$total"] } }, r: { $sum: { $cond: ["$isReturn", { $multiply: ["$remaining", -1] }, "$remaining"] } } } }]),
   ]);
   return {
     rows: docs.map((d) => ({
       id: String(d._id), number: d.number, date: d.date.toISOString(), supplierName: d.supplierName, supplierInvoice: d.supplierInvoice,
-      total: d.total, paid: d.paid, remaining: d.remaining, count: d.items.length,
+      total: d.total, paid: d.paid, remaining: d.remaining, count: d.items.length, isReturn: Boolean(d.isReturn),
     })),
     total, page, pages, sumTotal: sums[0]?.t ?? 0, sumRemaining: sums[0]?.r ?? 0,
   };
@@ -163,7 +170,7 @@ export async function getPurchase(id: string) {
     id: String(d._id), number: d.number, date: d.date.toISOString(), supplierId: d.supplierId ? String(d.supplierId) : null,
     supplierName: d.supplierName, supplierInvoice: d.supplierInvoice, note: d.note, total: d.total,
     totalHT: d.totalHT ?? d.total - (d.stamp ?? 0) - (d.vatAmount ?? 0), vatRate: d.vatRate ?? 0, vatAmount: d.vatAmount ?? 0, stamp: d.stamp ?? 0,
-    payMethod: asMethod(d.payMethod),
+    payMethod: asMethod(d.payMethod), isReturn: Boolean(d.isReturn),
     paid: d.paid, remaining: d.remaining,
     items: d.items.map((i) => ({ productId: String(i.productId), reference: i.reference ?? "", name: i.name ?? "", quantity: i.quantity, unitCost: i.unitCost, lineTotal: i.lineTotal })),
   };

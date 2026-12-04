@@ -43,7 +43,7 @@ export async function dashboardData() {
   ] = await Promise.all([
     salesBlock(day), salesBlock(month), salesBlock(prevMonth, month),
     expenseSum(day), expenseSum(month),
-    Purchase.aggregate([{ $match: { date: { $gte: month } } }, { $group: { _id: null, s: { $sum: "$total" } } }]),
+    Purchase.aggregate([{ $match: { date: { $gte: month } } }, { $group: { _id: null, s: { $sum: { $cond: ["$isReturn", { $multiply: ["$total", -1] }, "$total"] } } } }]),
     Payment.aggregate([{ $match: { kind: "client", method: { $ne: "loyalty" }, date: { $gte: day } } }, { $group: { _id: null, s: { $sum: "$amount" } } }]),
     Party.aggregate([{ $match: { balance: { $gt: 0 } } }, { $group: { _id: "$kind", s: { $sum: "$balance" }, n: { $sum: 1 } } }]),
     Product.aggregate([{ $match: { stockManagementEnabled: true } }, { $group: {

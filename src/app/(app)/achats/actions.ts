@@ -6,7 +6,7 @@ import { createPurchase, deletePurchase, type PurchaseLineInput } from "@/lib/pu
 
 export async function createPurchaseAction(input: {
   supplierId: string | null; supplierInvoice: string; date: string; note: string; paid: number; lines: PurchaseLineInput[]; key: string;
-  vatRate: number; stamp: number; payMethod: string; orderId?: string | null; editId?: string | null;
+  vatRate: number; stamp: number; payMethod: string; orderId?: string | null; editId?: string | null; isReturn?: boolean;
 }) {
   const u = await requirePermission("managePurchases");
   try {
