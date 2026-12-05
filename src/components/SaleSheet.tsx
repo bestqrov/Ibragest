@@ -30,8 +30,8 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
   const phones = s.phone.split(/[;/,]/).map((x) => x.trim()).filter(Boolean);
   const th = "border border-black px-[0.7em] py-[0.55em] font-bold uppercase tracking-wide text-[0.85em]";
   const td = "border border-black px-[0.7em] py-[0.5em]";
-  const tl = "border border-black px-[0.7em] py-[0.5em] text-start font-semibold whitespace-nowrap";
-  const span = anyDiscount ? 3 : 2;
+  const tl = "border border-black px-[0.7em] py-[0.5em] text-start font-normal whitespace-nowrap";
+  const span = anyDiscount ? 4 : 3; // totaux alignés sous les colonnes P.U. (libellé) et Montant (valeur)
   const tv = "border border-black px-[0.8em] py-[0.5em] text-end tabular-nums whitespace-nowrap";
   return (
     <>
@@ -113,7 +113,7 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
                     <tr><td colSpan={span} className="border-0" /><th className={tl}>TVA {s.vatRate} %</th><td className={tv}>{m(ttc - ht)}</td></tr>
                   </>
                 )}
-                <tr className="text-[1.1em]"><td colSpan={span} className="border-0" /><th className={`${tl} font-black`}>{vat ? "Total TTC" : "Total"}</th><td className={`${tv} font-black`}>{m(ttc)}</td></tr>
+                <tr><td colSpan={span} className="border-0" /><th className={`${tl} font-bold`}>{vat ? "Total TTC" : "Total"}</th><td className={`${tv} font-bold`}>{m(ttc)}</td></tr>
                 {payment && !sale.isReturn && (
                   <>
                     <tr><td colSpan={span} className="border-0" /><th className={tl}>Versement</th><td className={tv}>{m(sale.payment.versement)}</td></tr>
