@@ -133,12 +133,6 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
                     <p className="mt-[0.3em] text-slate-700">{words}</p>
                   </div>
                 )}
-                {!isBL && s.rib && (
-                  <div>
-                    <div className="text-[0.8em] font-bold uppercase tracking-[0.12em]">Règlement</div>
-                    <p className="mt-[0.3em] text-slate-700">RIB : {s.rib}</p>
-                  </div>
-                )}
               </div>
             </section>
 
