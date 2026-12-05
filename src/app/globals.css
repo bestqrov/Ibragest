@@ -13,6 +13,7 @@ body { font-family: var(--font-user), var(--font-inter), var(--font-kufi), syste
 body { background: #f5f7fb; color: var(--color-ink); }
 ::selection { background: #dbeafe; }
 
+@layer components {
 .input {
   @apply h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-[0.9375rem] outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-100;
 }
@@ -23,6 +24,7 @@ body { background: #f5f7fb; color: var(--color-ink); }
   @apply border-brand-600 bg-brand-600 text-white hover:bg-brand-700;
 }
 .card { @apply rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]; }
+}
 
 /* ===== Mode sombre =====
    Appliqué sur #app-root (pas sur <html>) pour que tickets et factures restent imprimés en clair.
@@ -86,3 +88,13 @@ body { background: #f5f7fb; color: var(--color-ink); }
   --color-slate-500: #64748b; --color-slate-600: #475569; --color-slate-700: #334155; --color-slate-800: #1e293b; --color-slate-900: #0f172a; --color-slate-950: #020617;
   --color-amber-50: #fffbeb; --color-red-50: #fef2f2; --color-amber-900: #78350f; --color-red-800: #991b1b;
 }
+
+/* ===== Logo du tableau de bord : flottement, halo et reflet ===== */
+@keyframes logo-float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
+@keyframes logo-shine { 0% { transform: translateX(-120%) skewX(-20deg) } 60%, 100% { transform: translateX(260%) skewX(-20deg) } }
+@keyframes logo-halo { 0%, 100% { opacity: .55; transform: scale(1) } 50% { opacity: .9; transform: scale(1.06) } }
+@keyframes logo-in { from { opacity: 0; transform: translateY(14px) scale(.96) } to { opacity: 1; transform: none } }
+.logo-hero { animation: logo-in .7s cubic-bezier(.2,.8,.2,1) both, logo-float 6s ease-in-out .7s infinite; }
+.logo-halo { animation: logo-halo 6s ease-in-out infinite; }
+.logo-shine::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 35%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.75), transparent); animation: logo-shine 5s ease-in-out 1.2s infinite; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .logo-hero, .logo-halo, .logo-shine::after { animation: none; } }

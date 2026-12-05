@@ -36,28 +36,30 @@ export default async function AchatsPage({ searchParams }: { searchParams: Promi
         <ColorTile icon={Clock} grad="from-rose-500 to-red-700" label={a.sumRemaining} value={m(r.sumRemaining)} href="/fournisseurs?debt=1" />
       </div>
 
-      <section className="card flex flex-col gap-3 p-4">
-        <div className="flex flex-wrap items-center gap-2">
+      <section className="card flex flex-col gap-2.5 p-3">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Pill href={link({ from: "", to: "" })} on={!sp.from && !sp.to} active={blue}>{t.common.all}</Pill>
           {(["today", "month", "last", "year"] as const).map((k) => (
             <Pill key={k} href={link({ from: pr[k][0], to: pr[k][1] })} on={sp.from === pr[k][0] && sp.to === pr[k][1]} active={blue}>{P[k]}</Pill>
           ))}
         </div>
-        <form className="flex flex-wrap items-center gap-2" role="search">
-          <div className="relative min-w-0 flex-[1_1_260px]">
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
-            <input name="q" defaultValue={sp.q} placeholder={a.searchPh} aria-label={t.common.search} className="input ps-11" />
+        <form className="flex flex-wrap items-center gap-2 text-sm" role="search">
+          <div className="relative min-w-0 flex-[1_1_220px]">
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input name="q" defaultValue={sp.q} placeholder={a.searchPh} aria-label={t.common.search} className="input h-9 ps-8 text-sm" />
           </div>
-          <input type="date" name="from" defaultValue={sp.from} aria-label={t.common.from} className="input w-auto" />
-          <span className="text-slate-400">→</span>
-          <input type="date" name="to" defaultValue={sp.to} aria-label={t.common.to} className="input w-auto" />
-          <select name="supplier" defaultValue={sp.supplier ?? ""} aria-label={a.supplier} className="input w-auto max-w-56">
+          <div className="flex h-9 items-center rounded-lg border border-slate-300 bg-white">
+            <input type="date" name="from" defaultValue={sp.from} aria-label={t.common.from} className="h-full w-[8.5rem] bg-transparent px-2 text-sm outline-none" />
+            <span className="text-slate-400" aria-hidden>→</span>
+            <input type="date" name="to" defaultValue={sp.to} aria-label={t.common.to} className="h-full w-[8.5rem] bg-transparent px-2 text-sm outline-none" />
+          </div>
+          <select name="supplier" defaultValue={sp.supplier ?? ""} aria-label={a.supplier} className="input h-9 w-44 text-sm">
             <option value="">{a.supplier} : {t.common.all}</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
-          <select name="retour" defaultValue={sp.retour ?? ""} aria-label={a.returnBadge} className="input w-auto">
+          <select name="retour" defaultValue={sp.retour ?? ""} aria-label={a.returnBadge} className="input h-9 w-40 text-sm">
             <option value="">{a.col.allDocs}</option><option value="0">{a.col.onlyPurchases}</option><option value="1">{a.col.onlyReturns}</option>
           </select>
-          <button className="btn">{t.common.filter}</button>
+          <button className="btn btn-primary h-9 px-4"><Search className="size-4" aria-hidden />{t.common.filter}</button>
         </form>
       </section>
 

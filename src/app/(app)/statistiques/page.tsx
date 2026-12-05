@@ -1,4 +1,5 @@
 import { Receipt, Hash, ShoppingBag, Banknote, TrendingUp, Wallet, Scale, Truck, Clock, Users, Factory } from "lucide-react";
+import { DateRange } from "@/components/PageHead";
 import Link from "next/link";
 import { Topbar } from "@/components/Topbar";
 import { DashboardDetails } from "@/components/DashboardDetails";
@@ -27,15 +28,14 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     <>
       <Topbar title={s.title} lang={lang} t={t} />
       <main className="flex flex-col gap-4 p-5 lg:p-7">
-        <form className="card flex flex-wrap items-end gap-3 p-3">
+        <form className="card flex flex-wrap items-center gap-2 p-3">
           <div className="flex flex-wrap gap-2">
             {presets.map(([label, f, tt]) => (
-              <Link key={label} href={`?from=${f}&to=${tt}`} className={`btn h-9 ${f === from && tt === to ? "border-brand-600 bg-brand-50 text-brand-700" : ""}`}>{label}</Link>
+              <Link key={label} href={`?from=${f}&to=${tt}`} className={`btn h-8 rounded-full px-3.5 text-[0.8125rem] ${f === from && tt === to ? "border-brand-600 bg-brand-50 text-brand-700" : ""}`}>{label}</Link>
             ))}
           </div>
-          <label className="flex flex-col gap-1 text-xs text-slate-600">{t.common.from}<input type="date" name="from" defaultValue={from} className="input" /></label>
-          <label className="flex flex-col gap-1 text-xs text-slate-600">{t.common.to}<input type="date" name="to" defaultValue={to} className="input" /></label>
-          <button className="btn">{t.common.filter}</button>
+          <DateRange from={from} to={to} fromLabel={t.common.from} toLabel={t.common.to} />
+          <button className="btn btn-primary h-9 px-4">{t.common.filter}</button>
         </form>
 
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

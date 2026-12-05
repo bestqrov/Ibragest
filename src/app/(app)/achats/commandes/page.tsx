@@ -36,8 +36,8 @@ export default async function SupplierOrdersPage({ searchParams }: { searchParam
         </div>
         <form className="relative" role="search">
           {sp.status && <input type="hidden" name="status" value={sp.status} />}
-          <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
-          <input name="q" defaultValue={sp.q} placeholder={a.searchPh} className="input ps-10" />
+          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+          <input name="q" defaultValue={sp.q} placeholder={a.searchPh} className="input h-9 ps-8 text-sm" />
         </form>
       </section>
       <section className="card overflow-hidden">

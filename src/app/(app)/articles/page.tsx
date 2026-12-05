@@ -66,20 +66,20 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
         <form className="flex min-w-0 flex-[1_1_640px] flex-wrap gap-2" role="search">
           {gallery && <input type="hidden" name="view" value="fiches" />}
           {fav && <input type="hidden" name="fav" value="1" />}
-          <select name="stock" defaultValue={stock} aria-label={a.stockAvailable} className="input h-12 w-auto">
+          <select name="stock" defaultValue={stock} aria-label={a.stockAvailable} className="input h-9 w-auto text-sm">
             <option value="">{a.stockAll}</option><option value="available">{a.stockAvailable}</option><option value="out">{a.stockOut}</option>
           </select>
-          <select name="family" defaultValue={family} aria-label={a.col.family} className="input h-12 w-auto max-w-56">
+          <select name="family" defaultValue={family} aria-label={a.col.family} className="input h-9 w-auto text-sm max-w-56">
             <option value="">{a.noFamily}</option>{families.map((f) => <option key={f} value={f}>{f}</option>)}
           </select>
-          <select name="by" defaultValue={by} aria-label={a.searchBtn} className="input h-12 w-auto">
+          <select name="by" defaultValue={by} aria-label={a.searchBtn} className="input h-9 w-auto text-sm">
             {(["name", "barcode", "reference"] as const).map((k) => <option key={k} value={k}>{a.by[k]}</option>)}
           </select>
           <div className="relative min-w-48 flex-1">
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
-            <input name="q" defaultValue={q} placeholder={a.search} aria-label={a.search} autoFocus className="input h-12 ps-11" />
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input name="q" defaultValue={q} placeholder={a.search} aria-label={a.search} autoFocus className="input h-9 ps-8 text-sm" />
           </div>
-          <button className="btn h-12 px-5">{a.searchBtn}</button>
+          <button className="btn btn-primary h-9 px-4">{a.searchBtn}</button>
         </form>
         <nav className="flex gap-2">
           <Pill href={qs({ fav: "" })} on={!fav} active={purple}>{a.all}</Pill>

@@ -47,8 +47,8 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           ))}
           <form className="relative ms-auto min-w-0 flex-[0_1_280px]" role="search">
             <input type="hidden" name="kind" value={kind} /><input type="hidden" name="status" value={status} />
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
-            <input name="q" defaultValue={sp.q} placeholder={Q.searchPh} aria-label={t.common.search} className="input h-10 ps-9" />
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input name="q" defaultValue={sp.q} placeholder={Q.searchPh} aria-label={t.common.search} className="input h-9 ps-8 text-sm" />
           </form>
         </div>
         {r.rows.length === 0 ? <p className="py-14 text-center text-slate-500">{t.common.noResult}</p> : (

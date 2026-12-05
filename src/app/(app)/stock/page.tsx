@@ -88,15 +88,15 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
 
                 <form className="flex flex-wrap items-center gap-3" role="search">
                   <div className="relative min-w-0 flex-[1_1_280px]">
-                    <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
-                    <input name="q" defaultValue={sp.q} placeholder={s.searchPh} aria-label={t.common.search} className="input h-12 ps-11" />
+                    <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                    <input name="q" defaultValue={sp.q} placeholder={s.searchPh} aria-label={t.common.search} className="input h-9 ps-8 text-sm" />
                   </div>
                   {sp.filter && <input type="hidden" name="filter" value={sp.filter} />}
-                  <button className="btn btn-primary h-12 px-6">{t.common.search}</button>
+                  <button className="btn btn-primary h-9 px-4">{t.common.search}</button>
                   <div className="flex flex-wrap gap-2">
                     {filters.map(([k, label, n]) => (
                       <Link key={k} href={`/stock?${new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(k ? { filter: k } : {}) })}`}
-                        className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-sm font-medium transition ${(sp.filter ?? "") === k ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>
+                        className={`inline-flex h-8 items-center gap-2 rounded-full border px-3.5 text-[0.8125rem] font-semibold transition ${(sp.filter ?? "") === k ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>
                         {label}{n !== null && <span className={`rounded-full px-1.5 text-xs ${(sp.filter ?? "") === k ? "bg-white/25" : k === "out" ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>{n}</span>}
                       </Link>
                     ))}

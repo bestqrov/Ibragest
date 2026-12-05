@@ -41,7 +41,7 @@ export function MainButton({ href, grad, icon: Icon, children }: { href: string;
 export function Pill({ href, on, active, children }: { href: string; on: boolean; active: string; children: React.ReactNode }) {
   return (
     <Link href={href} aria-current={on ? "true" : undefined}
-      className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition ${on ? active : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>{children}</Link>
+      className={`inline-flex h-8 items-center gap-2 rounded-full border px-3.5 text-[0.8125rem] font-semibold transition ${on ? active : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>{children}</Link>
   );
 }
 
@@ -54,4 +54,18 @@ export function periodPresets(today: string) {
     last: [iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)), iso(new Date(d.getFullYear(), d.getMonth(), 0))],
     year: [today.slice(0, 5) + "01-01", today],
   } as const;
+}
+
+/** Période compacte : deux dates dans un même cadre (filtres des listes). */
+export function DateRange({ from, to, fromLabel, toLabel, fromName = "from", toName = "to" }: {
+  from?: string; to?: string; fromLabel: string; toLabel: string; fromName?: string; toName?: string;
+}) {
+  const cls = "h-full w-[8.5rem] bg-transparent px-2 text-sm outline-none";
+  return (
+    <div className="flex h-9 items-center rounded-lg border border-slate-300 bg-white focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-100">
+      <input type="date" name={fromName} defaultValue={from} aria-label={fromLabel} className={cls} />
+      <span className="text-slate-400" aria-hidden>→</span>
+      <input type="date" name={toName} defaultValue={to} aria-label={toLabel} className={cls} />
+    </div>
+  );
 }

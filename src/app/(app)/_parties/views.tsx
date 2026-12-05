@@ -64,14 +64,14 @@ export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: s
       <div className="flex flex-wrap items-center gap-3">
         <form className="flex min-w-0 flex-[1_1_320px] gap-2" role="search">
           <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
-            <input name="q" defaultValue={sp.q} placeholder={t.parties.searchPh} aria-label={t.common.search} className="input h-12 ps-11" />
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input name="q" defaultValue={sp.q} placeholder={t.parties.searchPh} aria-label={t.common.search} className="input h-9 ps-8 text-sm" />
           </div>
           {sp.debt === "1" && <input type="hidden" name="debt" value="1" />}
-          <select name="activity" defaultValue={sp.activity ?? ""} aria-label={t.parties.col.activity} className="input h-12 w-auto max-w-56">
+          <select name="activity" defaultValue={sp.activity ?? ""} aria-label={t.parties.col.activity} className="input h-9 w-auto text-sm max-w-56">
             <option value="">{t.parties.col.activity} : {t.parties.all}</option>{activities.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
-          <button className="btn h-12 px-5">{t.common.search}</button>
+          <button className="btn btn-primary h-9 px-4">{t.common.search}</button>
         </form>
         <nav className="flex gap-2">
           <Link href={`${base(kind)}?${new URLSearchParams(q)}`} className={pill(sp.debt !== "1")}>{t.parties.all}</Link>

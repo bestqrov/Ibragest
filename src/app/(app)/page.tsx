@@ -35,7 +35,23 @@ export default async function Dashboard() {
       <main className="flex flex-1 flex-col p-5 lg:p-7">
         {/* Accueil façon menu principal : compteurs + grands boutons */}
         <section className="relative flex flex-1 flex-col justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-slate-100 via-blue-50 to-indigo-100 px-5 py-6 sm:px-8">
-          <div className="mx-auto grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {/* Décor : halos flous derrière le contenu */}
+          <div className="pointer-events-none absolute -start-24 -top-24 size-72 rounded-full bg-blue-400/25 blur-3xl" aria-hidden />
+          <div className="pointer-events-none absolute -bottom-28 -end-20 size-80 rounded-full bg-indigo-400/25 blur-3xl" aria-hidden />
+
+          {/* Logo de la société */}
+          <div className="relative mx-auto mb-7 flex flex-col items-center">
+            <div className="logo-halo absolute inset-x-6 inset-y-2 rounded-[2rem] bg-gradient-to-r from-sky-400 via-blue-600 to-indigo-600 blur-2xl" aria-hidden />
+            <div className="logo-hero logo-shine relative overflow-hidden rounded-3xl p-[2px] shadow-[0_20px_45px_-15px_rgba(22,69,107,0.55)]"
+              style={{ background: "linear-gradient(135deg,#7cc4ff,#16456b 45%,#6366f1)" }}>
+              <div className="rounded-[calc(1.5rem-2px)] px-7 py-3" style={{ background: "#ffffff" }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/biblio-logo.jpg" alt="Biblio Pro" className="h-24 w-auto object-contain mix-blend-multiply sm:h-28" />
+              </div>
+            </div>
+          </div>
+
+          <div className="relative mx-auto grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {tiles.filter((x) => x.show).map((x) => (
               <Link key={x.href} href={x.href} className={`group overflow-hidden rounded-xl text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg ${x.bg}`}>
                 <div className="bg-black/15 py-1.5 text-center text-sm font-semibold">{x.label}</div>
@@ -46,7 +62,7 @@ export default async function Dashboard() {
               </Link>
             ))}
           </div>
-          <div className="mx-auto mt-6 flex max-w-4xl flex-wrap sm:max-w-[41rem] justify-center gap-x-6 gap-y-5">
+          <div className="relative mx-auto mt-6 flex max-w-4xl flex-wrap sm:max-w-[41rem] justify-center gap-x-6 gap-y-5">
             {bubbles.filter((b) => b.show).map((b) => (
               <Link key={b.href} href={b.href} className="group flex w-24 flex-col items-center gap-2 text-center sm:w-28">
                 <span className={`grid size-20 place-items-center rounded-full text-white shadow-lg ring-4 ring-white/70 transition group-hover:scale-105 sm:size-24 ${b.bg}`}>

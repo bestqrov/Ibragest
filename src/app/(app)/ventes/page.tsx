@@ -1,6 +1,6 @@
 import { ClipboardList, Clock, FileText, Hash, Receipt, RotateCcw, Search, ShoppingCart, UserRound } from "lucide-react";
 import Link from "next/link";
-import { ColorTile, MainButton, PageHead, Pill, periodPresets } from "@/components/PageHead";
+import { ColorTile, MainButton, PageHead, Pill, periodPresets, DateRange } from "@/components/PageHead";
 import { Pager, dateFmt, qsBuilder, todayStr } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { formatMoney } from "@/lib/money";
@@ -46,14 +46,12 @@ export default async function VentesPage({ searchParams }: { searchParams: Promi
         </div>
         <form className="flex flex-wrap items-center gap-2" role="search">
           <div className="relative min-w-0 flex-[1_1_260px]">
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
-            <input name="q" defaultValue={sp.q} placeholder={s.searchPh} aria-label={t.common.search} className="input ps-11" />
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input name="q" defaultValue={sp.q} placeholder={s.searchPh} aria-label={t.common.search} className="input h-9 ps-8 text-sm" />
           </div>
-          <input type="date" name="from" defaultValue={sp.from} aria-label={t.common.from} className="input w-auto" />
-          <span className="text-slate-400">→</span>
-          <input type="date" name="to" defaultValue={sp.to} aria-label={t.common.to} className="input w-auto" />
+          <DateRange from={sp.from} to={sp.to} fromLabel={t.common.from} toLabel={t.common.to} />
           {sp.status && <input type="hidden" name="status" value={sp.status} />}
-          <button className="btn">{t.common.filter}</button>
+          <button className="btn btn-primary h-9 px-4">{t.common.filter}</button>
         </form>
       </section>
 

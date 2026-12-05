@@ -1,4 +1,5 @@
 import { TablePrintStyle } from "@/components/TablePrintStyle";
+import { DateRange } from "@/components/PageHead";
 import { ArrowDownCircle, ArrowUpCircle, BookOpen } from "lucide-react";
 import Link from "next/link";
 import { todayStr } from "@/components/ui";
@@ -51,14 +52,12 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
         <section className="card overflow-hidden">
           <form className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3 print:hidden">
-            <input type="date" name="from" defaultValue={from} aria-label={t.common.from} className="input h-9 w-auto text-sm" />
-            <span className="text-slate-400">→</span>
-            <input type="date" name="to" defaultValue={to} aria-label={t.common.to} className="input h-9 w-auto text-sm" />
+            <DateRange from={from} to={to} fromLabel={t.common.from} toLabel={t.common.to} />
             <select name="type" defaultValue={sp.type ?? ""} aria-label={J.type} className="input h-9 w-auto text-sm">
               <option value="">{t.common.all}</option>
               {(Object.keys(J.types) as JournalType[]).map((k) => <option key={k} value={k}>{J.types[k]}</option>)}
             </select>
-            <button className="btn h-9">{t.common.filter}</button>
+            <button className="btn btn-primary h-9 px-4">{t.common.filter}</button>
             <span className="ms-auto"><PrintButton label={t.common.print} /></span>
           </form>
           <div className="max-h-[60vh] overflow-auto">

@@ -1,4 +1,5 @@
 import { CalendarRange, Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import { DateRange } from "@/components/PageHead";
 import { fmt } from "@/i18n/dictionaries";
 import Link from "next/link";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
@@ -70,13 +71,11 @@ export default async function ExpenseListPage({ searchParams }: { searchParams: 
               <p className="text-sm text-slate-500">{fmt(E.count, { n: String(r.total) })}{sp.category && ` · ${categoryLabel(sp.category, lang)}`}</p>
             </div>
             <form className="flex flex-wrap items-center gap-2">
-              <input type="date" name="from" defaultValue={from} aria-label={t.common.from} className="input h-9 w-auto text-sm" />
-              <span className="text-slate-400">→</span>
-              <input type="date" name="to" defaultValue={to} aria-label={t.common.to} className="input h-9 w-auto text-sm" />
+              <DateRange from={from} to={to} fromLabel={t.common.from} toLabel={t.common.to} />
               <select name="category" defaultValue={sp.category ?? ""} aria-label={E.category} className="input h-9 w-auto text-sm">
                 <option value="">{t.common.all}</option>{r.categories.map((c) => <option key={c} value={c}>{categoryLabel(c, lang)}</option>)}
               </select>
-              <button className="btn h-9">{t.common.filter}</button>
+              <button className="btn btn-primary h-9 px-4">{t.common.filter}</button>
             </form>
           </div>
           {r.rows.length === 0 ? <p className="py-14 text-center text-slate-500">{t.common.empty}</p> : (

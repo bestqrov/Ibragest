@@ -1,6 +1,6 @@
 import { HandCoins, RotateCcw, Search, Sigma } from "lucide-react";
 import Link from "next/link";
-import { ColorTile, PageHead, Pill, periodPresets } from "@/components/PageHead";
+import { ColorTile, PageHead, Pill, periodPresets, DateRange } from "@/components/PageHead";
 import { Pager, dateFmt, qsBuilder, todayStr } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { requireSession } from "@/lib/auth";
@@ -42,13 +42,12 @@ export default async function ReglementsPage({ searchParams }: { searchParams: P
         </div>
         <form className="flex flex-wrap gap-2" role="search">
           <input type="hidden" name="kind" value={kind} />
-          <input type="date" name="from" defaultValue={sp.from} aria-label={R.from} className="input h-12 w-auto" />
-          <input type="date" name="to" defaultValue={sp.to} aria-label={R.to} className="input h-12 w-auto" />
+          <DateRange from={sp.from} to={sp.to} fromLabel={R.from} toLabel={R.to} />
           <div className="relative min-w-48 flex-1">
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
-            <input name="q" defaultValue={sp.q} placeholder={R.searchPh} className="input h-12 ps-11" />
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input name="q" defaultValue={sp.q} placeholder={R.searchPh} className="input h-9 ps-8 text-sm" />
           </div>
-          <button className="btn h-12 px-5">{t.common.search}</button>
+          <button className="btn btn-primary h-9 px-4">{t.common.search}</button>
         </form>
       </section>
       <section className="card overflow-x-auto">
