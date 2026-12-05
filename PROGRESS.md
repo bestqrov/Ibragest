@@ -1,8 +1,47 @@
 # IbraGest — avancement (comparé à DOCUMENTATION.md de Gesfots)
 
-Dernière mise à jour : 2026-12-04
+Dernière mise à jour : 2026-12-05
 
-## Fait dans cette session
+## Fait le 2026-12-05
+### Caisse
+- Choix Ticket / Facture / BL : appliqué à la vente en cours (le document s'ouvre à la validation) ; panier vide = historique des documents du client.
+- Bouton **Qté** (et Prix / Remise) : fenêtre de saisie avec pavé numérique quand rien n'est tapé sur le pavé.
+- **Clic droit sur un article** de la liste : « Modifier le prix de vente » (fiche produit) ou « Modifier la quantité en stock » (mouvement « Correction caisse »). Droits : Créer / modifier les articles, Entrées / sorties de stock.
+- **Menu « … » du client** (comme Gesfots) : Ajouter (le nouveau client est choisi au retour), Modifier, Supprimer (seulement sans ventes / versements / solde), Liste, Liste des bons, Versements, Crée une facture, Liste des factures.
+- Listes déroulantes lisibles sous Windows (fond et texte des options explicites).
+
+### Factures groupées
+- `/factures/new` : client, bons non facturés à cocher, lignes ajoutées (douchette ou nom / référence), aperçu « Articles de la facture », numéro F{année}-xxxx à l'enregistrement.
+- Depuis la caisse, « Crée une facture » envoie les articles du panier comme lignes modifiables (le panier est vidé).
+- Les bons repris sont marqués (`invoiceId`) et ne reviennent plus ; les lignes ajoutées sortent du stock (motif « Facture N° … »), le solde client ne change pas.
+- `/factures` : liste (par client ou toutes) ; impression `/imprimer-facture/[id]`.
+
+### Impression A4 / A5 (facture, BL, avoir, bon de vente, devis)
+- Noir et blanc, sans aplats (économie d'encre) ; logo et société en haut, titre + N° à droite.
+- Infos sans cadre : Date, ICE Client (fiche client), Caissier sur le bon de vente.
+- Tableau quadrillé ; Total H.T / TVA / Total TTC dans le même tableau, alignés sous P.U. et Montant ; montant en lettres dessous.
+- Différences BL : « Livré à », N° BL, nombre d'articles, signatures livreur / client. Bloc Règlement / RIB retiré.
+- Pied sur une ligne : Adresse | ICE | Téléphone.
+
+### Utilisateurs et sécurité
+- Permissions détaillées (groupes Caisse, Ventes et clients, Articles et stock, Gestion) : accès caisse, prix, remise, retour, ventes, annulation, clients, articles, stock, journal… appliquées au menu, au tableau de bord, aux pages (contrôle dans le layout) et aux actions serveur. Comptes existants : aucun accès retiré.
+- Page **Changer mon mot de passe** (icône clé dans la barre du haut) pour chaque utilisateur.
+- Compte administrateur renommé `bibliopro` (mot de passe communiqué au propriétaire, non stocké ici).
+
+### Paramètres
+- Taux de TVA libre (0 à 100 %) pour les factures (Paramètres › Impression › Facture).
+
+### Interface
+- Filtres compacts sur toutes les listes (composant `DateRange`) ; `.input` / `.btn` passés en `@layer components` pour que les classes utilitaires s'appliquent.
+- Tableau de bord : logo Biblio Pro animé, compteurs centrés à largeur fixe.
+
+### Déploiement
+- Les commits sont poussés sur `ibragest-v1` et `main` ; le site se met à jour depuis `main` (Redeploy si besoin).
+
+### En attente
+- Remplacer produits / clients / fournisseurs / ventes par la sauvegarde Gesfots `sauv du 2026_12_05.rar` : l'archive doit d'abord être extraite (The Unarchiver ou `unrar`) ; sauvegarde de la base avant suppression.
+
+## Fait le 2026-12-04
 - Tiers : champs fiscaux séparés (RC, ICE, IF/AI, NIS, RIB), **Limite solde** (bloque le crédit en caisse), **Délai de paiement** (jours).
 - **Journal de caisse** (`/journal`) : Caisse Total, entrées/sorties, filtre par période et type, impression.
 - **Devis → Commande → Livraison (vente) → BL / Facture** (`/ventes/documents`) : le stock ne bouge qu'à la livraison.
