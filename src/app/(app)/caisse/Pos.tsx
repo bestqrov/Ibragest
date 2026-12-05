@@ -286,7 +286,13 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     { label: "Liste", on: canClients, needClient: false, sep: true, run: () => window.open("/clients", "_blank") },
     { label: "Liste des bons", on: canSales, needClient: true, run: () => setShowDocs(true) },
     { label: "Versements", on: canClients, needClient: true, sep: true, run: () => window.open(`/clients/${clientId}`, "_blank") },
-    { label: "Crée une facture", on: canSales, needClient: true, sep: true, run: () => window.open(`/factures/new?client=${clientId}`, "_blank") },
+    { label: "Crée une facture", on: canSales, needClient: true, sep: true, run: () => {
+      // Les articles du panier passent dans la facture (lignes modifiables), puis le panier est vidé
+      const cart = lines.filter((l) => l.productId).map((l) => ({ productId: l.productId, name: l.name, reference: l.reference, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount }));
+      if (cart.length) localStorage.setItem("ibragest.invoiceCart", JSON.stringify({ clientId, at: Date.now(), lines: cart }));
+      window.open(`/factures/new?client=${clientId}${cart.length ? "&cart=1" : ""}`, "_blank");
+      if (cart.length) { const keep = clientId; reset(); changeClient(keep); setMsg({ kind: "info", text: "Articles envoyés vers la facture." }); }
+    } },
     { label: "Liste des factures", on: canSales, needClient: true, run: () => window.open(`/factures?client=${clientId}`, "_blank") },
   ];
   const clock = now ? now.toLocaleTimeString(lang === "ar" ? "ar-MA" : "fr-MA", { numberingSystem: "latn" }) : "";

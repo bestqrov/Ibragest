@@ -2,7 +2,7 @@
 
 import { CheckCircle2, FileText, PackageSearch, Receipt } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { ProductPicker, type LiteProduct } from "@/components/ProductPicker";
 import { dateFmt, Field, Notice } from "@/components/ui";
 import type { Dict, Lang } from "@/i18n/dictionaries";
@@ -30,6 +30,17 @@ export function InvoiceForm({ t, lang, clients, initialClient, initialBons, toda
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
+  // Panier envoyé depuis la caisse (menu « … » → Crée une facture)
+  useEffect(() => {
+    const raw = localStorage.getItem("ibragest.invoiceCart");
+    if (!raw) return;
+    localStorage.removeItem("ibragest.invoiceCart");
+    try {
+      const c = JSON.parse(raw) as { clientId: string; at: number; lines: { productId: string; name: string; reference: string; quantity: number; unitPrice: number; discount: number }[] };
+      if (c.clientId !== initialClient || Date.now() - c.at > 10 * 60_000) return;
+      setRows(c.lines.map((l) => ({ productId: l.productId, name: l.name, reference: l.reference, qty: String(l.quantity).replace(".", ","), price: centsToInput(l.unitPrice), disc: l.discount ? centsToInput(l.discount) : "" })));
+    } catch { /* panier illisible : ignoré */ }
+  }, [initialClient]);
   const [pending, start] = useTransition();
 
   const changeClient = (id: string) => {
