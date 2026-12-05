@@ -51,9 +51,9 @@ export default async function Dashboard() {
             </div>
           </div>
 
-          <div className="relative mx-auto flex w-full max-w-4xl flex-wrap justify-center gap-3">
+          <div className="relative mx-auto flex w-full max-w-5xl flex-wrap items-stretch justify-center gap-4">
             {tiles.filter((x) => x.show).map((x) => (
-              <Link key={x.href} href={x.href} className={`group w-[calc(50%-0.375rem)] overflow-hidden rounded-xl text-white shadow-md sm:w-[calc((100%-1.5rem)/3)] lg:w-[calc((100%-3rem)/5)] transition hover:-translate-y-0.5 hover:shadow-lg ${x.bg}`}>
+              <Link key={x.href} href={x.href} className={`group w-[calc(50%-0.5rem)] overflow-hidden rounded-xl text-white shadow-md sm:w-48 transition hover:-translate-y-0.5 hover:shadow-lg ${x.bg}`}>
                 <div className="bg-black/15 py-1.5 text-center text-sm font-semibold">{x.label}</div>
                 <div className="flex items-center justify-between gap-2 px-4 py-3">
                   <x.icon className="size-9 opacity-90" strokeWidth={1.6} aria-hidden />
@@ -62,7 +62,7 @@ export default async function Dashboard() {
               </Link>
             ))}
           </div>
-          <div className="relative mx-auto mt-6 flex max-w-4xl flex-wrap sm:max-w-[41rem] justify-center gap-x-6 gap-y-5">
+          <div className="relative mx-auto mt-8 flex w-full max-w-4xl flex-wrap justify-center gap-x-8 gap-y-5">
             {bubbles.filter((b) => b.show).map((b) => (
               <Link key={b.href} href={b.href} className="group flex w-24 flex-col items-center gap-2 text-center sm:w-28">
                 <span className={`grid size-20 place-items-center rounded-full text-white shadow-lg ring-4 ring-white/70 transition group-hover:scale-105 sm:size-24 ${b.bg}`}>
