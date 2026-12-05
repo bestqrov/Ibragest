@@ -103,7 +103,7 @@ export function InvoiceForm({ t, lang, clients, initialClient, initialBons, toda
           <section className="card overflow-hidden">
             <h2 className="flex items-center gap-2 border-b border-slate-100 px-4 pt-4 pb-3 font-bold"><PackageSearch className="size-5 text-emerald-600" aria-hidden />Lignes ajoutées
               <span className="ms-2 text-xs font-normal text-slate-500">(sortent du stock, le solde du client ne change pas)</span></h2>
-            <div className="border-b border-slate-100 p-4"><ProductPicker placeholder="Ajouter un article…" onPick={add} noResult={t.common.noResult} /></div>
+            <div className="border-b border-slate-100 p-4"><ProductPicker placeholder="Scanner le code-barres ou taper le nom / la référence…" onPick={add} noResult={t.common.noResult} autoFocus={Boolean(clientId)} /></div>
             {rows.length > 0 && (
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
