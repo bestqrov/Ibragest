@@ -19,7 +19,7 @@ export function LetterTop({ s, showLogo, title }: { s: SettingsData; showLogo: b
   return (
     <>
       <Waves />
-      <header className="relative flex items-center justify-between gap-[2em] pt-[3em]">
+      <header className="relative flex items-center justify-between gap-[2em] pt-[6.2em]">
         <div className="flex min-w-0 items-center gap-[1.2em]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {showLogo && <img src={s.logo || "/logo.png"} alt="" className="max-h-[7em] max-w-[9em] object-contain" />}
@@ -32,7 +32,7 @@ export function LetterTop({ s, showLogo, title }: { s: SettingsData; showLogo: b
             )}
           </div>
         </div>
-        {title && <div className="shrink-0 text-end text-[1.8em] font-extrabold leading-tight tracking-wide" style={{ color: NAVY }}>{title}</div>}
+        {title && <div className="shrink-0 text-end">{title}</div>}
       </header>
     </>
   );

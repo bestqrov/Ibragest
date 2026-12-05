@@ -25,7 +25,7 @@ export default async function PrintPurchasePage({ params, searchParams }: { para
       <div className="print:hidden"><PrintButton label={t.ticket.printAgain} auto={sp.auto === "1"} /></div>
       <style>{"@page { size: A4 portrait; margin: 0 }"}</style>
       <article className="relative flex w-[210mm] min-h-[297mm] flex-col gap-5 overflow-hidden bg-white px-[14mm] pt-[6mm] text-[12px] text-black shadow [print-color-adjust:exact] print:min-h-[296mm] print:shadow-none">
-        <LetterTop s={s} showLogo={s.logoOnInvoice} title={<>{p.isReturn ? "BON DE RETOUR" : sp.type === "achat" ? "BON D'ACHAT" : "BON DE RÉCEPTION"}
+        <LetterTop s={s} showLogo={s.logoOnInvoice} title={<><span className="text-[1.8em] font-extrabold uppercase leading-tight tracking-wide text-[#0b2a4a]">{p.isReturn ? "BON DE RETOUR" : sp.type === "achat" ? "BON D'ACHAT" : "BON DE RÉCEPTION"}</span>
           <div className="mt-1 text-[12px] font-normal text-black"><p className="font-semibold">N° {p.number}</p><p>Date : {d}</p>{p.supplierInvoice && <p>Facture fournisseur : {p.supplierInvoice}</p>}</div></>} />
         <section className="rounded border border-slate-400 p-3">
           <p className="text-xs uppercase text-slate-600">Fournisseur</p>
