@@ -23,7 +23,7 @@ export async function saveSettingsAction(_: { ok?: boolean; server?: boolean } |
       defaultSearch: s("defaultSearch") === "name" ? "name" : "barcode",
       ticketFooter: s("ticketFooter"), allowNegativeStock: fd.get("allowNegativeStock") === "on", autoPrintTicket: fd.get("preview") !== "on", tablePaper: fd.get("tablePaper") === "ticket" ? "ticket" : "A4",
       ticketWidth: cleanPrinters(printers).find((p) => p.role === "ticket")?.paper === "58" ? "58" : "80",
-      vatRate: [0, 7, 10, 14, 20].includes(Number(fd.get("vatRate"))) ? Number(fd.get("vatRate")) : 0,
+      vatRate: (() => { const v = Number(String(fd.get("vatRate") ?? "0").replace(",", ".")); return Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v * 100) / 100 : 0; })(),
       invoiceFooter: s("invoiceFooter"),
       logo, logoOnTicket: fd.get("logoOnTicket") === "on", logoOnInvoice: fd.get("logoOnInvoice") === "on",
       printers: cleanPrinters(printers),

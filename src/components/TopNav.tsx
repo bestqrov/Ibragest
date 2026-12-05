@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut } from "lucide-react";
+import { KeyRound, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logout } from "@/app/actions";
@@ -51,6 +51,7 @@ export function TopNav({ t, lang, user, role, modules, today, logo, city, theme 
         </div>
         <div className="flex items-center gap-3">
           <span className="hidden text-xs text-slate-300 sm:inline">{fmt(t.home.welcome, { name: user })}{(role === "admin" ? t.users.admin : t.users.user) !== user && ` · ${role === "admin" ? t.users.admin : t.users.user}`}</span>
+          <Link href="/mot-de-passe" title="Changer mon mot de passe" aria-label="Changer mon mot de passe" className="grid size-8 place-items-center rounded-md text-slate-300 hover:bg-white/10 hover:text-white"><KeyRound className="size-4" aria-hidden /></Link>
           <LangSwitch lang={lang} label={t.lang.label} dark />
         </div>
       </div>

@@ -167,9 +167,10 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
           <Box title={p.invoice}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={p.vatRate} hint={p.vatHint}>
-                <select name="vatRate" defaultValue={String(s.vatRate)} className="input">
-                  {[0, 7, 10, 14, 20].map((v) => <option key={v} value={v}>{v === 0 ? p.noVat : `${v} %`}</option>)}
-                </select>
+                <div className="relative">
+                  <input name="vatRate" type="number" min={0} max={100} step="0.01" defaultValue={s.vatRate} inputMode="decimal" className="input pe-9 text-end" />
+                  <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-slate-500">%</span>
+                </div>
               </Field>
               <Field label={p.invoiceFooter}><input name="invoiceFooter" defaultValue={s.invoiceFooter} className="input" /></Field>
             </div>
