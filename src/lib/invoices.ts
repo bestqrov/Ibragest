@@ -11,7 +11,8 @@ import { Party } from "@/models/Party";
 import { Product } from "@/models/Product";
 import { Sale } from "@/models/Sale";
 
-export type BonRow = { id: string; saleNumber: string; date: string; total: number; count: number };
+export type BonItem = { name: string; reference: string; quantity: number; unitPrice: number; discount: number; lineTotal: number };
+export type BonRow = { id: string; saleNumber: string; date: string; total: number; count: number; items: BonItem[] };
 export type InvoiceRow = { id: string; number: string; date: string; clientId: string; clientName: string; total: number; bons: string[] };
 export type InvoiceView = InvoiceRow & {
   note: string; by: string;
@@ -25,7 +26,10 @@ export async function unbilledSales(clientId: string): Promise<BonRow[]> {
   await connectDB();
   const rows = await Sale.find({ clientId, status: "completed", kind: "sale", invoiceId: null, invoiceNumber: { $exists: false } },
     "saleNumber date total items").sort({ date: 1 }).limit(500).lean();
-  return rows.map((s) => ({ id: String(s._id), saleNumber: s.saleNumber ?? "", date: s.date.toISOString(), total: s.total, count: s.items.length }));
+  return rows.map((s) => ({
+    id: String(s._id), saleNumber: s.saleNumber ?? "", date: s.date.toISOString(), total: s.total, count: s.items.length,
+    items: s.items.map((i) => ({ name: i.name, reference: i.reference, quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0, lineTotal: i.lineTotal })),
+  }));
 }
 
 export type ManualLine = { productId: string; quantity: number; unitPrice: number; discount?: number };

@@ -47,6 +47,10 @@ export function InvoiceForm({ t, lang, clients, initialClient, initialBons, toda
     const q = Number(r.qty.replace(",", ".")), p = parseMoney(r.price), d = r.disc.trim() ? parseMoney(r.disc) : 0;
     return isValidQty(q) && p !== null && d !== null ? { productId: r.productId, quantity: q, unitPrice: p, discount: d } : null;
   };
+  const invoiceLines = [
+    ...bons.filter((b) => picked.has(b.id)).flatMap((b) => b.items.map((i) => ({ ...i, bon: b.saleNumber }))),
+    ...rows.flatMap((r) => { const l = parse(r); return l ? [{ name: r.name, reference: r.reference, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount, lineTotal: lineTotal(l), bon: "" }] : []; }),
+  ];
   const bonsTotal = bons.filter((b) => picked.has(b.id)).reduce((s, b) => s + b.total, 0);
   const linesTotal = rows.reduce((s, r) => { const l = parse(r); return l ? s + lineTotal(l) : s; }, 0);
 
@@ -125,6 +129,33 @@ export function InvoiceForm({ t, lang, clients, initialClient, initialBons, toda
                   })}
                 </tbody>
               </table>
+            )}
+          </section>
+          {/* Aperçu : tous les articles qui figureront sur la facture */}
+          <section className="card overflow-hidden">
+            <h2 className="flex items-center gap-2 border-b border-slate-100 px-4 pt-4 pb-3 font-bold"><FileText className="size-5 text-indigo-600" aria-hidden />Articles de la facture
+              <span className="ms-auto rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">{invoiceLines.length}</span></h2>
+            {!invoiceLines.length ? <p className="px-6 py-8 text-center text-slate-500">Cochez des bons ou ajoutez des articles.</p> : (
+              <div className="max-h-[26rem] overflow-auto">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
+                    <tr><th className="px-4 py-2.5 text-start">N°</th><th className="px-4 py-2.5 text-start">Désignation</th><th className="px-4 py-2.5 text-start">Bon</th><th className="px-4 py-2.5 text-end">Qté</th><th className="px-4 py-2.5 text-end">P.U.</th><th className="px-4 py-2.5 text-end">Remise</th><th className="px-4 py-2.5 text-end">Montant</th></tr>
+                  </thead>
+                  <tbody>
+                    {invoiceLines.map((l, k) => (
+                      <tr key={k} className="border-t border-slate-100">
+                        <td className="px-4 py-2 text-slate-500 tabular-nums">{k + 1}</td>
+                        <td className="px-4 py-2"><span className="font-medium">{l.name}</span>{l.reference && <span className="ms-2 text-xs text-slate-500">{l.reference}</span>}</td>
+                        <td className="px-4 py-2 text-xs">{l.bon ? <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-700">{l.bon}</span> : <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">ajouté</span>}</td>
+                        <td className="px-4 py-2 text-end tabular-nums">{l.quantity}</td>
+                        <td className="whitespace-nowrap px-4 py-2 text-end tabular-nums">{m(l.unitPrice)}</td>
+                        <td className="whitespace-nowrap px-4 py-2 text-end tabular-nums">{l.discount ? m(l.discount) : ""}</td>
+                        <td className="whitespace-nowrap px-4 py-2 text-end font-semibold tabular-nums">{m(l.lineTotal)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
         </div>
