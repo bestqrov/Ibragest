@@ -76,7 +76,7 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
               <dl className="grid shrink-0 grid-cols-[auto_auto] gap-x-[1.5em] gap-y-[0.35em] rounded-lg border border-slate-400 px-[1.3em] py-[0.9em]">
                 <dt className="text-slate-500">{isBL ? "N° BL" : title.includes("FACTURE") ? "N° Facture" : "N°"}</dt><dd className="text-end font-bold">{number}</dd>
                 <dt className="text-slate-500">Date</dt><dd className="text-end font-semibold">{date}</dd>
-                {reference && <><dt className="text-slate-500">Réf. ticket</dt><dd className="text-end font-semibold">{reference}</dd></>}
+                {reference && <><dt className="text-slate-500">{reference.includes(",") ? "Bons" : "Réf. ticket"}</dt><dd className="text-end font-semibold">{reference}</dd></>}
                 {payment && sale.by && <><dt className="text-slate-500">Caissier</dt><dd className="text-end font-semibold">{sale.by}</dd></>}
                 {isBL && <><dt className="text-slate-500">Articles</dt><dd className="text-end font-semibold">{qtyTotal}</dd></>}
               </dl>

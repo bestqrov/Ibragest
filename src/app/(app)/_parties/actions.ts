@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission, requireSession } from "@/lib/auth";
-import { recordPayment, redeemLoyalty, saveParty, type PartyErrors, type PartyKind, type PaymentErrors } from "@/lib/parties";
+import { deleteParty, recordPayment, redeemLoyalty, saveParty, type PartyErrors, type PartyKind, type PaymentErrors } from "@/lib/parties";
 
 const base = (k: PartyKind) => (k === "client" ? "/clients" : "/fournisseurs");
 const guard = (k: PartyKind) => requirePermission(k === "client" ? "manageClients" : "managePurchases");
@@ -49,5 +49,13 @@ export async function redeemLoyaltyAction(partyId: string) {
   const u = await requireSession();
   const r = await redeemLoyalty(u, partyId);
   revalidatePath(`/clients/${partyId}`);
+  return r;
+}
+
+/** Suppression depuis la caisse (menu « … » du client). */
+export async function deleteClientAction(id: string) {
+  await requirePermission("manageClients");
+  const r = await deleteParty("client", String(id));
+  if (r === "ok") revalidatePath("/clients");
   return r;
 }

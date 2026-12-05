@@ -214,3 +214,18 @@ export async function listDues(kind: PartyKind): Promise<DueRow[]> {
   }
   return out.sort((a, b) => a.due.localeCompare(b.due));
 }
+
+/** Supprimer un client ou fournisseur : seulement s'il n'a aucun document ni versement (sinon l'historique serait faussé). */
+export async function deleteParty(kind: PartyKind, id: string): Promise<"ok" | "notFound" | "used"> {
+  if (!Types.ObjectId.isValid(id)) return "notFound";
+  await connectDB();
+  const pid = new Types.ObjectId(id);
+  const p = await Party.findOne({ _id: pid, kind }, "balance openingBalance").lean();
+  if (!p) return "notFound";
+  const used = (await Payment.exists({ partyId: pid })) || (kind === "client" ? await Sale.exists({ clientId: pid }) : await Purchase.exists({ supplierId: pid }))
+    || (await mongoose.connection.db!.collection("invoices").findOne({ clientId: pid }, { projection: { _id: 1 } }))
+    || (await mongoose.connection.db!.collection("quotes").findOne({ clientId: pid }, { projection: { _id: 1 } }));
+  if (used || p.balance || p.openingBalance) return "used";
+  await Party.deleteOne({ _id: pid });
+  return "ok";
+}

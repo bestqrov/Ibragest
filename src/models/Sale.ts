@@ -34,6 +34,7 @@ const saleSchema = new Schema(
     },
     note: { type: String, default: "" },
     invoiceNumber: { type: String },
+    invoiceId: { type: Types.ObjectId, ref: "Invoice", default: null }, // facture groupée qui contient ce bon
     createdBy: { type: Types.ObjectId, ref: "User", required: true },
     createdByName: { type: String, default: "" },
     cancelledAt: Date,

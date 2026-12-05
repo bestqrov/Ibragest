@@ -22,7 +22,7 @@ export const MODULE_ACCESS: Partial<Record<ModuleKey, Permission | "admin">> = {
 
 /** Droit requis par chemin d'URL (pages hors barre comprises) : vérifié dans le layout pour chaque page. */
 const PATH_ACCESS: [string, Permission | "admin"][] = [
-  ["/caisse", "accessCaisse"], ["/ventes", "viewSales"], ["/reglements", "viewSales"], ["/clients", "manageClients"],
+  ["/caisse", "accessCaisse"], ["/ventes", "viewSales"], ["/factures", "viewSales"], ["/reglements", "viewSales"], ["/clients", "manageClients"],
   ["/articles", "viewProducts"], ["/etiquettes", "viewProducts"], ["/stock", "viewStock"], ["/inventaire", "viewStock"],
   ["/journal", "viewJournal"],
 ];

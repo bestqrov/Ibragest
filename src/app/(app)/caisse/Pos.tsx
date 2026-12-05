@@ -4,6 +4,8 @@ import {
   Check, ChevronDown, ChevronsLeft, ChevronsRight, Contact, Delete, FilePlus2, List, LogOut, Pause, Recycle, Search, Trash2, Wallet,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { deleteClientAction } from "../_parties/actions";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { fmt, type Dict, type Lang } from "@/i18n/dictionaries";
 import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
@@ -25,9 +27,9 @@ const PAD = "bg-[#3b2f6e] hover:bg-[#4a3b88] active:bg-[#5a49a3] text-white disa
 const EMPTY_DRAFT = { name: "", quantity: "1", purchasePrice: "", sellingPrice: "" };
 const DRAFT_INPUT = "h-8 w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 text-slate-900 placeholder:text-slate-400";
 
-export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canDiscount = false, canReturn = true, canEditProduct = false, canEditStock = false, canAddProduct, showCost, autoPrint, userName, defaultSearch = "barcode" }: {
+export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canDiscount = false, canReturn = true, canEditProduct = false, canEditStock = false, canClients = false, canSales = false, canAddProduct, showCost, autoPrint, userName, defaultSearch = "barcode" }: {
   t: Dict; lang: Lang; initialCatalog: PosProduct[]; clients: ClientOpt[]; families: string[]; initialHeld: HeldSummary[];
-  canEditPrice: boolean; canDiscount?: boolean; canReturn?: boolean; canEditProduct?: boolean; canEditStock?: boolean; canAddProduct: boolean; showCost: boolean; autoPrint: boolean; userName: string; defaultSearch?: "barcode" | "name";
+  canEditPrice: boolean; canDiscount?: boolean; canReturn?: boolean; canEditProduct?: boolean; canEditStock?: boolean; canClients?: boolean; canSales?: boolean; canAddProduct: boolean; showCost: boolean; autoPrint: boolean; userName: string; defaultSearch?: "barcode" | "name";
 }) {
   const c = t.caisse;
   const V = c.v;
@@ -60,6 +62,10 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [ctx, setCtx] = useState<{ p: PosProduct; x: number; y: number } | null>(null);
   const [fix, setFix] = useState<{ p: PosProduct; field: "price" | "stock"; value: string; err?: string } | null>(null);
   const [fixing, setFixing] = useState(false);
+  // Menu « … » du client (comme Gesfots) ; après « Ajouter », le nouveau client est choisi au retour sur la caisse
+  const router = useRouter();
+  const [clientMenu, setClientMenu] = useState(false);
+  const addingClient = useRef<Set<string> | null>(null);
   const [versement, setVersement] = useState("");
   const [held, setHeld] = useState(initialHeld);
   const [isReturn, setIsReturn] = useState(false);
@@ -255,6 +261,34 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   };
 
   const client = clients.find((x) => x.id === clientId);
+  useEffect(() => {
+    const onFocus = () => { if (addingClient.current) router.refresh(); };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [router]);
+  useEffect(() => {
+    const before = addingClient.current;
+    if (!before) return;
+    const added = clients.find((x) => !before.has(x.id));
+    if (added) { addingClient.current = null; changeClient(added.id); setMsg({ kind: "ok", text: `${added.name} ✓` }); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clients]);
+  const clientItems: { label: string; on: boolean; needClient: boolean; run: () => void; sep?: boolean }[] = [
+    { label: "Ajouter", on: canClients, needClient: false, run: () => { addingClient.current = new Set(clients.map((x) => x.id)); window.open("/clients/new", "_blank"); } },
+    { label: "Modifier", on: canClients, needClient: true, run: () => window.open(`/clients/${clientId}/edit`, "_blank") },
+    { label: "Supprimer", on: canClients, needClient: true, run: () => {
+      if (!client || !confirm(`Supprimer le client « ${client.name} » ?`)) return;
+      deleteClientAction(client.id).then((r) => {
+        if (r === "ok") { changeClient(""); setDoc("ticket"); router.refresh(); setMsg({ kind: "ok", text: "Client supprimé." }); }
+        else setMsg({ kind: "err", text: r === "used" ? "Impossible : ce client a des ventes, des versements ou un solde." : "Client introuvable." });
+      });
+    } },
+    { label: "Liste", on: canClients, needClient: false, sep: true, run: () => window.open("/clients", "_blank") },
+    { label: "Liste des bons", on: canSales, needClient: true, run: () => setShowDocs(true) },
+    { label: "Versements", on: canClients, needClient: true, sep: true, run: () => window.open(`/clients/${clientId}`, "_blank") },
+    { label: "Crée une facture", on: canSales, needClient: true, sep: true, run: () => window.open(`/factures/new?client=${clientId}`, "_blank") },
+    { label: "Liste des factures", on: canSales, needClient: true, run: () => window.open(`/factures?client=${clientId}`, "_blank") },
+  ];
   const clock = now ? now.toLocaleTimeString(lang === "ar" ? "ar-MA" : "fr-MA", { numberingSystem: "latn" }) : "";
   const dateStr = now ? now.toLocaleDateString(lang === "ar" ? "ar-MA" : "fr-MA", { numberingSystem: "latn" }) : "";
 
@@ -292,6 +326,23 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             </select>
             <Link href={clientId ? `/clients/${clientId}` : "/clients/new"} target="_blank" title={V.clientCard} aria-label={V.clientCard}
               className="grid size-9 place-items-center rounded-md border border-white/10 bg-white/5 hover:bg-white/10">…</Link>
+            {/* Menu « … » du client, comme dans Gesfots */}
+            {clientItems.some((x) => x.on) && <div className="relative" onKeyDown={(e) => { if (e.key === "Escape") { setClientMenu(false); focusScan(); } }}>
+              <button type="button" onClick={() => setClientMenu((o) => !o)} aria-haspopup="menu" aria-expanded={clientMenu} aria-label="Menu client" title="Menu client"
+                className="grid h-9 w-10 place-items-center rounded-md border border-white/10 bg-white/5 text-lg font-bold leading-none hover:bg-white/10">…</button>
+              {clientMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setClientMenu(false)} />
+                  <div role="menu" aria-label="Menu client" className="absolute start-0 top-full z-50 mt-1 flex min-w-52 flex-col rounded-lg border border-slate-200 bg-white p-1 text-sm text-slate-800 shadow-2xl">
+                    {clientItems.filter((x) => x.on).map((x, i) => (
+                      <button key={x.label} type="button" role="menuitem" autoFocus={i === 0} disabled={x.needClient && !clientId}
+                        onClick={() => { setClientMenu(false); x.run(); }}
+                        className={`rounded-md px-3 py-2 text-start hover:bg-blue-600 hover:text-white disabled:text-slate-400 disabled:hover:bg-transparent ${x.sep && i > 0 ? "mt-1 border-t border-slate-100 pt-2.5" : ""}`}>{x.label}</button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>}
             {/* Documents du client : seulement pour un client enregistré, pas pour le client comptoir */}
             {clientId && <div className="relative" onKeyDown={(e) => { if (e.key === "Escape") { setAskDoc(false); focusScan(); } }}>
               <button type="button" onClick={() => setAskDoc((o) => !o)} aria-haspopup="menu" aria-expanded={askDoc} title={V.docTitle}
