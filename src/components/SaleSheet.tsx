@@ -15,7 +15,7 @@ const SHEET: Record<SheetPaper, { cls: string; pad: string }> = {
 /** Document commercial pleine page (A4 ou A5) : facture, BL, avoir, devis ou bon de vente. En français, comme l'usage au Maroc. */
 export function SaleSheet({ t, sale, s, paper, copies, title, number, client, showLogo, reference, vat, words, payment, footer }: {
   t: Dict; sale: Sale; s: SettingsData; paper: SheetPaper; copies: number; title: string; number: string;
-  client?: { address?: string; phone?: string; taxIds?: string } | null; showLogo: boolean;
+  client?: { address?: string; phone?: string; taxIds?: string; ice?: string } | null; showLogo: boolean;
   reference?: string; vat?: boolean; words?: React.ReactNode; payment?: boolean; footer?: string;
 }) {
   const T = t.ticket;
@@ -27,11 +27,12 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
   const isBL = title.toUpperCase().includes("LIVRAISON");
   const sheet = SHEET[paper];
   const date = new Date(sale.date).toLocaleDateString("fr-MA", { timeZone: "Africa/Casablanca" });
-  const ids = [["RC", s.rc], ["ICE", s.ice], ["IF", s.ai], ["Patente", s.nis]].filter(([, v]) => v).map(([k, v]) => `${k} : ${v}`).join("  ·  ") || s.taxIds;
+  const ids2 = [["RC", s.rc], ["IF", s.ai], ["Patente", s.nis]].filter(([, v]) => v).map(([k, v]) => `${k} : ${v}`).join("  ·  ") || (s.ice ? "" : s.taxIds);
   const phones = s.phone.split(/[;/,]/).map((x) => x.trim()).filter(Boolean);
-  const th = "border-y-[2px] border-black px-[0.9em] py-[0.6em] font-bold uppercase tracking-wide text-[0.85em]";
-  const td = "px-[0.9em] py-[0.6em] border-b border-slate-300";
-  const row = "flex justify-between px-[1em] py-[0.55em]";
+  const th = "border border-black px-[0.7em] py-[0.55em] font-bold uppercase tracking-wide text-[0.85em]";
+  const td = "border border-black px-[0.7em] py-[0.5em]";
+  const tl = "border border-black px-[0.8em] py-[0.5em] text-start font-semibold";
+  const tv = "border border-black px-[0.8em] py-[0.5em] text-end tabular-nums whitespace-nowrap";
   return (
     <>
       <style>{`@page { size: ${paper} portrait; margin: 0 } @media print { body { background: #fff } }`}</style>
@@ -70,22 +71,22 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
                 <div className="mt-[0.2em] space-y-[0.1em] text-slate-600">
                   {client?.address && <div>{client.address}</div>}
                   {client?.phone && <div>Tél : {client.phone}</div>}
-                  {client?.taxIds && <div className="text-[0.9em]">{client.taxIds}</div>}
+                  {client?.taxIds && !client.ice && <div className="text-[0.9em]">{client.taxIds}</div>}
                 </div>
               </div>
-              <dl className="grid shrink-0 grid-cols-[auto_auto] gap-x-[1.5em] gap-y-[0.35em] rounded-lg border border-slate-400 px-[1.3em] py-[0.9em]">
-                <dt className="text-slate-500">{isBL ? "N° BL" : title.includes("FACTURE") ? "N° Facture" : "N°"}</dt><dd className="text-end font-bold">{number}</dd>
-                <dt className="text-slate-500">Date</dt><dd className="text-end font-semibold">{date}</dd>
-                {reference && <><dt className="text-slate-500">{reference.includes(",") ? "Bons" : "Réf. ticket"}</dt><dd className="text-end font-semibold">{reference}</dd></>}
-                {payment && sale.by && <><dt className="text-slate-500">Caissier</dt><dd className="text-end font-semibold">{sale.by}</dd></>}
-                {isBL && <><dt className="text-slate-500">Articles</dt><dd className="text-end font-semibold">{qtyTotal}</dd></>}
+              <dl className="grid shrink-0 grid-cols-[auto_auto] gap-x-[1em] gap-y-[0.3em]">
+                <dt className="text-slate-600">Date :</dt><dd className="font-semibold">{date}</dd>
+                {client?.ice && <><dt className="text-slate-600">ICE Client :</dt><dd className="font-semibold">{client.ice}</dd></>}
+                {reference && <><dt className="text-slate-600">{reference.includes(",") ? "Bons :" : "Réf. ticket :"}</dt><dd className="max-w-[16em] font-semibold">{reference}</dd></>}
+                {payment && sale.by && <><dt className="text-slate-600">Caissier :</dt><dd className="font-semibold">{sale.by}</dd></>}
+                {isBL && <><dt className="text-slate-600">Articles :</dt><dd className="font-semibold">{qtyTotal}</dd></>}
               </dl>
             </section>
 
             {/* Détail : en-tête coloré, colonne N° foncée, lignes aérées */}
-            <table className="w-full border-separate border-spacing-0">
+            <table className="w-full border-collapse border border-black">
               <thead>
-                <tr className="border-y-[2px] border-black">
+                <tr>
                   <th className={`${th} w-[3.2em] text-center`}>N°</th>
                   <th className={`${th} text-start`}>{T.designation}</th>
                   <th className={`${th} text-center`}>{T.qty}</th>
@@ -124,22 +125,24 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
                   </div>
                 )}
               </div>
-              <div className="w-[40%] shrink-0">
-                {vat && s.vatRate > 0 && (
-                  <>
-                    <div className={`${row} border-b border-slate-300`}><span className="text-slate-600">{T.ht}</span><span className="font-semibold tabular-nums">{m(ht)}</span></div>
-                    <div className={`${row} border-b border-slate-300`}><span className="text-slate-600">{T.vat} {s.vatRate} %</span><span className="font-semibold tabular-nums">{m(ttc - ht)}</span></div>
-                  </>
-                )}
-                <div className={`${row} border-y-[2px] border-black py-[0.6em] text-[1.25em] font-black`}><span>{vat ? T.ttc : "Total"}</span><span className="tabular-nums">{m(ttc)}</span></div>
-                {payment && !sale.isReturn && (
-                  <>
-                    <div className={`${row} border-b border-slate-300`}><span className="text-slate-600">Versement</span><span className="tabular-nums">{m(sale.payment.versement)}</span></div>
-                    {sale.payment.rendu > 0 && <div className={`${row} border-b border-slate-300`}><span className="text-slate-600">Rendu</span><span className="tabular-nums">{m(sale.payment.rendu)}</span></div>}
-                    {sale.payment.reste > 0 && <div className={`${row} font-bold text-red-700`}><span>Reste</span><span className="tabular-nums">{m(sale.payment.reste)}</span></div>}
-                  </>
-                )}
-              </div>
+              <table className="w-[42%] shrink-0 border-collapse border border-black">
+                <tbody>
+                  {vat && (
+                    <>
+                      <tr><th className={tl}>Total H.T</th><td className={tv}>{m(ht)}</td></tr>
+                      <tr><th className={tl}>TVA {s.vatRate} %</th><td className={tv}>{m(ttc - ht)}</td></tr>
+                    </>
+                  )}
+                  <tr className="text-[1.15em]"><th className={`${tl} font-black`}>{vat ? "Total TTC" : "Total"}</th><td className={`${tv} font-black`}>{m(ttc)}</td></tr>
+                  {payment && !sale.isReturn && (
+                    <>
+                      <tr><th className={tl}>Versement</th><td className={tv}>{m(sale.payment.versement)}</td></tr>
+                      {sale.payment.rendu > 0 && <tr><th className={tl}>Rendu</th><td className={tv}>{m(sale.payment.rendu)}</td></tr>}
+                      {sale.payment.reste > 0 && <tr><th className={`${tl} font-bold`}>Reste</th><td className={`${tv} font-bold`}>{m(sale.payment.reste)}</td></tr>}
+                    </>
+                  )}
+                </tbody>
+              </table>
             </section>
 
             {/* Signatures : BL = livreur + réception client ; autres = cachet */}
@@ -147,8 +150,8 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
               <section className="mt-auto flex break-inside-avoid justify-between gap-[2em] pt-[1em]">
                 {isBL
                   ? ["Signature du livreur", "Reçu par (nom, signature)"].map((l) => (
-                    <div key={l} className="h-[7em] flex-1 border-t-2 pt-[0.4em] text-[0.9em] text-slate-600 border-black">{l}</div>))
-                  : <div className="ms-auto h-[7em] w-[40%] border-t-2 pt-[0.4em] text-[0.9em] text-slate-600 border-black">{T.signature}</div>}
+                    <div key={l} className="h-[7em] flex-1 pt-[0.4em] text-[0.9em] font-semibold text-slate-700">{l}</div>))
+                  : <div className="ms-auto h-[7em] w-[40%] pt-[0.4em] text-center text-[0.9em] font-semibold text-slate-700">{T.signature}</div>}
               </section>
             )}
             {footer && <p className={`${payment ? "mt-auto" : ""} text-center text-[0.9em] text-slate-500`}>{footer}</p>}
@@ -158,9 +161,11 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
           <footer className={`shrink-0 pb-[1.6em] ${sheet.pad}`}>
             <div className="flex flex-col items-center gap-[0.15em] border-t border-black pt-[0.7em] text-center text-[0.85em] text-slate-700">
               <div className="font-bold uppercase tracking-wide text-black">{s.companyName}</div>
-              {s.address && <div>{s.address}</div>}
-              {(phones.length > 0 || s.email) && <div dir="ltr">{[...phones.map((p) => `Tél ${p}`), s.email].filter(Boolean).join("  ·  ")}</div>}
-              {ids && <div className="text-slate-500">{ids}</div>}
+              {s.ice && <div><strong>ICE :</strong> {s.ice}</div>}
+              {s.address && <div><strong>Adresse :</strong> {s.address}</div>}
+              {phones.length > 0 && <div dir="ltr"><strong>Téléphone :</strong> {phones.join(" / ")}</div>}
+              {s.email && <div dir="ltr"><strong>Email :</strong> {s.email}</div>}
+              {ids2 && <div className="text-slate-500">{ids2}</div>}
             </div>
           </footer>
         </article>
