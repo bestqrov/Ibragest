@@ -51,9 +51,9 @@ export default async function Dashboard() {
             </div>
           </div>
 
-          <div className="relative mx-auto grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="relative mx-auto flex w-full max-w-4xl flex-wrap justify-center gap-3">
             {tiles.filter((x) => x.show).map((x) => (
-              <Link key={x.href} href={x.href} className={`group overflow-hidden rounded-xl text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg ${x.bg}`}>
+              <Link key={x.href} href={x.href} className={`group w-[calc(50%-0.375rem)] overflow-hidden rounded-xl text-white shadow-md sm:w-[calc((100%-1.5rem)/3)] lg:w-[calc((100%-3rem)/5)] transition hover:-translate-y-0.5 hover:shadow-lg ${x.bg}`}>
                 <div className="bg-black/15 py-1.5 text-center text-sm font-semibold">{x.label}</div>
                 <div className="flex items-center justify-between gap-2 px-4 py-3">
                   <x.icon className="size-9 opacity-90" strokeWidth={1.6} aria-hidden />
