@@ -25,7 +25,7 @@ export default async function SalePage({ params, searchParams }: { params: Promi
           <a href={`/facture/${sale.id}`} target="_blank" className="btn">{t.ticket.printInvoice}</a>
           <a href={`/facture/${sale.id}?type=bl`} target="_blank" className="btn">{t.ticket.printBL}</a>
         </>}
-        {user.role === "admin" && sale.status === "completed" && (
+        {user.permissions.cancelSales && sale.status === "completed" && (
           <form action={cancelSaleAction.bind(null, sale.id)}><ConfirmSubmit message={s.cancelConfirm} className="btn text-red-700">{s.cancel}</ConfirmSubmit></form>
         )}
       </Topbar>

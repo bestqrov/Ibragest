@@ -14,10 +14,23 @@ export const TOP_BAR: ModuleKey[] = ["articles", "ventes", "achats", "clients", 
 
 /** Droit requis pour voir chaque module (absent = tout utilisateur connecté). */
 export const MODULE_ACCESS: Partial<Record<ModuleKey, Permission | "admin">> = {
+  caisse: "accessCaisse", ventes: "viewSales", clients: "manageClients", articles: "viewProducts", stock: "viewStock",
   achats: "managePurchases", fournisseurs: "managePurchases", depenses: "manageExpenses",
-  "entree-stock": "manageStock", "sortie-stock": "manageStock", journal: "viewStatistics", statistiques: "viewStatistics",
+  "entree-stock": "manageStock", "sortie-stock": "manageStock", journal: "viewJournal", statistiques: "viewStatistics",
   utilisateurs: "admin", parametres: "admin",
 };
+
+/** Droit requis par chemin d'URL (pages hors barre comprises) : vérifié dans le layout pour chaque page. */
+const PATH_ACCESS: [string, Permission | "admin"][] = [
+  ["/caisse", "accessCaisse"], ["/ventes", "viewSales"], ["/reglements", "viewSales"], ["/clients", "manageClients"],
+  ["/articles", "viewProducts"], ["/etiquettes", "viewProducts"], ["/stock", "viewStock"], ["/inventaire", "viewStock"],
+  ["/journal", "viewJournal"],
+];
+export function pathAllowed(path: string, role: "admin" | "user", perms: Record<Permission, boolean>) {
+  if (role === "admin") return true;
+  const hit = PATH_ACCESS.find(([p]) => path === p || path.startsWith(p + "/"));
+  return !hit || (hit[1] !== "admin" && perms[hit[1]]);
+}
 
 export function visibleModules(role: "admin" | "user", perms: Record<Permission, boolean>) {
   const ok = (m: ModuleKey) => {

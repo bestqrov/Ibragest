@@ -1,15 +1,17 @@
 import { TopNav } from "@/components/TopNav";
 import { Footer } from "@/components/Footer";
-import { TOP_BAR, visibleModules } from "@/components/nav";
+import { pathAllowed, TOP_BAR, visibleModules } from "@/components/nav";
 import { requireSession } from "@/lib/auth";
 import { getDict } from "@/i18n/server";
 import { getSettings } from "@/lib/settings";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { autoBackupIfDue } from "@/lib/backup";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireSession();
+  if (!pathAllowed((await headers()).get("x-pathname") ?? "/", user.role, user.permissions)) redirect("/interdit");
   after(autoBackupIfDue); // sauvegarde automatique quotidienne, sans ralentir la page
   const [{ lang, t }, settings] = await Promise.all([getDict(), getSettings()]);
   const allowed = new Set(visibleModules(user.role, user.permissions).flatMap((g) => g.items));

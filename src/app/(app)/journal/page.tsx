@@ -16,7 +16,7 @@ const COLORS: Record<JournalType, string> = {
 };
 
 export default async function JournalPage({ searchParams }: { searchParams: Promise<SP> }) {
-  await requirePermission("viewStatistics");
+  await requirePermission("viewJournal");
   const sp = await searchParams;
   const { lang, t } = await getDict();
   const J = t.journal;

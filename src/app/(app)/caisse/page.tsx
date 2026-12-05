@@ -14,7 +14,7 @@ export default async function CaissePage() {
   ]);
   return (
     <Pos key={lang} t={t} lang={lang} initialCatalog={catalog} clients={clients} families={families} initialHeld={held}
-      canEditPrice={user.permissions.editPrice} canAddProduct={user.permissions.manageProducts} showCost={withCost}
+      canEditPrice={user.permissions.editPrice} canDiscount={user.permissions.giveDiscount} canReturn={user.permissions.makeReturn} canAddProduct={user.permissions.manageProducts} showCost={withCost}
       autoPrint={settings.autoPrintTicket} defaultSearch={settings.defaultSearch} userName={user.fullName || user.username} />
   );
 }

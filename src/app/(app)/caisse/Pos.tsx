@@ -25,9 +25,9 @@ const PAD = "bg-[#3b2f6e] hover:bg-[#4a3b88] active:bg-[#5a49a3] text-white disa
 const EMPTY_DRAFT = { name: "", quantity: "1", purchasePrice: "", sellingPrice: "" };
 const DRAFT_INPUT = "h-8 w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 text-slate-900 placeholder:text-slate-400";
 
-export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canAddProduct, showCost, autoPrint, userName, defaultSearch = "barcode" }: {
+export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canDiscount = false, canReturn = true, canAddProduct, showCost, autoPrint, userName, defaultSearch = "barcode" }: {
   t: Dict; lang: Lang; initialCatalog: PosProduct[]; clients: ClientOpt[]; families: string[]; initialHeld: HeldSummary[];
-  canEditPrice: boolean; canAddProduct: boolean; showCost: boolean; autoPrint: boolean; userName: string; defaultSearch?: "barcode" | "name";
+  canEditPrice: boolean; canDiscount?: boolean; canReturn?: boolean; canAddProduct: boolean; showCost: boolean; autoPrint: boolean; userName: string; defaultSearch?: "barcode" | "name";
 }) {
   const c = t.caisse;
   const V = c.v;
@@ -175,7 +175,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     setLines(lines.map((l, i) => (i === sel ? { ...l, unitPrice: v } : l))); setPad(""); setMsg(null); setEdit(null); focusScan();
   };
   const applyDiscount = () => {
-    if (!canEditPrice) return setMsg({ kind: "err", text: c.err.priceLocked });
+    if (!canDiscount) return setMsg({ kind: "err", text: c.err.priceLocked });
     if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
     if (!pad && !edit) return ask("remise");
     const v = pad ? parseMoney(pad) : 0;
@@ -307,9 +307,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                 </>
               )}
             </div>}
-            <label title={V.retourHint} className={`flex h-9 items-center gap-1.5 rounded-md px-2 text-sm ${isReturn ? "bg-amber-500/20 text-amber-300" : "text-slate-300"}`}>
+            {canReturn && <label title={V.retourHint} className={`flex h-9 items-center gap-1.5 rounded-md px-2 text-sm ${isReturn ? "bg-amber-500/20 text-amber-300" : "text-slate-300"}`}>
               <input type="checkbox" checked={isReturn} onChange={(e) => setIsReturn(e.target.checked)} className="size-4" />{V.retour}
-            </label>
+            </label>}
           </div>
         </div>
       </header>
@@ -387,7 +387,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           <button type="button" onClick={pause} disabled={!lines.length || pending || isReturn} aria-label={c.pause} title={c.pause} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Pause className="size-10" fill="currentColor" aria-hidden /></button>
           <button type="button" onClick={() => setSel((s) => Math.min(lines.length - 1, s + 1))} disabled={!lines.length} aria-label={c.down} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsRight className="size-10 rtl:rotate-180" aria-hidden /></button>
           <button type="button" onClick={removeSel} disabled={sel < 0} aria-label={c.del} title={c.del} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Trash2 className="size-8" aria-hidden /></button>
-          <button type="button" onClick={applyDiscount} disabled={!canEditPrice || sel < 0} title={V.remiseHint} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-sm font-bold ${PAD}`}>{V.remise}</button>
+          <button type="button" onClick={applyDiscount} disabled={!canDiscount || sel < 0} title={V.remiseHint} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-sm font-bold ${PAD}`}>{V.remise}</button>
           <button type="button" onClick={() => { reset(); setMsg(null); }} disabled={!lines.length && !heldId} aria-label={V.clearCart} title={V.clearCart}
             className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Recycle className="size-8" aria-hidden /></button>
           <output className="col-span-3 mt-1 flex h-[clamp(2.25rem,4.5vh,2.75rem)] items-center justify-end rounded-lg bg-black/40 px-3 font-mono text-2xl text-green-300" dir="ltr" aria-live="polite">{pad || "0"}</output>

@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { Types } from "mongoose";
 import { connectDB } from "./db";
 import { PERMISSIONS, User, type Permission } from "@/models/User";
+import { resolvePermissions } from "./permissions";
 
 export type UserRow = { id: string; username: string; fullName: string; role: "admin" | "user"; active: boolean; permissions: Record<Permission, boolean> };
 export type UserErrors = Partial<Record<"username" | "password" | "role", "required" | "duplicate" | "short" | "usernameRule" | "lastAdmin">>;
@@ -11,7 +12,7 @@ export async function listUsers(): Promise<UserRow[]> {
   await connectDB();
   return (await User.find().sort({ username: 1 }).lean()).map((u) => ({
     id: String(u._id), username: u.username, fullName: u.fullName ?? "", role: u.role === "admin" ? "admin" : "user", active: u.active,
-    permissions: Object.fromEntries(PERMISSIONS.map((p) => [p, Boolean(u.permissions?.[p])])) as Record<Permission, boolean>,
+    permissions: resolvePermissions(u.permissions as Partial<Record<Permission, boolean>>),
   }));
 }
 

@@ -6,7 +6,7 @@ import { requirePermission, requireSession } from "@/lib/auth";
 import { recordPayment, redeemLoyalty, saveParty, type PartyErrors, type PartyKind, type PaymentErrors } from "@/lib/parties";
 
 const base = (k: PartyKind) => (k === "client" ? "/clients" : "/fournisseurs");
-const guard = (k: PartyKind) => (k === "client" ? requireSession() : requirePermission("managePurchases"));
+const guard = (k: PartyKind) => requirePermission(k === "client" ? "manageClients" : "managePurchases");
 
 export type PartyFormState = { errors?: PartyErrors; server?: boolean } | undefined;
 export type PaymentFormState = { errors?: PaymentErrors; server?: boolean; ok?: string } | undefined;

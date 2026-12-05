@@ -104,9 +104,14 @@ export const modulesFr = {
     passwordHint: "Laisser vide pour ne pas changer.", role: "Rôle", admin: "Administrateur", user: "Utilisateur", active: "Compte actif",
     permissions: "Permissions", adminAll: "L'administrateur a toutes les permissions.",
     perm: {
-      editPrice: "Modifier le prix à la caisse", viewPurchasePrices: "Voir les prix d'achat et marges", manageProducts: "Créer / modifier les articles",
-      manageStock: "Entrées / sorties de stock", managePurchases: "Achats et fournisseurs", manageExpenses: "Dépenses", viewStatistics: "Statistiques",
+      accessCaisse: "Accès à la caisse", editPrice: "Modifier le prix à la caisse", giveDiscount: "Accorder une remise", makeReturn: "Faire un retour client",
+      viewSales: "Voir les ventes, factures et règlements", cancelSales: "Annuler une vente", manageClients: "Clients (liste, fiche, versements)",
+      viewProducts: "Voir la liste des articles", manageProducts: "Créer / modifier les articles", viewPurchasePrices: "Voir les prix d'achat et marges",
+      viewStock: "Voir le stock et l'inventaire", manageStock: "Entrées / sorties de stock",
+      managePurchases: "Achats et fournisseurs", manageExpenses: "Dépenses", viewJournal: "Journal des opérations", viewStatistics: "Statistiques",
     },
+    permGroups: { caisse: "Caisse", ventes: "Ventes et clients", articles: "Articles et stock", gestion: "Gestion" },
+    menuHint: "Le menu du haut et le tableau de bord n'affichent que les modules cochés.", checkAll: "Tout cocher", uncheckAll: "Tout décocher",
   },
   settings: {
     title: "Paramètres", company: "Société (en-tête des tickets)", companyName: "Raison sociale", activity: "Activité", address: "Adresse",
@@ -242,9 +247,14 @@ export const modulesAr: typeof modulesFr = {
     passwordHint: "اتركها فارغة لعدم التغيير.", role: "الدور", admin: "مدير", user: "مستخدم", active: "حساب نشط",
     permissions: "الصلاحيات", adminAll: "المدير لديه جميع الصلاحيات.",
     perm: {
-      editPrice: "تعديل الثمن في الصندوق", viewPurchasePrices: "رؤية أثمنة الشراء والهوامش", manageProducts: "إنشاء / تعديل المنتجات",
-      manageStock: "إدخال / إخراج المخزون", managePurchases: "المشتريات والموردون", manageExpenses: "المصاريف", viewStatistics: "الإحصائيات",
+      accessCaisse: "الدخول إلى الصندوق", editPrice: "تعديل الثمن في الصندوق", giveDiscount: "منح تخفيض", makeReturn: "إرجاع من زبون",
+      viewSales: "رؤية المبيعات والفواتير والتسديدات", cancelSales: "إلغاء بيع", manageClients: "الزبناء (اللائحة، البطاقة، الدفعات)",
+      viewProducts: "رؤية لائحة المنتجات", manageProducts: "إنشاء / تعديل المنتجات", viewPurchasePrices: "رؤية أثمنة الشراء والأرباح",
+      viewStock: "رؤية المخزون والجرد", manageStock: "إدخال / إخراج المخزون",
+      managePurchases: "المشتريات والموردون", manageExpenses: "المصاريف", viewJournal: "سجل العمليات", viewStatistics: "الإحصائيات",
     },
+    permGroups: { caisse: "الصندوق", ventes: "المبيعات والزبناء", articles: "المنتجات والمخزون", gestion: "التسيير" },
+    menuHint: "القائمة العلوية ولوحة القيادة لا تعرض إلا الوحدات المختارة.", checkAll: "تحديد الكل", uncheckAll: "إلغاء الكل",
   },
   settings: {
     title: "الإعدادات", company: "الشركة (رأس التيكي)", companyName: "الاسم التجاري", activity: "النشاط", address: "العنوان",

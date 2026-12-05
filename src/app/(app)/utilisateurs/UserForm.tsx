@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { Field, Notice } from "@/components/ui";
 import type { Dict } from "@/i18n/dictionaries";
 import type { UserRow } from "@/lib/users";
-import { PERMISSIONS } from "@/lib/permissions";
+import { PERMISSION_GROUPS } from "@/lib/permissions";
 import { saveUserAction } from "./actions";
 
 export function UserForm({ t, user }: { t: Dict; user: UserRow | null }) {
@@ -33,13 +33,33 @@ export function UserForm({ t, user }: { t: Dict; user: UserRow | null }) {
         </Field>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={user?.active ?? true} className="size-4" /> {u.active}</label>
-      <fieldset className="flex flex-col gap-2 rounded-lg border border-slate-200 p-4">
+      <fieldset className="flex flex-col gap-3 rounded-lg border border-slate-200 p-4">
         <legend className="px-1 text-sm font-semibold">{u.permissions}</legend>
-        {role === "admin" ? <p className="text-sm text-slate-500">{u.adminAll}</p> : PERMISSIONS.map((p) => (
-          <label key={p} className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="perm" value={p} defaultChecked={user?.permissions[p]} className="size-4" /> {u.perm[p]}
-          </label>
-        ))}
+        {role === "admin" ? <p className="text-sm text-slate-500">{u.adminAll}</p> : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-slate-500">{u.menuHint}</p>
+              <div className="flex gap-1.5">
+                <button type="button" className="btn h-8 px-3 text-xs" onClick={(ev) => ev.currentTarget.form?.querySelectorAll<HTMLInputElement>('input[name="perm"]').forEach((x) => { x.checked = true; })}>{u.checkAll}</button>
+                <button type="button" className="btn h-8 px-3 text-xs" onClick={(ev) => ev.currentTarget.form?.querySelectorAll<HTMLInputElement>('input[name="perm"]').forEach((x) => { x.checked = false; })}>{u.uncheckAll}</button>
+              </div>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              {PERMISSION_GROUPS.map((g) => (
+                <div key={g.key} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                  <div className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">{u.permGroups[g.key]}</div>
+                  <div className="flex flex-col gap-1.5">
+                    {g.perms.map((p) => (
+                      <label key={p} className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="perm" value={p} defaultChecked={user ? user.permissions[p] : false} className="size-4 accent-blue-600" /> {u.perm[p]}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </fieldset>
       <div className="flex justify-end gap-2">
         {user && <Link href="/utilisateurs" className="btn">{t.common.cancel}</Link>}

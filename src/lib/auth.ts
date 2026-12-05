@@ -5,6 +5,7 @@ import { cache } from "react";
 import { connectDB } from "./db";
 import { SESSION_COOKIE, verifySession } from "./session";
 import { PERMISSIONS, User, type Permission } from "@/models/User";
+import { resolvePermissions } from "./permissions";
 
 export type CurrentUser = {
   id: string; username: string; fullName: string; role: "admin" | "user";
@@ -23,9 +24,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const u = await User.findById(s.uid).lean();
   if (!u || !u.active) return null;
   const isAdmin = u.role === "admin";
-  const permissions = Object.fromEntries(
-    PERMISSIONS.map((p) => [p, isAdmin || Boolean(u.permissions?.[p])]),
-  ) as Record<Permission, boolean>;
+  const own = resolvePermissions(u.permissions as Partial<Record<Permission, boolean>>);
+  const permissions = Object.fromEntries(PERMISSIONS.map((p) => [p, isAdmin || own[p]])) as Record<Permission, boolean>;
   return { id: String(u._id), username: u.username, fullName: u.fullName ?? "", role: isAdmin ? "admin" : "user", permissions };
 });
 

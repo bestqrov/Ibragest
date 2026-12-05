@@ -13,20 +13,20 @@ export default async function Dashboard() {
   const admin = user.role === "admin";
   type Item = { href: string; label: string; icon: LucideIcon; bg: string; show: boolean };
   const tiles: (Item & { value: number })[] = [
-    { href: "/clients", label: t.modules.clients, icon: Users, bg: "bg-gradient-to-br from-rose-500 to-red-600", value: d.counts.clients, show: true },
+    { href: "/clients", label: t.modules.clients, icon: Users, bg: "bg-gradient-to-br from-rose-500 to-red-600", value: d.counts.clients, show: P.manageClients },
     { href: "/fournisseurs", label: t.modules.fournisseurs, icon: Truck, bg: "bg-gradient-to-br from-orange-400 to-orange-600", value: d.counts.suppliers, show: P.managePurchases },
-    { href: "/ventes", label: t.modules.ventes, icon: ShoppingCart, bg: "bg-gradient-to-br from-emerald-500 to-green-700", value: d.counts.sales, show: true },
+    { href: "/ventes", label: t.modules.ventes, icon: ShoppingCart, bg: "bg-gradient-to-br from-emerald-500 to-green-700", value: d.counts.sales, show: P.viewSales },
     { href: "/achats", label: t.modules.achats, icon: CreditCard, bg: "bg-gradient-to-br from-blue-500 to-blue-700", value: d.counts.purchases, show: P.managePurchases },
-    { href: "/articles", label: t.modules.articles, icon: Barcode, bg: "bg-gradient-to-br from-violet-500 to-purple-700", value: d.counts.products, show: true },
+    { href: "/articles", label: t.modules.articles, icon: Barcode, bg: "bg-gradient-to-br from-violet-500 to-purple-700", value: d.counts.products, show: P.viewProducts },
   ];
   const bubbles: Item[] = [
-    { href: "/caisse", label: D.sale, icon: ShoppingCart, bg: "bg-gradient-to-br from-violet-400 to-violet-600", show: true },
+    { href: "/caisse", label: D.sale, icon: ShoppingCart, bg: "bg-gradient-to-br from-violet-400 to-violet-600", show: P.accessCaisse },
     { href: "/achats/new", label: t.modules.achats, icon: Store, bg: "bg-gradient-to-br from-amber-400 to-orange-500", show: P.managePurchases },
     { href: "/depenses", label: D.expense, icon: Landmark, bg: "bg-gradient-to-br from-fuchsia-700 to-purple-900", show: P.manageExpenses },
     { href: "/parametres", label: t.modules.parametres, icon: Settings, bg: "bg-gradient-to-br from-orange-500 to-red-500", show: admin },
     { href: "/sortie-stock", label: t.modules["sortie-stock"], icon: Upload, bg: "bg-gradient-to-br from-rose-400 to-red-600", show: P.manageStock },
     { href: "/entree-stock", label: t.modules["entree-stock"], icon: Download, bg: "bg-gradient-to-br from-teal-400 to-teal-600", show: P.manageStock },
-    { href: "/ventes", label: D.cash, icon: MonitorSmartphone, bg: "bg-gradient-to-br from-yellow-400 to-amber-500", show: true },
+    { href: "/ventes", label: D.cash, icon: MonitorSmartphone, bg: "bg-gradient-to-br from-yellow-400 to-amber-500", show: P.viewSales },
     { href: "/statistiques", label: t.modules.statistiques, icon: LineChart, bg: "bg-gradient-to-br from-yellow-400 to-orange-400", show: P.viewStatistics },
   ];
 

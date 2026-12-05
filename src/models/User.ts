@@ -15,6 +15,10 @@ const userSchema = new Schema(
       managePurchases: { type: Boolean, default: false },
       manageExpenses: { type: Boolean, default: false },
       viewStatistics: { type: Boolean, default: false },
+      // Sans valeur par défaut : un compte ancien garde ses accès (voir resolvePermissions).
+      accessCaisse: { type: Boolean }, giveDiscount: { type: Boolean }, makeReturn: { type: Boolean },
+      viewSales: { type: Boolean }, cancelSales: { type: Boolean }, manageClients: { type: Boolean },
+      viewProducts: { type: Boolean }, viewStock: { type: Boolean }, viewJournal: { type: Boolean },
     },
   },
   { timestamps: true },

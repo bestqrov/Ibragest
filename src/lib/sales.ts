@@ -25,7 +25,7 @@ export type CartLineInput = { productId: string; quantity: number; unitPrice: nu
 export type HeldSummary = { id: string; date: string; total: number; count: number; clientName: string; by: string };
 export type SaleError =
   | "empty" | "invalidLine" | "productNotFound" | "insufficientPayment" | "invalidPayment"
-  | "clientRequired" | "overLimit" | "clientNotFound" | "priceLocked" | "insufficientStock" | "notFound" | "alreadyCancelled" | "server";
+  | "forbidden" | "clientRequired" | "overLimit" | "clientNotFound" | "priceLocked" | "insufficientStock" | "notFound" | "alreadyCancelled" | "server";
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 type ProductLean = {
@@ -103,7 +103,7 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
     if (!l.productId) {
       const name = l.name!.trim(), discount = l.discount ?? 0;
       const known = heldDoc?.items.find((i) => !i.productId && i.name === name && i.unitPrice === l.unitPrice);
-      if ((!user.permissions.manageProducts && !known) || (discount > 0 && !user.permissions.editPrice)) return { error: "priceLocked" as const };
+      if ((!user.permissions.manageProducts && !known) || (discount > 0 && !user.permissions.giveDiscount)) return { error: "priceLocked" as const };
       items.push({
         productId: null, reference: "", name, quantity: l.quantity, unitPrice: l.unitPrice, discount,
         unitCost: known ? known.unitCost ?? 0 : l.unitCost ?? 0, lineTotal: lineTotal({ ...l, discount }),
@@ -114,7 +114,7 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
     if (!p) return { error: "productNotFound" as const };
     const discount = l.discount ?? 0;
     // Prix autorisé sans permission : prix du type de tarif du client, sinon prix de vente.
-    if ((l.unitPrice !== tariffPrice(p, priceTypeId) || discount > 0) && !user.permissions.editPrice) return { error: "priceLocked" as const };
+    if ((l.unitPrice !== tariffPrice(p, priceTypeId) && !user.permissions.editPrice) || (discount > 0 && !user.permissions.giveDiscount)) return { error: "priceLocked" as const };
     items.push({
       productId: p._id, reference: p.reference, name: p.name, quantity: l.quantity,
       unitPrice: l.unitPrice, discount, unitCost: p.purchasePrice ?? 0, lineTotal: lineTotal({ ...l, discount }),
@@ -203,6 +203,7 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
     rendu: existing.payment?.rendu ?? 0, reste: existing.payment?.reste ?? 0,
   };
 
+  if (!user.permissions.accessCaisse || (input.mode === "return" && !user.permissions.makeReturn)) return { error: "forbidden" };
   const settings = await getSettings();
   let result: CheckoutResult = { error: "server" };
   try {
