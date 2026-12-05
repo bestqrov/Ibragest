@@ -286,7 +286,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           <div className="flex flex-wrap items-center justify-end gap-2">
             <label htmlFor="client" className="text-xs text-slate-400">{c.client}</label>
             <select id="client" value={clientId} onChange={(e) => { changeClient(e.target.value); if (e.target.value) setAskDoc(true); else setDoc("ticket"); }}
-              className="h-9 w-40 sm:w-56 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:text-slate-900">
+              className="h-9 w-40 sm:w-56 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:bg-white [&>option]:text-slate-900">
               <option value="">{c.counter}</option>
               {clients.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.code}){x.balance > 0 ? ` — ${money(x.balance)}` : ""}</option>)}
             </select>
@@ -336,13 +336,13 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             <input ref={listRef} autoFocus={defaultSearch === "name"} value={q} onChange={(e) => setQ(e.target.value)} placeholder={V.search} aria-label={V.search}
               className="h-9 min-w-0 flex-1 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white placeholder:text-slate-500" />
             <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label={V.byName}
-              className="h-9 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:text-slate-900">
+              className="h-9 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:bg-white [&>option]:text-slate-900">
               <option value="name">{V.byName}</option><option value="reference">{V.byRef}</option><option value="price">{V.byPrice}</option><option value="stock">{V.byStock}</option>
             </select>
           </div>
           <div className="flex items-center gap-2">
             <select value={family} onChange={(e) => setFamily(e.target.value)} aria-label={V.allProducts}
-              className="h-9 min-w-0 flex-1 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:text-slate-900">
+              className="h-9 min-w-0 flex-1 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:bg-white [&>option]:text-slate-900">
               <option value="">{V.allProducts}</option>
               {families.map((f) => <option key={f} value={f}>{f}</option>)}
             </select>
