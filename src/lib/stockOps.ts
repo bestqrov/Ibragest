@@ -100,3 +100,31 @@ export async function stockOverview(f: { q?: string; filter?: string; page?: num
     valueCost: Math.round(agg[0]?.cost ?? 0), valueRetail: Math.round(agg[0]?.retail ?? 0), alertCount: agg[0]?.alert ?? 0, outCount: agg[0]?.out ?? 0,
   };
 }
+
+/**
+ * Correction rapide depuis la caisse (clic droit sur un article) : nouveau prix de vente et/ou nouveau stock.
+ * Le stock est ramené à la valeur saisie par une entrée ou une sortie tracée « Correction caisse ».
+ */
+export async function quickEditProduct(user: CurrentUser, id: string, input: { sellingPrice?: number; quantity?: number }):
+  Promise<{ unitPrice: number; available: number } | { error: "notFound" | "invalid" | "notTracked" }> {
+  if (!Types.ObjectId.isValid(id)) return { error: "notFound" };
+  const { sellingPrice, quantity } = input;
+  if (sellingPrice !== undefined && (!Number.isInteger(sellingPrice) || sellingPrice < 0)) return { error: "invalid" };
+  if (quantity !== undefined && (!Number.isFinite(quantity) || Math.abs(quantity) > 1e6 || Math.round(quantity * 1000) !== quantity * 1000)) return { error: "invalid" };
+  await connectDB();
+  const p = await Product.findById(id, "sellingPrice quantity stockManagementEnabled").lean();
+  if (!p) return { error: "notFound" };
+  if (quantity !== undefined && !p.stockManagementEnabled) return { error: "notTracked" };
+  await mongoose.connection.transaction(async (session) => {
+    if (sellingPrice !== undefined && sellingPrice !== p.sellingPrice) await Product.updateOne({ _id: id }, { $set: { sellingPrice } }, { session });
+    const delta = quantity === undefined ? 0 : Math.round((quantity - (p.quantity ?? 0)) * 1000) / 1000;
+    if (delta) {
+      const dir = delta > 0 ? "entry" : "exit";
+      const number = await nextNumber(`stock-${dir}`, dir === "entry" ? "ES-" : "SS-", session);
+      await applyStock([{ productId: new Types.ObjectId(id), delta, type: dir, reason: "Correction caisse", note: "", docNumber: number }],
+        { session, allowNegative: true, userId: user.id });
+    }
+  });
+  const after = await Product.findById(id, "sellingPrice quantity").lean();
+  return { unitPrice: after?.sellingPrice ?? 0, available: after?.quantity ?? 0 };
+}

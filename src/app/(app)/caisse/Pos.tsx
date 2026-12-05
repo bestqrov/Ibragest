@@ -10,7 +10,7 @@ import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import { grossTotal, isValidQty, lineTotal, saleTotal } from "@/lib/saleCalc";
 import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
-  catalogAction, checkoutAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, searchAction,
+  catalogAction, checkoutAction, quickEditAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, searchAction,
 } from "./actions";
 import { ClientDocs, DOCS, docUrl, type DocType } from "./ClientDocs";
 
@@ -25,9 +25,9 @@ const PAD = "bg-[#3b2f6e] hover:bg-[#4a3b88] active:bg-[#5a49a3] text-white disa
 const EMPTY_DRAFT = { name: "", quantity: "1", purchasePrice: "", sellingPrice: "" };
 const DRAFT_INPUT = "h-8 w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 text-slate-900 placeholder:text-slate-400";
 
-export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canDiscount = false, canReturn = true, canAddProduct, showCost, autoPrint, userName, defaultSearch = "barcode" }: {
+export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canDiscount = false, canReturn = true, canEditProduct = false, canEditStock = false, canAddProduct, showCost, autoPrint, userName, defaultSearch = "barcode" }: {
   t: Dict; lang: Lang; initialCatalog: PosProduct[]; clients: ClientOpt[]; families: string[]; initialHeld: HeldSummary[];
-  canEditPrice: boolean; canDiscount?: boolean; canReturn?: boolean; canAddProduct: boolean; showCost: boolean; autoPrint: boolean; userName: string; defaultSearch?: "barcode" | "name";
+  canEditPrice: boolean; canDiscount?: boolean; canReturn?: boolean; canEditProduct?: boolean; canEditStock?: boolean; canAddProduct: boolean; showCost: boolean; autoPrint: boolean; userName: string; defaultSearch?: "barcode" | "name";
 }) {
   const c = t.caisse;
   const V = c.v;
@@ -56,6 +56,10 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [autoAdd, setAutoAdd] = useState(true);
   const [pad, setPad] = useState("");
   const [edit, setEdit] = useState<null | "qty" | "price" | "remise">(null);
+  // Clic droit sur un article du catalogue : menu puis fenêtre de correction (prix / stock en base)
+  const [ctx, setCtx] = useState<{ p: PosProduct; x: number; y: number } | null>(null);
+  const [fix, setFix] = useState<{ p: PosProduct; field: "price" | "stock"; value: string; err?: string } | null>(null);
+  const [fixing, setFixing] = useState(false);
   const [versement, setVersement] = useState("");
   const [held, setHeld] = useState(initialHeld);
   const [isReturn, setIsReturn] = useState(false);
@@ -357,7 +361,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
               <tbody>
                 {catalog.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">{c.noResult}</td></tr>}
                 {catalog.map((p) => (
-                  <tr key={p.productId} onClick={() => { add(p); focusScan(); }} className="cursor-pointer border-b border-slate-200 hover:bg-blue-100">
+                  <tr key={p.productId} onClick={() => { add(p); focusScan(); }}
+                    onContextMenu={(e) => { if (!canEditProduct && !canEditStock) return; e.preventDefault(); setCtx({ p, x: e.clientX, y: e.clientY }); }} className="cursor-pointer border-b border-slate-200 hover:bg-blue-100">
                     <td className="px-2 py-1.5">{p.name}</td>
                     <td className={`px-2 py-1.5 text-end tabular-nums ${p.stockTracked && p.available <= 0 ? "text-red-600" : ""}`}>{p.stockTracked ? p.available : "—"}</td>
                     {showCost && <td className="whitespace-nowrap px-2 py-1.5 text-end tabular-nums text-slate-500">{money(p.purchasePrice ?? 0)}</td>}
@@ -505,6 +510,53 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
       </div>
 
       {showDocs && client && <ClientDocs key={client.id} t={t} lang={lang} client={client} doc={doc} onDoc={setDoc} onClose={closeDocs} />}
+
+      {ctx && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setCtx(null)} onContextMenu={(e) => { e.preventDefault(); setCtx(null); }} />
+          <div role="menu" className="fixed z-50 flex min-w-52 flex-col gap-0.5 rounded-lg border border-white/10 bg-[#2a3047] p-1 text-sm text-slate-100 shadow-2xl"
+            style={{ left: Math.min(ctx.x, window.innerWidth - 220), top: Math.min(ctx.y, window.innerHeight - 110) }}>
+            <div className="truncate px-3 py-1.5 text-xs text-slate-400">{ctx.p.name}</div>
+            {canEditProduct && <button type="button" role="menuitem" autoFocus className="rounded-md px-3 py-2 text-start hover:bg-blue-600"
+              onClick={() => { setFix({ p: ctx.p, field: "price", value: centsToInput(ctx.p.unitPrice) }); setCtx(null); }}>{V.fixPrice}</button>}
+            {canEditStock && ctx.p.stockTracked && <button type="button" role="menuitem" className="rounded-md px-3 py-2 text-start hover:bg-blue-600"
+              onClick={() => { setFix({ p: ctx.p, field: "stock", value: String(ctx.p.available).replace(".", ",") }); setCtx(null); }}>{V.fixStock}</button>}
+          </div>
+        </>
+      )}
+
+      {fix && (
+        <Modal title={`${fix.field === "price" ? V.fixPrice : V.fixStock} — ${fix.p.name}`} onClose={() => { setFix(null); focusScan(); }} closeLabel={c.close}>
+          <form className="flex flex-col gap-3 text-slate-900" onSubmit={(e) => {
+            e.preventDefault();
+            const v = fix.field === "price" ? parseMoney(fix.value) : Number(fix.value.replace(",", "."));
+            if (v === null || !Number.isFinite(v) || (fix.field === "price" && v < 0)) return setFix({ ...fix, err: c.err.badNumber });
+            setFixing(true);
+            quickEditAction(fix.p.productId, fix.field === "price" ? { sellingPrice: v } : { quantity: v }).then((r) => {
+              setFixing(false);
+              if ("error" in r) return setFix({ ...fix, err: r.error === "forbidden" ? c.err.forbidden : c.err.badNumber });
+              const old = fix.p.unitPrice;
+              setCatalog((cs) => cs.map((x) => (x.productId === fix.p.productId ? { ...x, unitPrice: r.unitPrice, available: r.available } : x)));
+              // Lignes du panier encore au prix de base : elles prennent le nouveau prix
+              if (fix.field === "price") setLines((ls) => ls.map((l) => (l.productId === fix.p.productId && l.unitPrice === old && !l.discount ? { ...l, unitPrice: r.unitPrice, basePrice: r.unitPrice } : l)));
+              else setLines((ls) => ls.map((l) => (l.productId === fix.p.productId ? { ...l, available: r.available } : l)));
+              setMsg({ kind: "ok", text: fix.field === "price" ? V.fixedPrice : V.fixedStock });
+              setFix(null); focusScan();
+            }).catch(() => { setFixing(false); setFix({ ...fix, err: c.err.server }); });
+          }}>
+            <p className="text-sm text-slate-600">{fix.field === "price" ? `${V.current} : ${money(fix.p.unitPrice)}` : `${V.current} : ${fix.p.available}`}</p>
+            <input autoFocus value={fix.value} onFocus={(e) => e.target.select()} inputMode="decimal" dir="ltr"
+              onChange={(e) => setFix({ ...fix, value: e.target.value.replace(/[^0-9.,-]/g, "").slice(0, 12), err: undefined })}
+              aria-label={fix.field === "price" ? V.fixPrice : V.fixStock} className="h-14 w-full rounded-lg border-2 border-blue-500 px-3 text-end font-mono text-3xl" />
+            <p className="text-xs text-slate-500">{fix.field === "price" ? V.fixPriceHint : V.fixStockHint}</p>
+            {fix.err && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{fix.err}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn" onClick={() => { setFix(null); focusScan(); }}>{c.pay.cancel}</button>
+              <button type="submit" disabled={fixing} className="btn h-12 border-blue-600 bg-blue-600 px-6 font-semibold text-white hover:bg-blue-700">{fixing ? "…" : "OK"}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {edit && sel >= 0 && lines[sel] && (
         <Modal title={`${edit === "qty" ? c.qty : edit === "price" ? c.price : V.remise} — ${lines[sel].name}`} onClose={() => { setEdit(null); setPad(""); setMsg(null); focusScan(); }} closeLabel={c.close}>

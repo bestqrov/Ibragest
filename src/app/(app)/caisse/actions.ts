@@ -3,6 +3,7 @@
 import { can, requireSession } from "@/lib/auth";
 import * as sales from "@/lib/sales";
 import type { CartLineInput, CheckoutInput } from "@/lib/sales";
+import { quickEditProduct } from "@/lib/stockOps";
 
 export async function searchAction(q: string) {
   await requireSession();
@@ -45,4 +46,14 @@ export async function checkoutAction(input: Omit<CheckoutInput, "method">) {
     console.error("checkout", e instanceof Error ? e.message : e);
     return { error: "server" as const };
   }
+}
+/** Clic droit sur un article : nouveau prix (droit « Créer / modifier les articles ») ou nouveau stock (droit « Entrées / sorties »). */
+export async function quickEditAction(id: string, input: { sellingPrice?: number; quantity?: number }) {
+  const u = await requireSession();
+  if (input.sellingPrice !== undefined && !can(u, "manageProducts")) return { error: "forbidden" as const };
+  if (input.quantity !== undefined && !can(u, "manageStock")) return { error: "forbidden" as const };
+  return quickEditProduct(u, String(id), {
+    sellingPrice: input.sellingPrice === undefined ? undefined : Number(input.sellingPrice),
+    quantity: input.quantity === undefined ? undefined : Number(input.quantity),
+  });
 }
