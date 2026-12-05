@@ -55,6 +55,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [scan, setScan] = useState("");
   const [autoAdd, setAutoAdd] = useState(true);
   const [pad, setPad] = useState("");
+  const [edit, setEdit] = useState<null | "qty" | "price" | "remise">(null);
   const [versement, setVersement] = useState("");
   const [held, setHeld] = useState(initialHeld);
   const [isReturn, setIsReturn] = useState(false);
@@ -154,25 +155,33 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   };
 
   const padNumber = () => Number(pad.replace(",", "."));
+  const ask = (k: "qty" | "price" | "remise") => {
+    if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
+    setPad(""); setMsg(null); setEdit(k);
+  };
+  const applyEdit = () => { const k = edit; if (k === "qty") applyQty(); else if (k === "price") applyPrice(); else if (k === "remise") applyDiscount(); };
   const applyQty = () => {
     if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
+    if (!pad && !edit) return ask("qty");
     if (!pad || !isValidQty(padNumber())) return setMsg({ kind: "err", text: c.err.badNumber });
-    setLines(lines.map((l, i) => (i === sel ? { ...l, quantity: padNumber() } : l))); setPad(""); setMsg(null);
+    setLines(lines.map((l, i) => (i === sel ? { ...l, quantity: padNumber() } : l))); setPad(""); setMsg(null); setEdit(null); focusScan();
   };
   const applyPrice = () => {
     if (!canEditPrice) return setMsg({ kind: "err", text: c.err.priceLocked });
     if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
+    if (!pad && !edit) return ask("price");
     const v = parseMoney(pad);
     if (!pad || v === null) return setMsg({ kind: "err", text: c.err.badNumber });
-    setLines(lines.map((l, i) => (i === sel ? { ...l, unitPrice: v } : l))); setPad(""); setMsg(null);
+    setLines(lines.map((l, i) => (i === sel ? { ...l, unitPrice: v } : l))); setPad(""); setMsg(null); setEdit(null); focusScan();
   };
   const applyDiscount = () => {
     if (!canEditPrice) return setMsg({ kind: "err", text: c.err.priceLocked });
     if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
+    if (!pad && !edit) return ask("remise");
     const v = pad ? parseMoney(pad) : 0;
     const l = lines[sel];
     if (v === null || v > grossTotal(l)) return setMsg({ kind: "err", text: c.err.badNumber });
-    setLines(lines.map((x, i) => (i === sel ? { ...x, discount: v } : x))); setPad(""); setMsg(null);
+    setLines(lines.map((x, i) => (i === sel ? { ...x, discount: v } : x))); setPad(""); setMsg(null); setEdit(null); focusScan();
   };
   const press = (k: string) => {
     if (k === "c") return setPad("");
@@ -291,7 +300,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                   <div role="menu" aria-label={V.docTitle} className="absolute end-0 top-full z-50 mt-1 flex flex-col gap-1 rounded-lg border border-white/10 bg-[#2a3047] p-1 shadow-xl">
                     {DOCS.map((d) => (
                       <button key={d} type="button" role="menuitemradio" aria-checked={doc === d} autoFocus={doc === d}
-                        onClick={() => { setDoc(d); setAskDoc(false); setShowDocs(true); }}
+                        onClick={() => { setDoc(d); setAskDoc(false); if (lines.length) focusScan(); else setShowDocs(true); }}
                         className={`h-9 min-w-28 rounded-md px-3 text-start text-sm font-medium ${doc === d ? "bg-blue-600 text-white" : "text-slate-200 hover:bg-white/10"}`}>{V.docs[d]}</button>
                     ))}
                   </div>
@@ -496,6 +505,27 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
       </div>
 
       {showDocs && client && <ClientDocs key={client.id} t={t} lang={lang} client={client} doc={doc} onDoc={setDoc} onClose={closeDocs} />}
+
+      {edit && sel >= 0 && lines[sel] && (
+        <Modal title={`${edit === "qty" ? c.qty : edit === "price" ? c.price : V.remise} — ${lines[sel].name}`} onClose={() => { setEdit(null); setPad(""); setMsg(null); focusScan(); }} closeLabel={c.close}>
+          <form className="flex flex-col gap-3 text-slate-900" onSubmit={(e) => { e.preventDefault(); applyEdit(); }}>
+            <input autoFocus value={pad} onFocus={(e) => e.target.select()} onChange={(e) => setPad(e.target.value.replace(/[^0-9.,]/g, "").replace(".", ",").slice(0, 12))}
+              placeholder={edit === "qty" ? String(lines[sel].quantity).replace(".", ",") : centsToInput(edit === "price" ? lines[sel].unitPrice : lines[sel].discount)}
+              inputMode="decimal" dir="ltr" aria-label={edit === "qty" ? c.qty : edit === "price" ? c.price : V.remise}
+              className="h-14 w-full rounded-lg border-2 border-blue-500 px-3 text-end font-mono text-3xl" />
+            <div className="grid grid-cols-3 gap-1.5">
+              {["7", "8", "9", "4", "5", "6", "1", "2", "3", ",", "0", "<"].map((k) => (
+                <button key={k} type="button" onClick={() => press(k)} className={`h-12 rounded-lg text-2xl font-semibold ${PAD}`}>{k}</button>
+              ))}
+            </div>
+            {msg?.kind === "err" && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{msg.text}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn" onClick={() => { setEdit(null); setPad(""); setMsg(null); focusScan(); }}>{c.pay.cancel}</button>
+              <button type="submit" className="btn h-12 border-blue-600 bg-blue-600 px-6 font-semibold text-white hover:bg-blue-700">OK</button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {pay && (
         <Modal title={c.pay.title} onClose={() => setPay(null)} closeLabel={c.close}>
