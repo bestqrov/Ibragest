@@ -14,7 +14,7 @@ import { saveQuoteAction } from "./quoteActions";
 
 type Row = { productId: string; name: string; reference: string; qty: string; price: string; disc: string };
 
-export function QuoteForm({ t, lang, kind, clients, today, quote }: { t: Dict; lang: Lang; kind: QuoteKind; clients: { id: string; name: string; code: string }[]; today: string; quote: QuoteView | null }) {
+export function QuoteForm({ t, lang, kind, clients, today, quote, vatRate }: { t: Dict; lang: Lang; kind: QuoteKind; vatRate: number; clients: { id: string; name: string; code: string }[]; today: string; quote: QuoteView | null }) {
   const Q = t.quotes;
   const router = useRouter();
   const [rows, setRows] = useState<Row[]>(() => quote?.items.map((i) => ({ productId: i.productId, name: i.name, reference: i.reference, qty: String(i.quantity), price: centsToInput(i.unitPrice), disc: i.discount ? centsToInput(i.discount) : "" })) ?? []);
@@ -39,6 +39,8 @@ export function QuoteForm({ t, lang, kind, clients, today, quote }: { t: Dict; l
     return isValidQty(q) && p !== null && d !== null ? { productId: r.productId, quantity: q, unitPrice: p, discount: d } : null;
   };
   const total = rows.reduce((s, r) => { const l = parse(r); return l ? s + lineTotal(l) : s; }, 0);
+  // Prix saisis TTC (comme à l'impression) : H.T = TTC / (1 + taux)
+  const ht = vatRate ? Math.round(total / (1 + vatRate / 100)) : total;
   const totalDisc = rows.reduce((s, r) => { const l = parse(r); return l ? s + (l.discount ?? 0) : s; }, 0);
 
   const submit = () => {
@@ -130,10 +132,12 @@ export function QuoteForm({ t, lang, kind, clients, today, quote }: { t: Dict; l
             </table>
           </div>
         )}
-        <div className="flex flex-wrap items-stretch justify-end gap-2 border-t border-slate-200 bg-slate-50 p-3">
-          <span className="flex flex-col justify-center rounded-md border border-slate-200 bg-white px-4 py-1.5 text-end"><span className="text-[0.6875rem] uppercase text-slate-500">{Q.itemsCount}</span><b className="tabular-nums">{rows.length}</b></span>
-          <span className="flex flex-col justify-center rounded-md border border-slate-200 bg-white px-4 py-1.5 text-end"><span className="text-[0.6875rem] uppercase text-slate-500">{Q.totalDiscount}</span><b className="tabular-nums" dir="ltr">{m(totalDisc)}</b></span>
-          <span className="flex min-w-52 flex-col justify-center rounded-md bg-gradient-to-br from-emerald-600 to-green-800 px-5 py-1.5 text-end text-white shadow"><span className="text-[0.6875rem] uppercase text-white/80">{t.common.total}</span><b className="text-2xl tabular-nums" dir="ltr">{m(total)}</b></span>
+        <div className="flex flex-wrap items-stretch justify-end gap-1.5 border-t border-slate-200 bg-slate-50 px-3 py-2">
+          <span className="flex min-w-28 flex-col rounded border border-slate-200 bg-white px-2.5 py-1 text-end"><span className="text-[0.625rem] font-semibold uppercase tracking-wide text-slate-500">{Q.itemsCount}</span><b className="text-sm tabular-nums">{rows.length}</b></span>
+          <span className="flex min-w-28 flex-col rounded border border-slate-200 bg-white px-2.5 py-1 text-end"><span className="text-[0.625rem] font-semibold uppercase tracking-wide text-slate-500">{Q.totalDiscount}</span><b className="text-sm tabular-nums" dir="ltr">{m(totalDisc)}</b></span>
+          <span className="flex min-w-28 flex-col rounded border border-slate-200 bg-white px-2.5 py-1 text-end"><span className="text-[0.625rem] font-semibold uppercase tracking-wide text-slate-500">Total H.T</span><b className="text-sm tabular-nums" dir="ltr">{m(ht)}</b></span>
+          <span className="flex min-w-28 flex-col rounded border border-slate-200 bg-white px-2.5 py-1 text-end"><span className="text-[0.625rem] font-semibold uppercase tracking-wide text-slate-500">TVA {vatRate} %</span><b className="text-sm tabular-nums" dir="ltr">{m(total - ht)}</b></span>
+          <span className="flex min-w-36 flex-col rounded bg-emerald-700 px-3 py-1 text-end text-white shadow-sm"><span className="text-[0.625rem] font-semibold uppercase tracking-wide text-white/80">Total TTC</span><b className="text-base tabular-nums" dir="ltr">{m(total)}</b></span>
         </div>
       </section>
 

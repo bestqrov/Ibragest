@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ListHead } from "@/components/PageHead";
 import { todayStr } from "@/components/ui";
 import { getDict } from "@/i18n/server";
+import { getSettings } from "@/lib/settings";
 import { requireSession } from "@/lib/auth";
 import { partyOptions } from "@/lib/parties";
 import { getQuote } from "@/lib/quotes";
@@ -20,7 +21,7 @@ export default async function EditQuotePage({ params }: { params: Promise<{ id: 
       <ListHead icon={FileText} grad="from-emerald-500 to-green-700" title={`${t.quotes.edit} ${q.number}`} sub={t.quotes.sub}>
         <Link href={`/ventes/documents/${id}`} className="btn h-10 text-sm"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{t.common.back}</Link>
       </ListHead>
-      <QuoteForm t={t} lang={lang} kind={q.kind} clients={clients} today={todayStr()} quote={q} />
+      <QuoteForm vatRate={(await getSettings()).vatRate} t={t} lang={lang} kind={q.kind} clients={clients} today={todayStr()} quote={q} />
     </main>
   );
 }
