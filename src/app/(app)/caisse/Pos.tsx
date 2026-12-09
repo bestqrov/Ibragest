@@ -18,6 +18,7 @@ import { ClientDocs, DOCS, docUrl, type DocType } from "./ClientDocs";
 
 type Line = PosProduct & { quantity: number; discount: number; basePrice?: number };
 type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string; doc?: DocType } | null;
+type EditSale = { id: string; saleNumber: string; versement: number; lines: Line[]; client: { id: string; name: string } | null };
 type ClientOpt = { id: string; name: string; code: string; balance: number; priceTypeId?: string | null };
 /** Prix selon le type de tarif du client (TypeTarif_Produit), sinon prix de vente. */
 const priceFor = (p: { unitPrice: number; tariffs?: Record<string, number> }, typeId: string | null | undefined) => (typeId ? p.tariffs?.[typeId] : undefined) ?? p.unitPrice;
@@ -27,19 +28,22 @@ const PAD = "bg-[#3b2f6e] hover:bg-[#4a3b88] active:bg-[#5a49a3] text-white disa
 const EMPTY_DRAFT = { name: "", quantity: "1", purchasePrice: "", sellingPrice: "" };
 const DRAFT_INPUT = "h-8 w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 text-slate-900 placeholder:text-slate-400";
 
-export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canDiscount = false, canReturn = true, canEditProduct = false, canEditStock = false, canClients = false, canSales = false, canAddProduct, showCost, autoPrint, userName, defaultSearch = "barcode" }: {
+export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canDiscount = false, canReturn = true, canEditProduct = false, canEditStock = false, canClients = false, canSales = false, canAddProduct, showCost, autoPrint, userName, defaultSearch = "barcode", initialEdit = null }: {
   t: Dict; lang: Lang; initialCatalog: PosProduct[]; clients: ClientOpt[]; families: string[]; initialHeld: HeldSummary[];
   canEditPrice: boolean; canDiscount?: boolean; canReturn?: boolean; canEditProduct?: boolean; canEditStock?: boolean; canClients?: boolean; canSales?: boolean; canAddProduct: boolean; showCost: boolean; autoPrint: boolean; userName: string; defaultSearch?: "barcode" | "name";
+  initialEdit?: EditSale | null;
 }) {
   const c = t.caisse;
   const V = c.v;
   const money = (v: number) => formatMoney(v, lang);
 
   // Panier
-  const [lines, setLines] = useState<Line[]>([]);
+  const [lines, setLines] = useState<Line[]>(() => initialEdit?.lines.map((l) => ({ ...l, basePrice: l.unitPrice })) ?? []);
+  // Bon validé ouvert depuis l'historique pour modification
+  const [edit0, setEdit0] = useState<{ id: string; saleNumber: string } | null>(initialEdit ? { id: initialEdit.id, saleNumber: initialEdit.saleNumber } : null);
   const [sel, setSel] = useState(-1);
   const [heldId, setHeldId] = useState<string | null>(null);
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(initialEdit?.client?.id ?? "");
   const [doc, setDoc] = useState<DocType>("ticket");
   const [askDoc, setAskDoc] = useState(false);
   const [showDocs, setShowDocs] = useState(false);
@@ -66,7 +70,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const router = useRouter();
   const [clientMenu, setClientMenu] = useState(false);
   const addingClient = useRef<Set<string> | null>(null);
-  const [versement, setVersement] = useState("");
+  const [versement, setVersement] = useState(initialEdit ? centsToInput(initialEdit.versement) : "");
   const [held, setHeld] = useState(initialHeld);
   const [isReturn, setIsReturn] = useState(false);
   const [pay, setPay] = useState<{ key: string } | null>(null);
@@ -204,18 +208,19 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     const next = lines.filter((_, i) => i !== sel);
     setLines(next); setSel(Math.min(sel, next.length - 1));
   };
-  const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setDoc("ticket"); setVersement(""); setIsReturn(false); };
+  const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setDoc("ticket"); setVersement(""); setIsReturn(false); setEdit0(null); };
   const payload = () => lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount,
     ...(l.productId ? {} : { name: l.name, unitCost: l.purchasePrice ?? 0 }),
   }));
 
   const pause = () => start(async () => {
-    if (!lines.length) return;
+    if (!lines.length || edit0) return;
     const r = await holdAction(payload(), clientId || null, heldId);
     if ("error" in r) return setMsg({ kind: "err", text: errText(r.error!) });
     reset(); setHeld(await listHeldAction()); setMsg(null); focusScan();
   });
   const resume = (id: string) => start(async () => {
+    if (edit0) return;
     if (lines.length) {
       const r = await holdAction(payload(), clientId || null, heldId);
       if ("error" in r) return setMsg({ kind: "err", text: errText(r.error!) });
@@ -235,11 +240,11 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     // Facture ou BL demandé : toujours ouvert. Ticket : selon le réglage d'impression automatique.
     const win = autoPrint || doc !== "ticket" ? window.open("", "_blank") : null;
     start(async () => {
-      const r = await checkoutAction({ lines: payload(), versement: isReturn ? 0 : amount, clientId: clientId || null, heldId, key, mode: isReturn ? "return" : "sale" });
+      const r = await checkoutAction({ lines: payload(), versement: isReturn ? 0 : amount, clientId: clientId || null, heldId, key, mode: isReturn ? "return" : "sale", editId: edit0?.id ?? null });
       if ("error" in r) { win?.close(); setMsg({ kind: "err", text: errText(r.error, "products" in r ? r.products : undefined) }); return; }
       if (win) { const u = docUrl(doc, r.id); win.location.href = `${u}${u.includes("?") ? "&" : "?"}auto=1`; }
       setPay(null); reset();
-      setMsg({ kind: "ok", text: r.saleNumber.startsWith("R-") ? fmt(V.doneReturn, { n: r.saleNumber }) : fmt(c.done, { n: r.saleNumber, r: money(r.rendu) }), ticketId: r.id, doc });
+      setMsg({ kind: "ok", text: edit0 ? `${r.saleNumber} ✓ (modifié)` : r.saleNumber.startsWith("R-") ? fmt(V.doneReturn, { n: r.saleNumber }) : fmt(c.done, { n: r.saleNumber, r: money(r.rendu) }), ticketId: r.id, doc });
       setHeld(await listHeldAction());
       setCatalog(await catalogAction({ q, family, fav, sort }));
       focusScan();
@@ -544,6 +549,11 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
 
           <div className="flex flex-wrap items-end justify-between gap-4 px-1">
             <div className="flex flex-col gap-2">
+              {edit0 && (
+                <p role="status" className="max-w-md rounded-lg bg-amber-500/20 px-3 py-2 text-sm font-semibold text-amber-200">
+                  Modification du bon {edit0.saleNumber} · <button type="button" className="underline" onClick={() => { reset(); setMsg(null); }}>Annuler</button>
+                </p>
+              )}
               {msg && (
                 <p role={msg.kind === "err" ? "alert" : "status"}
                   className={`max-w-md rounded-lg px-3 py-2 text-sm ${msg.kind === "err" ? "bg-red-500/15 text-red-300" : msg.kind === "ok" ? "bg-green-500/15 text-green-300" : "bg-white/10 text-slate-200"}`}>

@@ -32,6 +32,11 @@ export async function openHeldAction(id: string) {
   const u = await requireSession();
   return sales.openHeld(String(id), can(u, "viewPurchasePrices"));
 }
+export async function openSaleAction(id: string) {
+  const u = await requireSession();
+  if (!u.permissions.cancelSales) return null;
+  return sales.openSaleForEdit(String(id), can(u, "viewPurchasePrices"));
+}
 export async function deleteHeldAction(id: string) {
   await requireSession();
   await sales.deleteHeld(String(id));

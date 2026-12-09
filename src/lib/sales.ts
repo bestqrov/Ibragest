@@ -164,6 +164,20 @@ export async function openHeld(id: string, withCost: boolean) {
   await connectDB();
   const d = await Sale.findOne({ _id: id, status: "held" }).lean();
   if (!d) return null;
+  return { id, ...(await toCartLines(d, withCost)) };
+}
+
+/** Charge un bon validé (vente) dans la caisse pour le modifier. */
+export async function openSaleForEdit(id: string, withCost: boolean) {
+  if (!Types.ObjectId.isValid(id)) return null;
+  await connectDB();
+  const d = await Sale.findOne({ _id: id, status: "completed", kind: "sale" }).lean();
+  if (!d) return null;
+  return { id, saleNumber: d.saleNumber ?? "", versement: d.payment?.versement ?? 0, ...(await toCartLines(d, withCost)) };
+}
+
+type SaleLean = { items: { productId?: Types.ObjectId | null; name: string; quantity: number; unitPrice: number; discount?: number | null; unitCost?: number | null }[]; clientId?: Types.ObjectId | null; clientName?: string | null };
+async function toCartLines(d: SaleLean, withCost: boolean) {
   const prods = await Product.find({ _id: { $in: d.items.flatMap((i) => i.productId ?? []) } }, FIELDS).lean<ProductLean[]>();
   const byId = new Map(prods.map((p) => [String(p._id), p]));
   const lines = d.items
@@ -175,7 +189,7 @@ export async function openHeld(id: string, withCost: boolean) {
       }),
       quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0,
     }));
-  return { id, lines, client: d.clientId ? { id: String(d.clientId), name: d.clientName ?? "" } : null };
+  return { lines, client: d.clientId ? { id: String(d.clientId), name: d.clientName ?? "" } : null };
 }
 
 export async function deleteHeld(id: string) {
@@ -187,6 +201,7 @@ export async function deleteHeld(id: string) {
 export type CheckoutInput = {
   lines: CartLineInput[]; versement: number; method: PayMethod; clientId: string | null; heldId: string | null; key: string;
   mode?: "sale" | "return";
+  editId?: string | null; // bon validé à modifier : même numéro, stock et solde recalculés
 };
 export type CheckoutResult = { id: string; saleNumber: string; total: number; rendu: number; reste: number } | { error: SaleError; products?: string[] };
 
@@ -204,10 +219,25 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
   };
 
   if (!user.permissions.accessCaisse || (input.mode === "return" && !user.permissions.makeReturn)) return { error: "forbidden" };
+  const editId = input.editId && Types.ObjectId.isValid(input.editId) ? input.editId : null;
+  if (input.editId && (!editId || input.mode === "return" || !user.permissions.cancelSales)) return { error: "forbidden" };
   const settings = await getSettings();
   let result: CheckoutResult = { error: "server" };
   try {
     await mongoose.connection.transaction(async (session) => {
+      // Modification : on annule d'abord les effets de l'ancien bon (stock + solde client).
+      let orig: { _id: Types.ObjectId; saleNumber?: string | null; date: Date } | null = null;
+      if (editId) {
+        const o = await Sale.findOne({ _id: editId, status: "completed", kind: "sale" }).session(session).lean();
+        if (!o) { result = { error: "notFound" }; return; }
+        orig = o;
+        await applyStock(
+          o.items.flatMap((i) => i.productId ? [{ productId: i.productId, delta: i.quantity, type: "entry" as const, reason: "Modification vente", saleId: o._id, docNumber: o.saleNumber ?? "" }] : []),
+          { session, allowNegative: true, userId: user.id },
+        );
+        const r0 = o.payment?.reste ?? 0;
+        if (r0 !== 0 && o.clientId) await Party.updateOne({ _id: o.clientId }, { $inc: { balance: -r0 } }, { session });
+      }
       const client = await resolveClient(clientId, session);
       if (client === undefined) { result = { error: "clientNotFound" }; return; }
       const built = await buildItems(user, lines, heldId, session, client?.priceTypeId ? String(client.priceTypeId) : null);
@@ -232,13 +262,15 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
         if (reste > 0 && client?.creditLimit && (client.balance ?? 0) + reste > client.creditLimit) { result = { error: "overLimit" }; return; }
       }
 
-      const saleNumber = await nextNumber(isReturn ? "return" : "sale", isReturn ? "R-" : "T-", session);
-      const [sale] = await Sale.create([{
-        status: "completed", kind: isReturn ? "return" : "sale", saleNumber, items, total, date: new Date(),
+      const saleNumber = orig ? orig.saleNumber! : await nextNumber(isReturn ? "return" : "sale", isReturn ? "R-" : "T-", session);
+      const data = {
+        status: "completed" as const, kind: (isReturn ? "return" : "sale") as "return" | "sale", saleNumber, items, total,
         clientId: client?._id ?? null, clientName: client?.name ?? "",
-        payment: { versement: versed, paid, rendu, reste, method },
-        createdBy: new Types.ObjectId(user.id), createdByName: user.fullName || user.username, idempotencyKey: key,
-      }], { session });
+        payment: { versement: versed, paid, rendu, reste, method }, idempotencyKey: key,
+      };
+      const sale = orig
+        ? (await Sale.findOneAndUpdate({ _id: orig._id }, { $set: data }, { session, new: true }))!
+        : (await Sale.create([{ ...data, date: new Date(), createdBy: new Types.ObjectId(user.id), createdByName: user.fullName || user.username }], { session }))[0];
 
       await applyStock(
         items.flatMap((i) => i.productId ? [{
@@ -248,7 +280,7 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
         { session, allowNegative: isReturn || settings.allowNegativeStock, userId: user.id },
       );
       if (reste !== 0 && client) await Party.updateOne({ _id: client._id }, { $inc: { balance: reste } }, { session });
-      if (client?.loyalty && !isReturn && total > 0 && settings.loyaltyThreshold > 0 && settings.loyaltyBonus > 0) {
+      if (!orig && client?.loyalty && !isReturn && total > 0 && settings.loyaltyThreshold > 0 && settings.loyaltyBonus > 0) {
         const cumul = (client.loyaltyProgress ?? 0) + total;
         const n = Math.floor(cumul / settings.loyaltyThreshold);
         await Party.updateOne({ _id: client._id }, { $set: { loyaltyProgress: cumul % settings.loyaltyThreshold }, $inc: { loyaltyAvailable: n * settings.loyaltyBonus } }, { session });
