@@ -53,3 +53,61 @@ export async function todaySummary() {
   const agg = await Sale.aggregate([{ $match: { status: "completed", date: { $gte: start } } }, { $group: { _id: null, total: { $sum: "$total" }, count: { $sum: 1 } } }]);
   return { total: agg[0]?.total ?? 0, count: agg[0]?.count ?? 0 };
 }
+
+export type StatTab = "bons" | "retours" | "sorties" | "achats" | "retours-achat" | "entrees" | "generale";
+export type StatRow = { id: string; numero: string; date: string; cells: number[] };
+
+/** Écran Statistiques façon Gesfots : liste par onglet + totaux du pied. */
+export async function statsTab(tab: StatTab, fromStr: string, toStr: string) {
+  await connectDB();
+  const { StockMovement } = await import("@/models/StockMovement");
+  const from = new Date(`${fromStr}T00:00:00`);
+  const to = new Date(`${toStr}T23:59:59.999`);
+  const range = { date: { $gte: from, $lte: to } };
+  let rows: StatRow[] = [];
+
+  if (tab === "bons" || tab === "retours") {
+    const sales = await Sale.find({ status: "completed", kind: tab === "bons" ? "sale" : "return", ...range }).sort({ date: 1 }).lean();
+    rows = sales.map((x) => {
+      const remise = x.items.reduce((a, i) => a + (i.discount ?? 0), 0);
+      const cost = x.items.reduce((a, i) => a + i.quantity * (i.unitCost ?? 0), 0);
+      return { id: String(x._id), numero: x.saleNumber ?? "", date: x.date.toISOString(),
+        cells: [remise, x.total, x.payment?.versement ?? 0, x.payment?.rendu ?? 0, x.payment?.reste ?? 0, Math.round(x.total - cost)] };
+    });
+  } else if (tab === "achats" || tab === "retours-achat") {
+    const ps = await Purchase.find({ isReturn: tab === "retours-achat", ...range }).sort({ date: 1 }).lean();
+    rows = ps.map((p) => ({ id: String(p._id), numero: p.number, date: p.date.toISOString(), cells: [p.total, p.paid ?? 0, p.remaining ?? 0] }));
+  } else if (tab === "entrees" || tab === "sorties") {
+    const ms = await StockMovement.aggregate([
+      { $match: { type: tab === "entrees" ? "entry" : "exit", ...range } },
+      { $group: { _id: { $ifNull: ["$docNumber", "$_id"] }, date: { $min: "$date" }, lines: { $sum: 1 }, qty: { $sum: { $abs: "$quantity" } } } },
+      { $sort: { date: 1 } },
+    ]);
+    rows = ms.map((m) => ({ id: String(m._id), numero: String(m._id), date: new Date(m.date).toISOString(), cells: [m.lines, m.qty] }));
+  } else {
+    const day = (f: string) => ({ $dateToString: { format: "%Y-%m-%d", date: f, timezone: "Africa/Casablanca" } });
+    const [s, p, e] = await Promise.all([
+      Sale.aggregate([{ $match: { status: "completed", ...range } }, { $group: { _id: day("$date"),
+        v: { $sum: { $cond: [{ $eq: ["$kind", "return"] }, 0, "$total"] } }, r: { $sum: { $cond: [{ $eq: ["$kind", "return"] }, "$total", 0] } } } }]),
+      Purchase.aggregate([{ $match: range }, { $group: { _id: day("$date"), a: { $sum: { $cond: ["$isReturn", { $multiply: ["$total", -1] }, "$total"] } } } }]),
+      Expense.aggregate([{ $match: range }, { $group: { _id: day("$date"), c: { $sum: "$amount" } } }]),
+    ]);
+    const map = new Map<string, number[]>();
+    const get = (k: string) => map.get(k) ?? (map.set(k, [0, 0, 0, 0]), map.get(k)!);
+    s.forEach((x) => { get(x._id)[0] = x.v; get(x._id)[1] = x.r; });
+    p.forEach((x) => { get(x._id)[2] = x.a; });
+    e.forEach((x) => { get(x._id)[3] = x.c; });
+    rows = [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, c]) => ({ id: k, numero: "", date: `${k}T12:00:00`, cells: c }));
+  }
+
+  // Pied : chiffre d'affaire, bénéfices, charges, bénéfice net (sur toute la période).
+  const [agg, costAgg, exp] = await Promise.all([
+    Sale.aggregate([{ $match: { status: "completed", ...range } }, { $group: { _id: null, total: { $sum: "$total" } } }]),
+    Sale.aggregate([{ $match: { status: "completed", ...range } }, { $unwind: "$items" }, { $group: { _id: null, c: { $sum: { $multiply: ["$items.quantity", "$items.unitCost"] } } } }]),
+    Expense.aggregate([{ $match: range }, { $group: { _id: null, t: { $sum: "$amount" } } }]),
+  ]);
+  const ca = agg[0]?.total ?? 0;
+  const benefices = Math.round(ca - (costAgg[0]?.c ?? 0));
+  const charges = exp[0]?.t ?? 0;
+  return { rows, ca, benefices, charges, net: benefices - charges };
+}

@@ -1,93 +1,112 @@
-import { Receipt, Hash, ShoppingBag, Banknote, TrendingUp, Wallet, Scale, Truck, Clock, Users, Factory } from "lucide-react";
-import { DateRange } from "@/components/PageHead";
 import Link from "next/link";
+import { Search, CalendarDays } from "lucide-react";
 import { Topbar } from "@/components/Topbar";
-import { DashboardDetails } from "@/components/DashboardDetails";
-import { Stat, Table, Td, Th, todayStr } from "@/components/ui";
+import { dateFmt, todayStr } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { can, requirePermission } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
-import { statistics } from "@/lib/stats";
+import { statsTab, type StatTab } from "@/lib/stats";
 
-export default async function StatsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
+// Écran Statistiques copié de Gesfots : Du/Au, onglets, liste, ligne Somme et 4 cadres de totaux.
+const TABS: { key: StatTab; label: string }[] = [
+  { key: "bons", label: "Liste Bon" },
+  { key: "retours", label: "Retour de vente" },
+  { key: "sorties", label: "Sortie de stock" },
+  { key: "achats", label: "Achat" },
+  { key: "retours-achat", label: "Retour d'achat" },
+  { key: "entrees", label: "Entrée de stock" },
+  { key: "generale", label: "Générale" },
+];
+
+const COLS: Record<StatTab, { head: string[]; money: boolean[] }> = {
+  bons: { head: ["Remise", "Total", "Versement", "Rendu", "Reste", "Bénéfice"], money: [true, true, true, true, true, true] },
+  retours: { head: ["Remise", "Total", "Versement", "Rendu", "Reste", "Bénéfice"], money: [true, true, true, true, true, true] },
+  achats: { head: ["Total", "Versement", "Reste"], money: [true, true, true] },
+  "retours-achat": { head: ["Total", "Versement", "Reste"], money: [true, true, true] },
+  entrees: { head: ["Lignes", "Quantité"], money: [false, false] },
+  sorties: { head: ["Lignes", "Quantité"], money: [false, false] },
+  generale: { head: ["Ventes", "Retours", "Achats", "Charges"], money: [true, true, true, true] },
+};
+
+function Box({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <div className={`min-w-0 flex-1 border-[3px] ${color}`}>
+      <div className={`${color} px-1.5 text-[0.75rem] leading-5 text-slate-900`}>{label}</div>
+      <div className="m-1.5 border border-slate-300 bg-white px-2 py-1 text-end text-base font-semibold tabular-nums" dir="ltr">{value}</div>
+    </div>
+  );
+}
+
+export default async function StatsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; tab?: string }> }) {
   const user = await requirePermission("viewStatistics");
   const sp = await searchParams;
   const { lang, t } = await getDict();
-  const s = t.stats;
   const today = todayStr();
-  const from = sp.from ?? today.slice(0, 8) + "01";
+  const from = sp.from ?? today;
   const to = sp.to ?? today;
-  const r = await statistics(from, to);
+  const tab = (TABS.find((x) => x.key === sp.tab)?.key ?? "bons") as StatTab;
+  const r = await statsTab(tab, from, to);
   const m = (v: number) => formatMoney(v, lang);
   const showCost = can(user, "viewPurchasePrices");
-  const max = Math.max(1, ...r.byDay.map((d) => d.total));
-  const presets = [
-    [s.today, today, today], [s.week, todayStr(-6), today], [s.month, today.slice(0, 8) + "01", today], [s.year, today.slice(0, 5) + "01-01", today],
-  ];
+  const cols = COLS[tab];
+  const hide = (i: number) => !showCost && (tab === "bons" || tab === "retours") && i === 5;
+  const sums = cols.head.map((_, i) => r.rows.reduce((a, x) => a + (x.cells[i] ?? 0), 0));
+  const fmt = (v: number, i: number) => (cols.money[i] ? m(v) : String(v));
+  const dateCls = "h-8 border border-slate-400 bg-white px-2 text-sm";
+
   return (
     <>
-      <Topbar title={s.title} lang={lang} t={t} />
-      <main className="flex flex-col gap-4 p-5 lg:p-7">
-        <form className="card flex flex-wrap items-center gap-2 p-3">
-          <div className="flex flex-wrap gap-2">
-            {presets.map(([label, f, tt]) => (
-              <Link key={label} href={`?from=${f}&to=${tt}`} className={`btn h-8 rounded-full px-3.5 text-[0.8125rem] ${f === from && tt === to ? "border-brand-600 bg-brand-50 text-brand-700" : ""}`}>{label}</Link>
-            ))}
-          </div>
-          <DateRange from={from} to={to} fromLabel={t.common.from} toLabel={t.common.to} />
-          <button className="btn btn-primary h-9 px-4">{t.common.filter}</button>
+      <Topbar title={t.stats.title} lang={lang} t={t} />
+      <main className="flex h-[calc(100dvh-4rem)] flex-col gap-2 bg-slate-100 p-3" dir="ltr">
+        <form className="flex flex-wrap items-center gap-3 border-b border-slate-300 pb-2 text-sm">
+          <input type="hidden" name="tab" value={tab} />
+          <label className="flex items-center gap-2">Du <input type="date" name="from" defaultValue={from} className={dateCls} /></label>
+          <label className="flex items-center gap-2">Au <input type="date" name="to" defaultValue={to} className={dateCls} /></label>
+          <button title="Rechercher" className="grid h-9 w-10 place-items-center border border-amber-600 bg-amber-300 hover:bg-amber-400"><Search size={18} /></button>
+          <Link href={`?tab=${tab}&from=${today}&to=${today}`} title="Aujourd'hui" className="grid h-9 w-10 place-items-center border border-slate-400 bg-white hover:bg-slate-50"><CalendarDays size={20} /></Link>
         </form>
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Stat icon={Receipt} accent="blue" label={s.revenue} value={m(r.revenue)} />
-          <Stat icon={Hash} accent="slate" label={s.salesCount} value={String(r.salesCount)} />
-          <Stat icon={ShoppingBag} accent="violet" label={s.avgTicket} value={m(r.salesCount ? Math.round(r.revenue / r.salesCount) : 0)} />
-          <Stat icon={Banknote} accent="green" label={s.collected} value={m(r.collected)} tone="green" />
-          {showCost && <Stat icon={TrendingUp} accent="violet" label={s.grossMargin} value={m(r.grossMargin)} tone={r.grossMargin < 0 ? "red" : "green"} />}
-          <Stat icon={Wallet} accent="red" label={s.expenses} value={m(r.expenses)} />
-          {showCost && <Stat icon={Scale} accent="green" label={s.netResult} value={m(r.netResult)} tone={r.netResult < 0 ? "red" : "green"} />}
-          <Stat icon={Truck} accent="cyan" label={s.purchases} value={m(r.purchases)} />
-          <Stat icon={Clock} accent="amber" label={s.creditGiven} value={m(r.creditGiven)} tone={r.creditGiven ? "amber" : undefined} />
-          <Stat icon={Users} accent="amber" label={s.clientDebt} value={m(r.clientDebt)} tone={r.clientDebt ? "red" : undefined} />
-          <Stat icon={Factory} accent="slate" label={s.supplierDebt} value={m(r.supplierDebt)} tone={r.supplierDebt ? "amber" : undefined} />
-        </div>
-        {showCost && <p className="text-xs text-slate-500">{s.costNote}</p>}
+        <nav className="flex flex-wrap gap-px text-[0.75rem]">
+          {TABS.map((x) => (
+            <Link key={x.key} href={`?tab=${x.key}&from=${from}&to=${to}`}
+              className={`px-2.5 py-1 ${x.key === tab ? "bg-white font-semibold text-slate-900" : "bg-slate-300 text-slate-600 hover:bg-slate-200"}`}>{x.label}</Link>
+          ))}
+        </nav>
 
-        <section className="card p-5">
-          <h2 className="mb-4 font-semibold">{s.byDay}</h2>
-          {r.byDay.length === 0 ? <p className="py-8 text-center text-slate-500">{t.common.empty}</p> : (
-            <div className="flex h-56 items-end gap-1 overflow-x-auto border-b border-slate-200" dir="ltr">
-              {r.byDay.map((d) => (
-                <div key={d.day} className="flex h-full min-w-6 flex-1 flex-col justify-end" title={`${d.day} — ${m(d.total)} (${d.count})`}>
-                  <div className="rounded-t-[4px] bg-blue-500 hover:bg-brand-600" style={{ height: `${Math.max(2, (d.total / max) * 100)}%` }} />
-                </div>
+        <div className="min-h-0 flex-1 overflow-auto border border-slate-300 bg-white">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-teal-500 text-white">
+              <tr>
+                {tab !== "generale" && <th className="px-3 py-2.5 text-start font-normal">Numéro</th>}
+                <th className="px-3 py-2.5 text-start font-normal">Date</th>
+                {cols.head.map((h, i) => !hide(i) && <th key={h} className="px-3 py-2.5 text-end font-normal">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {r.rows.map((row) => (
+                <tr key={row.id} className="border-b border-slate-100 odd:bg-white even:bg-slate-50 hover:bg-teal-50">
+                  {tab !== "generale" && <td className="px-3 py-1.5">{row.numero}</td>}
+                  <td className="px-3 py-1.5">{dateFmt(row.date, lang, tab !== "generale")}</td>
+                  {row.cells.map((c, i) => !hide(i) && <td key={i} className="px-3 py-1.5 text-end tabular-nums">{fmt(c, i)}</td>)}
+                </tr>
               ))}
-            </div>
-          )}
-          {r.byDay.length > 0 && <div className="mt-2 flex justify-between text-xs text-slate-500" dir="ltr"><span>{r.byDay[0].day}</span><span>{r.byDay.at(-1)!.day}</span></div>}
-        </section>
-
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <section className="card overflow-hidden">
-            <h2 className="px-4 py-3 font-semibold">{s.topProducts}</h2>
-            <Table empty={r.topProducts.length === 0 && t.common.empty}
-              head={<><Th>{t.common.product}</Th><Th end>{s.qty}</Th><Th end>{t.common.total}</Th>{showCost && <Th end>{s.margin}</Th>}</>}>
-              {r.topProducts.map((p, i) => (
-                <tr key={i}><Td>{p.name}</Td><Td end>{p.qty}</Td><Td end className="font-semibold">{m(p.total)}</Td>{showCost && <Td end>{m(p.margin)}</Td>}</tr>
-              ))}
-            </Table>
-          </section>
-          <section className="card p-4">
-            <h2 className="mb-3 font-semibold">{s.byMethod}</h2>
-            <ul className="flex flex-col gap-2 text-sm">
-              {r.byMethod.map((x) => (
-                <li key={x.method} className="flex justify-between"><span>{t.common.methods[x.method as keyof typeof t.common.methods] ?? x.method}</span><span className="font-semibold tabular-nums">{m(x.total)}</span></li>
-              ))}
-              {r.byMethod.length === 0 && <li className="text-slate-500">{t.common.empty}</li>}
-            </ul>
-          </section>
+            </tbody>
+          </table>
         </div>
-        <DashboardDetails user={user} lang={lang} t={t} />
+
+        <div className="flex items-center border-y border-slate-300 bg-slate-50 px-3 py-1.5 text-sm">
+          <span className="w-40">Somme</span>
+          <span className="ms-auto flex gap-6 tabular-nums">
+            {sums.map((v, i) => !hide(i) && <span key={i}>{fmt(v, i)}</span>)}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-3">
+          <Box label="Chiffre d'affaire" value={m(r.ca)} color="border-blue-500 bg-blue-500" />
+          {showCost && <Box label="Bénéfices" value={m(r.benefices)} color="border-green-500 bg-green-500" />}
+          <Box label="Charges" value={m(r.charges)} color="border-red-500 bg-red-500" />
+          {showCost && <Box label="Bénéfice net" value={m(r.net)} color="border-fuchsia-500 bg-fuchsia-500" />}
+        </div>
       </main>
     </>
   );
