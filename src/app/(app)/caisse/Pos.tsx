@@ -62,6 +62,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [autoAdd, setAutoAdd] = useState(true);
   const [pad, setPad] = useState("");
   const [edit, setEdit] = useState<null | "qty" | "price" | "remise">(null);
+  const [rename, setRename] = useState<{ i: number; value: string } | null>(null);
   // Clic droit sur un article du catalogue : menu puis fenêtre de correction (prix / stock en base)
   const [ctx, setCtx] = useState<{ p: PosProduct; x: number; y: number } | null>(null);
   const [fix, setFix] = useState<{ p: PosProduct; field: "price" | "stock"; value: string; err?: string } | null>(null);
@@ -210,7 +211,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   };
   const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setDoc("ticket"); setVersement(""); setIsReturn(false); setEdit0(null); };
   const payload = () => lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount,
-    ...(l.productId ? {} : { name: l.name, unitCost: l.purchasePrice ?? 0 }),
+    name: l.name, ...(l.productId ? {} : { unitCost: l.purchasePrice ?? 0 }),
   }));
 
   const pause = () => start(async () => {
@@ -518,7 +519,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                       className={`cursor-pointer border-b border-slate-200 ${i === sel ? "bg-blue-600 text-white" : "hover:bg-blue-50"}`}>
                       <td className="px-3 py-2 text-end font-semibold tabular-nums">{l.quantity}</td>
                       <td className="px-3 py-2 text-end tabular-nums">{colis ?? "—"}</td>
-                      <td className="px-3 py-2">{l.name}{low && <span className={`block text-xs ${i === sel ? "text-amber-200" : "text-amber-700"}`}>{fmt(c.stockLow, { n: String(l.available) })}</span>}</td>
+                      <td className="px-3 py-2" title={canEditPrice ? "Double-clic : modifier la désignation" : undefined}
+                        onDoubleClick={() => canEditPrice && setRename({ i, value: l.name })}>{l.name}{low && <span className={`block text-xs ${i === sel ? "text-amber-200" : "text-amber-700"}`}>{fmt(c.stockLow, { n: String(l.available) })}</span>}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">{money(l.unitPrice)}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-end font-semibold tabular-nums">{money(lineTotal(l))}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">{l.discount ? money(l.discount) : "—"}</td>
@@ -640,6 +642,24 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             {msg?.kind === "err" && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{msg.text}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn" onClick={() => { setEdit(null); setPad(""); setMsg(null); focusScan(); }}>{c.pay.cancel}</button>
+              <button type="submit" className="btn h-12 border-blue-600 bg-blue-600 px-6 font-semibold text-white hover:bg-blue-700">OK</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {rename && lines[rename.i] && (
+        <Modal title="Désignation" onClose={() => { setRename(null); focusScan(); }} closeLabel={c.close}>
+          <form className="flex flex-col gap-3 text-slate-900" onSubmit={(e) => {
+            e.preventDefault();
+            const v = rename.value.trim();
+            if (v) setLines(lines.map((l, i) => (i === rename.i ? { ...l, name: v.slice(0, 200) } : l)));
+            setRename(null); focusScan();
+          }}>
+            <input autoFocus value={rename.value} onFocus={(e) => e.target.select()} onChange={(e) => setRename({ ...rename, value: e.target.value })}
+              maxLength={200} aria-label="Désignation" className="h-12 w-full rounded-lg border-2 border-blue-500 px-3 text-lg" />
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn" onClick={() => { setRename(null); focusScan(); }}>{c.pay.cancel}</button>
               <button type="submit" className="btn h-12 border-blue-600 bg-blue-600 px-6 font-semibold text-white hover:bg-blue-700">OK</button>
             </div>
           </form>

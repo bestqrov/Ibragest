@@ -113,10 +113,13 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
     const p = byId.get(l.productId);
     if (!p) return { error: "productNotFound" as const };
     const discount = l.discount ?? 0;
+    // Désignation modifiée sur la ligne (droit « modifier le prix »).
+    const name = typeof l.name === "string" && l.name.trim() ? l.name.trim().slice(0, 200) : p.name;
+    if (name !== p.name && !user.permissions.editPrice) return { error: "priceLocked" as const };
     // Prix autorisé sans permission : prix du type de tarif du client, sinon prix de vente.
     if ((l.unitPrice !== tariffPrice(p, priceTypeId) && !user.permissions.editPrice) || (discount > 0 && !user.permissions.giveDiscount)) return { error: "priceLocked" as const };
     items.push({
-      productId: p._id, reference: p.reference, name: p.name, quantity: l.quantity,
+      productId: p._id, reference: p.reference, name, quantity: l.quantity,
       unitPrice: l.unitPrice, discount, unitCost: p.purchasePrice ?? 0, lineTotal: lineTotal({ ...l, discount }),
     });
   }
@@ -187,7 +190,7 @@ async function toCartLines(d: SaleLean, withCost: boolean) {
         productId: "", reference: "", name: i.name, stockTracked: false, available: 0, packQuantity: 1,
         ...(withCost ? { purchasePrice: i.unitCost ?? 0 } : {}),
       }),
-      quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0,
+      name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0,
     }));
   return { lines, client: d.clientId ? { id: String(d.clientId), name: d.clientName ?? "" } : null };
 }
