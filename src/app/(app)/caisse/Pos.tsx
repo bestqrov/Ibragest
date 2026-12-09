@@ -65,6 +65,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [edit, setEdit] = useState<null | "qty" | "price" | "remise">(null);
   const [rename, setRename] = useState<{ i: number; value: string } | null>(null);
   // Clic droit sur un article du catalogue : menu puis fenêtre de correction (prix / stock en base)
+  const [lineMenu, setLineMenu] = useState<{ i: number; x: number; y: number } | null>(null);
   const [ctx, setCtx] = useState<{ p: PosProduct; x: number; y: number } | null>(null);
   const [fix, setFix] = useState<{ p: PosProduct; field: "price" | "stock"; value: string; err?: string } | null>(null);
   const [fixing, setFixing] = useState(false);
@@ -525,6 +526,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                   const colis = l.packQuantity > 1 ? Math.floor(l.quantity / l.packQuantity) : null;
                   return (
                     <tr key={i} onClick={() => setSel(i)} aria-selected={i === sel}
+                      onContextMenu={(e) => { e.preventDefault(); setSel(i); setCtx(null); setLineMenu({ i, x: e.clientX, y: e.clientY }); }}
                       className={`cursor-pointer border-b border-slate-200 ${i === sel ? "bg-blue-600 text-white" : "hover:bg-blue-50"}`}>
                       <td className="px-3 py-2 text-end font-semibold tabular-nums">{l.quantity}</td>
                       <td className="px-3 py-2 text-end tabular-nums">{colis ?? "—"}</td>
@@ -588,6 +590,27 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
       </div>
 
       {showDocs && client && <ClientDocs key={client.id} t={t} lang={lang} client={client} doc={doc} onDoc={setDoc} onClose={closeDocs} />}
+
+      {lineMenu && lines[lineMenu.i] && (() => {
+        const l = lines[lineMenu.i];
+        const go = (k: "qty" | "price" | "remise") => { setLineMenu(null); setSel(lineMenu.i); setPad(""); setMsg(null); setEdit(k); };
+        const item = "flex items-center gap-2 rounded-md px-3 py-2 text-start hover:bg-blue-600 hover:text-white disabled:text-slate-400 disabled:hover:bg-transparent";
+        return <>
+          <div className="fixed inset-0 z-40" onClick={() => setLineMenu(null)} onContextMenu={(e) => { e.preventDefault(); setLineMenu(null); }} />
+          <div role="menu" onKeyDown={(e) => { if (e.key === "Escape") { setLineMenu(null); focusScan(); } }}
+            style={{ top: Math.min(lineMenu.y, window.innerHeight - 300), left: Math.min(lineMenu.x, window.innerWidth - 230) }}
+            className="fixed z-50 flex w-56 flex-col rounded-lg border border-slate-200 bg-white p-1 text-sm text-slate-800 shadow-2xl">
+            <div className="truncate border-b border-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-500">{l.name}</div>
+            <button type="button" role="menuitem" autoFocus className={item} onClick={() => go("qty")}>Modifier la quantité</button>
+            <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => go("price")}>Modifier le prix</button>
+            <button type="button" role="menuitem" className={item} disabled={!canDiscount} onClick={() => go("remise")}>Remise</button>
+            <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => { setLineMenu(null); setRename({ i: lineMenu.i, value: l.name }); }}>Modifier la désignation</button>
+            {l.productId && canEditProduct && <button type="button" role="menuitem" className={item} onClick={() => { setLineMenu(null); window.open(`/articles/${l.productId}`, "_blank"); }}>Ouvrir la fiche article</button>}
+            <button type="button" role="menuitem" className="mt-1 flex items-center gap-2 rounded-md border-t border-slate-100 px-3 py-2 text-start text-red-700 hover:bg-red-600 hover:text-white"
+              onClick={() => { const i = lineMenu.i; setLineMenu(null); const next = lines.filter((_, j) => j !== i); setLines(next); setSel(Math.min(i, next.length - 1)); focusScan(); }}>Supprimer la ligne</button>
+          </div>
+        </>;
+      })()}
 
       {ctx && (
         <>
