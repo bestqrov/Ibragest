@@ -20,22 +20,6 @@ const THEME = {
 } as const;
 const initials = (n: string) => n.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 
-function Header({ kind, title, sub, children }: { kind: PartyKind; title: string; sub: string; children?: React.ReactNode }) {
-  const T = THEME[kind];
-  return (
-    <header className="flex flex-wrap items-center justify-between gap-4">
-      <div className="flex min-w-0 items-start gap-4">
-        <span className={`grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-b ${T.grad} text-white shadow-md`}><T.Icon className="size-8" aria-hidden /></span>
-        <div className="min-w-0">
-          <h1 className="truncate text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
-          <p className="mt-1 text-slate-500">{sub}</p>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
-    </header>
-  );
-}
-
 export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: string; debt?: string; page?: string; activity?: string } }) {
   const { lang, t } = await getDict();
   const L = t.parties[kind];
@@ -139,10 +123,10 @@ export async function PartyFormView({ kind, id }: { kind: PartyKind; id: string 
   if (id && !party) notFound();
   const L = t.parties[kind];
   return (
-    <main className="flex flex-col gap-5 p-5 lg:p-8">
-      <Header kind={kind} title={party ? party.name : L.new} sub={party ? t.common.edit : L.sub}>
-        <Link href={party ? `${base(kind)}/${party.id}` : base(kind)} className="btn h-12"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{t.parties.back}</Link>
-      </Header>
+    <main className="flex min-h-[calc(100dvh-4rem)] flex-col gap-3 bg-slate-100 p-3 lg:p-5">
+      <ListHead icon={THEME[kind].Icon} grad={THEME[kind].grad} title={party ? party.name : L.new} sub={party ? t.common.edit : L.sub}>
+        <Link href={party ? `${base(kind)}/${party.id}` : base(kind)} className="btn h-10 text-sm"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{t.parties.back}</Link>
+      </ListHead>
       <PartyForm t={t} kind={kind} party={party} priceTypes={priceTypes} />
     </main>
   );
