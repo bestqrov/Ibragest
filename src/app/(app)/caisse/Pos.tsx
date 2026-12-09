@@ -65,6 +65,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [edit, setEdit] = useState<null | "qty" | "price" | "remise">(null);
   const [rename, setRename] = useState<{ i: number; value: string } | null>(null);
   // Clic droit sur un article du catalogue : menu puis fenêtre de correction (prix / stock en base)
+  const [lineDel, setLineDel] = useState<{ i: number; name: string } | null>(null);
   const [lineMenu, setLineMenu] = useState<{ i: number; x: number; y: number } | null>(null);
   const [ctx, setCtx] = useState<{ p: PosProduct; x: number; y: number } | null>(null);
   const [fix, setFix] = useState<{ p: PosProduct; field: "price" | "stock"; value: string; err?: string } | null>(null);
@@ -607,10 +608,17 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => { setLineMenu(null); setRename({ i: lineMenu.i, value: l.name }); }}>Modifier la désignation</button>
             {l.productId && canEditProduct && <button type="button" role="menuitem" className={item} onClick={() => { setLineMenu(null); window.open(`/articles/${l.productId}`, "_blank"); }}>Ouvrir la fiche article</button>}
             <button type="button" role="menuitem" className="mt-1 flex items-center gap-2 rounded-md border-t border-slate-100 px-3 py-2 text-start text-red-700 hover:bg-red-600 hover:text-white"
-              onClick={() => { const i = lineMenu.i; setLineMenu(null); const next = lines.filter((_, j) => j !== i); setLines(next); setSel(Math.min(i, next.length - 1)); focusScan(); }}>Supprimer la ligne</button>
+              onClick={() => { const i = lineMenu.i; setLineMenu(null); setLineDel({ i, name: l.name }); }}>Supprimer la ligne</button>
           </div>
         </>;
       })()}
+
+      {lineDel && (
+        <AppDialog title="Supprimer la ligne" confirmLabel="Supprimer"
+          message={<>Voulez-vous vraiment retirer <b>« {lineDel.name} »</b> du bon ?</>}
+          onConfirm={() => { const i = lineDel.i; const next = lines.filter((_, j) => j !== i); setLines(next); setSel(Math.min(i, next.length - 1)); setLineDel(null); focusScan(); }}
+          onClose={() => { setLineDel(null); focusScan(); }} />
+      )}
 
       {ctx && (
         <>
