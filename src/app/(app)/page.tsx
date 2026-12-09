@@ -20,13 +20,13 @@ export default async function Dashboard() {
     { href: "/articles", label: t.modules.articles, icon: Barcode, bg: "bg-gradient-to-br from-violet-500 to-purple-700", value: d.counts.products, show: P.viewProducts },
   ];
   const bubbles: Item[] = [
-    { href: "/caisse", label: D.sale, icon: ShoppingCart, bg: "bg-gradient-to-br from-violet-400 to-violet-600", show: P.accessCaisse },
+    { href: "/ventes", label: D.sale, icon: ShoppingCart, bg: "bg-gradient-to-br from-violet-400 to-violet-600", show: P.viewSales },
     { href: "/achats/new", label: t.modules.achats, icon: Store, bg: "bg-gradient-to-br from-amber-400 to-orange-500", show: P.managePurchases },
     { href: "/depenses", label: D.expense, icon: Landmark, bg: "bg-gradient-to-br from-fuchsia-700 to-purple-900", show: P.manageExpenses },
     { href: "/parametres", label: t.modules.parametres, icon: Settings, bg: "bg-gradient-to-br from-orange-500 to-red-500", show: admin },
     { href: "/sortie-stock", label: t.modules["sortie-stock"], icon: Upload, bg: "bg-gradient-to-br from-rose-400 to-red-600", show: P.manageStock },
     { href: "/entree-stock", label: t.modules["entree-stock"], icon: Download, bg: "bg-gradient-to-br from-teal-400 to-teal-600", show: P.manageStock },
-    { href: "/ventes", label: D.cash, icon: MonitorSmartphone, bg: "bg-gradient-to-br from-yellow-400 to-amber-500", show: P.viewSales },
+    { href: "/caisse", label: D.cash, icon: MonitorSmartphone, bg: "bg-gradient-to-br from-yellow-400 to-amber-500", show: P.accessCaisse },
     { href: "/statistiques", label: t.modules.statistiques, icon: LineChart, bg: "bg-gradient-to-br from-yellow-400 to-orange-400", show: P.viewStatistics },
   ];
 
