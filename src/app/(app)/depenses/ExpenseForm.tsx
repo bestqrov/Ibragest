@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { Notice } from "@/components/ui";
 import type { Dict } from "@/i18n/dictionaries";
-import { centsToInput } from "@/lib/money";
+import { centsToInput, formatMoney } from "@/lib/money";
 import { BANKS_MA, PAY_METHODS } from "@/lib/payMethods";
 import { CreditCard, FileCheck2, Landmark, MoreHorizontal } from "lucide-react";
 import { categoryLabel } from "@/lib/expenseTypes";
@@ -12,9 +12,10 @@ import { ExpenseTypePicker } from "@/components/ExpenseTypePicker";
 import { typeIcon } from "@/lib/expenseIcons";
 import { saveExpenseAction } from "./actions";
 
+type Recent = { id: string; date: string; category: string; label: string; amount: number };
 type Exp = { id: string; date: string; category: string; label: string; amount: number; method: string; payRef: string; payBank: string; payDue: string; payLast4: string };
 
-export function ExpenseForm(props: { t: Dict; lang: "fr" | "ar"; categories: string[]; today: string; edit: Exp | null }) {
+export function ExpenseForm(props: { t: Dict; lang: "fr" | "ar"; categories: string[]; today: string; edit: Exp | null; recent: Recent[] }) {
   const [state, action, pending] = useActionState(saveExpenseAction, undefined);
   // Remonte le formulaire après chaque enregistrement réussi pour le vider.
   const [round, setRound] = useState(0);
@@ -22,8 +23,8 @@ export function ExpenseForm(props: { t: Dict; lang: "fr" | "ar"; categories: str
   return <Inner key={`${props.edit?.id}-${round}`} {...props} state={state} action={action} pending={pending} />;
 }
 
-function Inner({ t, lang, categories, today, edit, state, action, pending }: {
-  t: Dict; lang: "fr" | "ar"; categories: string[]; today: string; edit: Exp | null;
+function Inner({ t, lang, categories, today, edit, recent, state, action, pending }: {
+  t: Dict; lang: "fr" | "ar"; categories: string[]; today: string; edit: Exp | null; recent: Recent[];
   state: Awaited<ReturnType<typeof saveExpenseAction>> | undefined; action: (fd: FormData) => void; pending: boolean;
 }) {
   const E = t.expenses;
@@ -35,21 +36,19 @@ function Inner({ t, lang, categories, today, edit, state, action, pending }: {
   const { Icon, color } = typeIcon(cat);
 
   return (
-    <form action={action} className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+    <form action={action} className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_22rem_20rem]">
       {edit && <input type="hidden" name="id" value={edit.id} />}
       <input type="hidden" name="category" value={cat} />
       <input type="hidden" name="method" value={method} />
 
       {/* 1. Type */}
-      <section className="card flex flex-col gap-4 p-5">
-        <h2 className="flex items-center gap-3 text-lg font-bold"><Step n={1} />{E.chooseType}</h2>
+      <Panel n={1} title={E.chooseType} color="bg-fuchsia-700">
         <ExpenseTypePicker lang={lang} value={cat} onChange={setCat} extra={categories}
           labels={{ search: E.typeSearch, other: E.typeOther, custom: E.typeCustom }} />
-      </section>
+      </Panel>
 
       {/* 2. Détails */}
-      <section className="card flex flex-col gap-4 p-5 xl:sticky xl:top-36">
-        <h2 className="flex items-center gap-3 text-lg font-bold"><Step n={2} />{edit ? t.common.edit : E.details}</h2>
+      <Panel n={2} title={edit ? t.common.edit : E.amountPay} color="bg-purple-800">
         {state?.ok && <Notice kind="ok">{t.common.saved}</Notice>}
         {state?.server && <Notice kind="err">{t.common.serverError}</Notice>}
 
@@ -129,13 +128,42 @@ function Inner({ t, lang, categories, today, edit, state, action, pending }: {
             {pending ? t.common.saving : t.common.save}
           </button>
         </div>
+      </Panel>
+
+      <section className="flex flex-col overflow-hidden rounded-sm border border-slate-200 bg-white shadow-sm lg:col-span-2 2xl:col-span-1">
+        <h2 className="flex items-center bg-slate-700 px-4 py-2 font-semibold text-white">{E.recentExp}
+          <Link href="/depenses/liste" className="ms-auto text-xs font-normal text-white/80 hover:text-white hover:underline">{E.listBtn} →</Link></h2>
+        {recent.length === 0 ? <p className="px-4 py-8 text-center text-sm text-slate-500">{E.noRecent}</p> : (
+          <ul className="divide-y divide-slate-100">
+            {recent.map((r) => {
+              const ti = typeIcon(r.category);
+              return (
+                <li key={r.id}>
+                  <Link href={`/depenses?edit=${r.id}`} className="flex items-center gap-3 px-3 py-2 hover:bg-fuchsia-50/60">
+                    <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${ti.color}`}><ti.Icon className="size-4" aria-hidden /></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{categoryLabel(r.category, lang)}</span>
+                      <span className="block truncate text-xs text-slate-500">{r.date.split("-").reverse().join("/")}{r.label && ` · ${r.label}`}</span></span>
+                    <span className="whitespace-nowrap text-sm font-bold tabular-nums" dir="ltr">{formatMoney(r.amount, lang)}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
     </form>
   );
 }
 
-function Step({ n }: { n: number }) {
-  return <span className="grid size-8 place-items-center rounded-full bg-fuchsia-100 text-sm font-bold text-fuchsia-700">{n}</span>;
+/** Bloc à bandeau coloré numéroté (étape 1, 2), comme l'écran Vente. */
+function Panel({ n, title, color, children }: { n: number; title: string; color: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col overflow-hidden rounded-sm border border-slate-200 bg-white shadow-sm">
+      <h2 className={`${color} flex items-center gap-2.5 px-4 py-2 font-semibold text-white`}>
+        <span className="grid size-6 place-items-center rounded-full bg-white/25 text-xs font-bold">{n}</span>{title}</h2>
+      <div className="flex flex-col gap-4 p-4">{children}</div>
+    </section>
+  );
 }
 
 function Small({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
