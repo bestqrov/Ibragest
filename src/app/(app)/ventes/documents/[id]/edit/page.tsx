@@ -1,7 +1,7 @@
 import { ArrowLeft, FileText } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { PageHead } from "@/components/PageHead";
+import { ListHead } from "@/components/PageHead";
 import { todayStr } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { requireSession } from "@/lib/auth";
@@ -16,10 +16,10 @@ export default async function EditQuotePage({ params }: { params: Promise<{ id: 
   if (!q) notFound();
   if (q.status !== "open") redirect(`/ventes/documents/${id}`);
   return (
-    <main className="flex flex-col gap-5 p-5 lg:p-8">
-      <PageHead icon={FileText} grad="from-emerald-500 to-green-700" title={`${t.quotes.edit} ${q.number}`} sub={t.quotes.sub}>
-        <Link href={`/ventes/documents/${id}`} className="btn h-12"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{t.common.back}</Link>
-      </PageHead>
+    <main className="flex min-h-[calc(100dvh-4rem)] flex-col gap-3 bg-slate-100 p-3 lg:p-5">
+      <ListHead icon={FileText} grad="from-emerald-500 to-green-700" title={`${t.quotes.edit} ${q.number}`} sub={t.quotes.sub}>
+        <Link href={`/ventes/documents/${id}`} className="btn h-10 text-sm"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{t.common.back}</Link>
+      </ListHead>
       <QuoteForm t={t} lang={lang} kind={q.kind} clients={clients} today={todayStr()} quote={q} />
     </main>
   );

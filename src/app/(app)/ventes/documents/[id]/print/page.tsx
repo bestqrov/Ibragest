@@ -12,7 +12,7 @@ export default async function PrintQuotePage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const [{ t }, q, s] = await Promise.all([getDict(), getQuote(id), getSettings()]);
   if (!q) notFound();
-  const client = q.clientId ? await getParty("client", q.clientId) : null;
+  const client = q.clientId ? await getParty("client", q.clientId) : { address: q.clientAddress, phone: q.clientPhone, ice: q.clientIce };
   const pr = printerFor(s, "facture");
   return (
     <div className="flex min-h-screen flex-col items-center gap-4 bg-slate-100 py-6 print:block print:min-h-0 print:bg-white print:py-0">

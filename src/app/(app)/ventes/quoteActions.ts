@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { asMethod } from "@/lib/payMethods";
-import { cancelQuote, deliverQuote, quoteToOrder, saveQuote, type QuoteKind, type QuoteLineInput } from "@/lib/quotes";
+import { cancelQuote, deliverQuote, quoteToOrder, saveQuote, type FreeClient, type QuoteKind, type QuoteLineInput } from "@/lib/quotes";
 
-export async function saveQuoteAction(kind: QuoteKind, id: string | null, input: { clientId: string | null; date: string; validUntil: string; note: string; lines: QuoteLineInput[] }) {
+export async function saveQuoteAction(kind: QuoteKind, id: string | null, input: { clientId: string | null; free?: FreeClient; date: string; validUntil: string; note: string; lines: QuoteLineInput[] }) {
   const u = await requireSession();
   try {
     const r = await saveQuote(u, kind, id, input);

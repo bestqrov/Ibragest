@@ -49,7 +49,7 @@ export async function getQuote(id: string) {
   return {
     id: String(d._id), kind: d.kind as QuoteKind, number: d.number, status: d.status as QuoteStatus, date: d.date.toISOString(),
     validUntil: d.validUntil ? d.validUntil.toISOString().slice(0, 10) : "", clientId: d.clientId ? String(d.clientId) : null,
-    clientName: d.clientName, note: d.note, total: d.total, by: d.createdByName,
+    clientName: d.clientName, clientIce: d.clientIce ?? "", clientAddress: d.clientAddress ?? "", clientPhone: d.clientPhone ?? "", note: d.note, total: d.total, by: d.createdByName,
     orderId: d.orderId ? String(d.orderId) : null, sourceId: d.sourceId ? String(d.sourceId) : null,
     saleId: d.saleId ? String(d.saleId) : null, saleNumber: d.saleNumber,
     items: d.items.map((i) => ({ productId: String(i.productId), reference: i.reference, name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0, lineTotal: i.lineTotal })),
@@ -84,7 +84,9 @@ async function buildLines(user: CurrentUser, lines: QuoteLineInput[], priceTypeI
   return { items };
 }
 
-export async function saveQuote(user: CurrentUser, kind: QuoteKind, id: string | null, input: { clientId: string | null; date: string; validUntil: string; note: string; lines: QuoteLineInput[] }): Promise<{ id: string } | { error: QuoteError }> {
+export type FreeClient = { name: string; ice: string; address: string; phone: string };
+const clip = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+export async function saveQuote(user: CurrentUser, kind: QuoteKind, id: string | null, input: { clientId: string | null; free?: FreeClient; date: string; validUntil: string; note: string; lines: QuoteLineInput[] }): Promise<{ id: string } | { error: QuoteError }> {
   await connectDB();
   const pt = input.clientId && Types.ObjectId.isValid(input.clientId)
     ? (await Party.findOne({ _id: input.clientId, kind: "client" }, "priceTypeId").lean())?.priceTypeId : null;
@@ -100,7 +102,9 @@ export async function saveQuote(user: CurrentUser, kind: QuoteKind, id: string |
   const date = input.date ? new Date(`${input.date}T12:00:00`) : new Date();
   const validUntil = input.validUntil ? new Date(`${input.validUntil}T23:59:59`) : null;
   const data = {
-    clientId: client?._id ?? null, clientName: client?.name ?? "", items: built.items, total: saleTotal(built.items),
+    clientId: client?._id ?? null, clientName: client?.name ?? clip(input.free?.name, 150),
+    clientIce: client ? "" : clip(input.free?.ice, 30), clientAddress: client ? "" : clip(input.free?.address, 300), clientPhone: client ? "" : clip(input.free?.phone, 40),
+    items: built.items, total: saleTotal(built.items),
     date: Number.isNaN(date.getTime()) ? new Date() : date, validUntil: validUntil && !Number.isNaN(validUntil.getTime()) ? validUntil : null, note: input.note.trim().slice(0, 500),
   };
   if (id) {

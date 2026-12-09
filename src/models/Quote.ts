@@ -23,6 +23,10 @@ const quoteSchema = new Schema(
     validUntil: { type: Date, default: null },
     clientId: { type: Types.ObjectId, ref: "Party", default: null },
     clientName: { type: String, default: "" },
+    // Client libre (non enregistré) : coordonnées saisies sur le devis
+    clientIce: { type: String, default: "" },
+    clientAddress: { type: String, default: "" },
+    clientPhone: { type: String, default: "" },
     items: { type: [itemSchema], default: [] },
     total: { type: Number, required: true },
     note: { type: String, trim: true, default: "" },
