@@ -6,6 +6,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { deleteClientAction } from "../_parties/actions";
+import { AppDialog } from "@/components/AppDialog";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { fmt, type Dict, type Lang } from "@/i18n/dictionaries";
 import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
@@ -70,6 +71,19 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   // Menu « … » du client (comme Gesfots) ; après « Ajouter », le nouveau client est choisi au retour sur la caisse
   const router = useRouter();
   const [clientMenu, setClientMenu] = useState(false);
+  const [delAsk, setDelAsk] = useState<{ id: string; name: string; err?: string } | null>(null);
+  const [delBusy, setDelBusy] = useState(false);
+  const confirmDelete = () => {
+    if (!delAsk) return;
+    setDelBusy(true);
+    deleteClientAction(delAsk.id).then((r) => {
+      setDelBusy(false);
+      if (r === "ok") { setDelAsk(null); changeClient(""); setDoc("ticket"); router.refresh(); setMsg({ kind: "ok", text: "Client supprimé." }); }
+      else setDelAsk({ ...delAsk, err: r === "used"
+        ? `Impossible de supprimer « ${delAsk.name} » : ce client a des ventes, des versements ou un solde. Vous pouvez le rendre « Inactif » depuis Modifier.`
+        : "Client introuvable." });
+    });
+  };
   const addingClient = useRef<Set<string> | null>(null);
   const [versement, setVersement] = useState(initialEdit ? centsToInput(initialEdit.versement) : "");
   const [held, setHeld] = useState(initialHeld);
@@ -282,13 +296,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const clientItems: { label: string; on: boolean; needClient: boolean; run: () => void; sep?: boolean }[] = [
     { label: "Ajouter", on: canClients, needClient: false, run: () => { addingClient.current = new Set(clients.map((x) => x.id)); window.open("/clients/new", "_blank"); } },
     { label: "Modifier", on: canClients, needClient: true, run: () => window.open(`/clients/${clientId}/edit`, "_blank") },
-    { label: "Supprimer", on: canClients, needClient: true, run: () => {
-      if (!client || !confirm(`Supprimer le client « ${client.name} » ?`)) return;
-      deleteClientAction(client.id).then((r) => {
-        if (r === "ok") { changeClient(""); setDoc("ticket"); router.refresh(); setMsg({ kind: "ok", text: "Client supprimé." }); }
-        else setMsg({ kind: "err", text: r === "used" ? "Impossible : ce client a des ventes, des versements ou un solde." : "Client introuvable." });
-      });
-    } },
+    { label: "Supprimer", on: canClients, needClient: true, run: () => { if (client) setDelAsk({ id: client.id, name: client.name }); } },
     { label: "Liste", on: canClients, needClient: false, sep: true, run: () => window.open("/clients", "_blank") },
     { label: "Liste des bons", on: canSales, needClient: true, run: () => setShowDocs(true) },
     { label: "Versements", on: canClients, needClient: true, sep: true, run: () => window.open(`/clients/${clientId}`, "_blank") },
@@ -666,6 +674,12 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           </form>
         </Modal>
       )}
+
+      {delAsk && (delAsk.err
+        ? <AppDialog title="Suppression impossible" message={delAsk.err} onClose={() => { setDelAsk(null); focusScan(); }} />
+        : <AppDialog title="Supprimer le client" busy={delBusy} confirmLabel="Supprimer"
+            message={<>Voulez-vous vraiment supprimer <b>« {delAsk.name} »</b> ? Cette action est définitive.</>}
+            onConfirm={confirmDelete} onClose={() => { setDelAsk(null); focusScan(); }} />)}
 
       {pay && (
         <Modal title={c.pay.title} onClose={() => setPay(null)} closeLabel={c.close}>
