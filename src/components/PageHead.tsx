@@ -69,3 +69,33 @@ export function DateRange({ from, to, fromLabel, toLabel, fromName = "from", toN
     </div>
   );
 }
+
+/** En-tête compact des listes : icône, titre, indicateurs et actions sur une seule bande. */
+export function ListHead({ icon: Icon, grad, title, sub, kpis, children }: {
+  icon: LucideIcon; grad: string; title: string; sub: string; kpis?: React.ReactNode; children?: React.ReactNode;
+}) {
+  return (
+    <header className="card flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3 print:hidden">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className={`grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-b ${grad} text-white shadow`}><Icon className="size-6" aria-hidden /></span>
+        <div className="min-w-0">
+          <h1 className="truncate text-xl font-extrabold leading-tight tracking-tight">{title}</h1>
+          <p className="truncate text-xs text-slate-500">{sub}</p>
+        </div>
+      </div>
+      {kpis && <div className="flex flex-wrap items-stretch gap-2 lg:border-s lg:border-slate-200 lg:ps-5">{kpis}</div>}
+      {children && <div className="ms-auto flex flex-wrap items-center gap-2">{children}</div>}
+    </header>
+  );
+}
+
+/** Petit indicateur : barre de couleur, libellé, valeur. */
+export function Kpi({ label, value, bar, href, tone }: { label: string; value: string; bar: string; href?: string; tone?: string }) {
+  const body = (
+    <span className={`flex min-w-32 flex-col rounded-lg border border-slate-200 bg-slate-50 py-1.5 pe-3 ps-3 border-s-4 ${bar} ${href ? "hover:bg-white" : ""}`}>
+      <span className="text-[0.6875rem] font-medium uppercase tracking-wide text-slate-500">{label}</span>
+      <span className={`text-base font-extrabold tabular-nums ${tone ?? ""}`} dir="ltr">{value}</span>
+    </span>
+  );
+  return href ? <Link href={href}>{body}</Link> : body;
+}

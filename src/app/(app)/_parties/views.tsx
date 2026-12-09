@@ -1,6 +1,7 @@
-import { CalendarClock, ArrowLeft, Building2, FileUp, Mail, MapPin, Pencil, Phone, Plus, Receipt, Search, Truck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
+import { CalendarClock, ArrowLeft, Building2, FileUp, Mail, MapPin, Pencil, Phone, Plus, Search, Truck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Kpi, ListHead } from "@/components/PageHead";
 import { Notice, Pager, dateFmt, qsBuilder, todayStr } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { formatMoney } from "@/lib/money";
@@ -41,88 +42,93 @@ export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: s
   const T = THEME[kind];
   const [r, activities] = await Promise.all([listParties(kind, { q: sp.q, debt: sp.debt === "1", activity: sp.activity, page: Number(sp.page) || 1 }), listActivities(kind)]);
   const m = (v: number) => formatMoney(v, lang);
-  const pill = (on: boolean) => `inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition ${on ? T.ring : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`;
   const q: Record<string, string> = sp.q ? { q: sp.q } : {};
 
+  const btn = "btn h-10 text-sm";
+  const BAR = { client: "border-s-rose-500", supplier: "border-s-orange-500" }[kind];
+
   return (
-    <main className="flex flex-col gap-5 p-5 lg:p-8">
-      <Header kind={kind} title={L.title} sub={L.sub}>
-        <Link href={`/reglements?kind=${kind}`} className="btn h-12"><Wallet className="size-4" aria-hidden />{t.parties.payments.title}</Link>
-        <Link href={`/echeances?kind=${kind}`} className="btn h-12"><CalendarClock className="size-4" aria-hidden />{t.dues.title}</Link>
-        <Link href={`/import?type=${kind === "client" ? "clients" : "suppliers"}`} className="btn h-12"><FileUp className="size-4" aria-hidden />{t.importer.button}</Link>
-        <Link href={`${base(kind)}/new`} className={`inline-flex h-12 items-center gap-2 rounded-xl bg-gradient-to-b ${T.grad} px-5 font-semibold text-white shadow-md transition hover:shadow-lg`}>
-          <Plus className="size-5" aria-hidden />{L.new}
+    <main className="flex flex-col gap-3 p-3 lg:p-5">
+      <ListHead icon={T.Icon} grad={T.grad} title={L.title} sub={L.sub}
+        kpis={<>
+          <Kpi label={L.count} value={String(r.allCount)} bar="border-s-slate-500" />
+          <Kpi label={L.debtTotal} value={m(r.totalDebt)} bar={BAR} tone="text-red-700" />
+          <Kpi label={L.withDebt} value={String(r.debtCount)} bar="border-s-amber-500" href={`${base(kind)}?debt=1`} />
+        </>}>
+        <Link href={`/reglements?kind=${kind}`} className={btn}><Wallet className="size-4" aria-hidden />{t.parties.payments.title}</Link>
+        <Link href={`/echeances?kind=${kind}`} className={btn}><CalendarClock className="size-4" aria-hidden />{t.dues.title}</Link>
+        <Link href={`/import?type=${kind === "client" ? "clients" : "suppliers"}`} className={btn}><FileUp className="size-4" aria-hidden />{t.importer.button}</Link>
+        <Link href={`${base(kind)}/new`} className={`inline-flex h-10 items-center gap-2 rounded-lg bg-gradient-to-b ${T.grad} px-4 text-sm font-semibold text-white shadow hover:shadow-md`}>
+          <Plus className="size-4" aria-hidden />{L.new}
         </Link>
-      </Header>
+      </ListHead>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Tile icon={T.Icon} grad="from-slate-600 to-slate-800" label={L.count} value={String(r.allCount)} />
-        <Tile icon={Wallet} grad={T.grad} label={L.debtTotal} value={m(r.totalDebt)} />
-        <Tile icon={Receipt} grad="from-amber-400 to-amber-600" label={L.withDebt} value={String(r.debtCount)} href={`${base(kind)}?debt=1`} />
-      </div>
+      <section className="card flex min-h-0 flex-col overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-2">
+          <nav className="flex rounded-lg border border-slate-300 bg-white p-0.5 text-sm font-semibold">
+            <Link href={`${base(kind)}?${new URLSearchParams(q)}`} className={`rounded-md px-3 py-1.5 ${sp.debt !== "1" ? T.ring : "text-slate-600 hover:bg-slate-50"}`}>{t.parties.all}</Link>
+            <Link href={`${base(kind)}?${new URLSearchParams({ ...q, debt: "1" })}`} className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 ${sp.debt === "1" ? T.ring : "text-slate-600 hover:bg-slate-50"}`}>{L.onlyDebt}
+              <span className={`rounded-full px-1.5 text-xs ${sp.debt === "1" ? "bg-white/25" : "bg-amber-100 text-amber-900"}`}>{r.debtCount}</span></Link>
+          </nav>
+          <form className="ms-auto flex min-w-0 flex-[1_1_420px] gap-2" role="search">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+              <input name="q" defaultValue={sp.q} placeholder={t.parties.searchPh} aria-label={t.common.search} className="input h-9 ps-8 text-sm" />
+            </div>
+            {sp.debt === "1" && <input type="hidden" name="debt" value="1" />}
+            <select name="activity" defaultValue={sp.activity ?? ""} aria-label={t.parties.col.activity} className="input h-9 w-auto max-w-48 text-sm">
+              <option value="">{t.parties.col.activity} : {t.parties.all}</option>{activities.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+            <button className="btn btn-primary h-9 px-4">{t.common.search}</button>
+          </form>
+        </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <form className="flex min-w-0 flex-[1_1_320px] gap-2" role="search">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
-            <input name="q" defaultValue={sp.q} placeholder={t.parties.searchPh} aria-label={t.common.search} className="input h-9 ps-8 text-sm" />
+        {r.rows.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 py-16 text-slate-500">
+            <T.Icon className="size-12 text-slate-300" strokeWidth={1.4} aria-hidden />
+            <p>{sp.q || sp.debt ? t.common.noResult : L.empty}</p>
           </div>
-          {sp.debt === "1" && <input type="hidden" name="debt" value="1" />}
-          <select name="activity" defaultValue={sp.activity ?? ""} aria-label={t.parties.col.activity} className="input h-9 w-auto text-sm max-w-56">
-            <option value="">{t.parties.col.activity} : {t.parties.all}</option>{activities.map((x) => <option key={x} value={x}>{x}</option>)}
-          </select>
-          <button className="btn btn-primary h-9 px-4">{t.common.search}</button>
-        </form>
-        <nav className="flex gap-2">
-          <Link href={`${base(kind)}?${new URLSearchParams(q)}`} className={pill(sp.debt !== "1")}>{t.parties.all}</Link>
-          <Link href={`${base(kind)}?${new URLSearchParams({ ...q, debt: "1" })}`} className={pill(sp.debt === "1")}>{L.onlyDebt}
-            <span className={`rounded-full px-1.5 text-xs ${sp.debt === "1" ? "bg-white/25" : "bg-amber-100 text-amber-900"}`}>{r.debtCount}</span></Link>
-        </nav>
-      </div>
-
-      {r.rows.length === 0 ? (
-        <div className="card flex flex-col items-center gap-3 py-16 text-slate-500">
-          <T.Icon className="size-12 text-slate-300" strokeWidth={1.4} aria-hidden />
-          <p>{sp.q || sp.debt ? t.common.noResult : L.empty}</p>
-        </div>
-      ) : (
-        <div className="card overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-3 text-start font-semibold">{t.parties.col.name}</th>
-                <th className="px-4 py-3 text-end font-semibold">{t.parties.col.balance}</th>
-                <th className="hidden px-4 py-3 text-start font-semibold lg:table-cell">{t.parties.col.address}</th>
-                <th className="px-4 py-3 text-start font-semibold">{t.parties.col.phone}</th>
-                <th className="hidden px-4 py-3 text-start font-semibold md:table-cell">{t.parties.col.createdBy}</th>
-                <th className="hidden px-4 py-3 text-start font-semibold md:table-cell">{t.parties.col.updatedBy}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {r.rows.map((p) => (
-                <tr key={p.id} className={`hover:bg-slate-50 ${!p.active ? "opacity-60" : ""}`}>
-                  <td className="px-4 py-2.5">
-                    <Link href={`${base(kind)}/${p.id}`} className="flex items-center gap-3 hover:text-brand-700">
-                      <span className={`grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br ${T.grad} text-xs font-bold text-white`}>{initials(p.name)}</span>
-                      <span className="min-w-0"><span className="block truncate font-semibold">{p.name}</span>
-                        <span className="block truncate text-xs text-slate-500">{p.code}{p.activity && ` · ${p.activity}`}{!p.active && ` · ${t.parties.inactive}`}</span></span>
-                    </Link>
-                  </td>
-                  <td className={`whitespace-nowrap px-4 py-2.5 text-end font-bold tabular-nums ${p.balance > 0 ? "text-red-700" : "text-emerald-700"}`}>{m(p.balance)}</td>
-                  <td className="hidden max-w-64 truncate px-4 py-2.5 text-slate-600 lg:table-cell">{p.address}</td>
-                  <td className="whitespace-nowrap px-4 py-2.5">{p.phone ? <a href={`tel:${p.phone}`} dir="ltr" className="inline-flex items-center gap-1.5 text-slate-600 hover:underline"><Phone className="size-3.5" aria-hidden />{p.phone}</a> : "—"}</td>
-                  <td className="hidden px-4 py-2.5 text-slate-600 md:table-cell">{p.createdBy || "—"}</td>
-                  <td className="hidden px-4 py-2.5 text-slate-600 md:table-cell">{p.updatedBy || "—"}</td>
+        ) : (
+          <div className="max-h-[calc(100dvh-17rem)] min-h-64 overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 z-10 bg-slate-100 text-[0.6875rem] uppercase tracking-wide text-slate-600 shadow-[0_1px_0_#e2e8f0]">
+                <tr>
+                  <th className="px-3 py-2.5 text-start font-semibold">{t.parties.col.name}</th>
+                  <th className="px-3 py-2.5 text-start font-semibold">{t.parties.col.phone}</th>
+                  <th className="hidden px-3 py-2.5 text-start font-semibold lg:table-cell">{t.parties.col.address}</th>
+                  <th className="hidden px-3 py-2.5 text-start font-semibold xl:table-cell">{t.parties.col.createdBy}</th>
+                  <th className="hidden px-3 py-2.5 text-start font-semibold xl:table-cell">{t.parties.col.updatedBy}</th>
+                  <th className="px-3 py-2.5 text-end font-semibold">{t.parties.col.balance}</th>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-bold">
-              <tr><td className="px-4 py-3">{t.parties.col.sum}</td><td className="px-4 py-3 text-end tabular-nums">{m(r.sumBalance)}</td><td colSpan={4} /></tr>
-            </tfoot>
-          </table>
+              </thead>
+              <tbody>
+                {r.rows.map((p) => (
+                  <tr key={p.id} className={`border-b border-slate-100 even:bg-slate-50/50 hover:bg-blue-50/60 ${!p.active ? "opacity-60" : ""}`}>
+                    <td className="px-3 py-1.5">
+                      <Link href={`${base(kind)}/${p.id}`} className="flex items-center gap-2.5 hover:text-brand-700">
+                        <span className={`grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br ${T.grad} text-[0.6875rem] font-bold text-white`}>{initials(p.name)}</span>
+                        <span className="min-w-0"><span className="block truncate font-semibold">{p.name}</span>
+                          <span className="block truncate text-xs text-slate-500">{p.code}{p.activity && ` · ${p.activity}`}{!p.active && ` · ${t.parties.inactive}`}</span></span>
+                      </Link>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-1.5">{p.phone ? <a href={`tel:${p.phone}`} dir="ltr" className="inline-flex items-center gap-1.5 text-slate-600 hover:underline"><Phone className="size-3.5" aria-hidden />{p.phone}</a> : <span className="text-slate-300">—</span>}</td>
+                    <td className="hidden max-w-72 truncate px-3 py-1.5 text-slate-600 lg:table-cell">{p.address || <span className="text-slate-300">—</span>}</td>
+                    <td className="hidden px-3 py-1.5 text-slate-500 xl:table-cell">{p.createdBy || "—"}</td>
+                    <td className="hidden px-3 py-1.5 text-slate-500 xl:table-cell">{p.updatedBy || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-end">
+                      <span className={`inline-block rounded-md px-2 py-0.5 font-bold tabular-nums ${p.balance > 0 ? "bg-red-50 text-red-700" : "text-emerald-700"}`}>{m(p.balance)}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 ps-3">
+          <span className="text-sm font-bold">{t.parties.col.sum} : <span className="tabular-nums" dir="ltr">{m(r.sumBalance)}</span></span>
+          <div className="min-w-0 flex-1 [&>div]:border-0"><Pager t={t} page={r.page} pages={r.pages} total={r.total} href={qsBuilder({ q: sp.q, debt: sp.debt, activity: sp.activity })} /></div>
         </div>
-      )}
-      <div className="card overflow-hidden"><Pager t={t} page={r.page} pages={r.pages} total={r.total} href={qsBuilder({ q: sp.q, debt: sp.debt, activity: sp.activity })} /></div>
+      </section>
     </main>
   );
 }
@@ -239,19 +245,6 @@ export async function PartyDetailView({ kind, id, saved }: { kind: PartyKind; id
       </div>
     </main>
   );
-}
-
-function Tile({ icon: Icon, grad, label, value, href }: { icon: LucideIcon; grad: string; label: string; value: string; href?: string }) {
-  const body = (
-    <div className={`flex items-center gap-4 rounded-xl bg-gradient-to-br ${grad} p-4 text-white shadow-md transition ${href ? "hover:-translate-y-0.5 hover:shadow-lg" : ""}`}>
-      <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white/20"><Icon className="size-6" aria-hidden /></span>
-      <span className="min-w-0">
-        <span className="block text-sm font-medium text-white/85">{label}</span>
-        <span className="block truncate text-2xl font-extrabold tabular-nums">{value}</span>
-      </span>
-    </div>
-  );
-  return href ? <Link href={href}>{body}</Link> : body;
 }
 
 function Line({ icon: Icon, v, href, ltr }: { icon: LucideIcon; v: string; href?: string; ltr?: boolean }) {
