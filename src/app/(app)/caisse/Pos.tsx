@@ -331,7 +331,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <label htmlFor="client" className="text-xs text-slate-400">{c.client}</label>
-            <select id="client" value={clientId} onChange={(e) => { changeClient(e.target.value); if (e.target.value) setAskDoc(true); else setDoc("ticket"); }}
+            <select id="client" value={clientId} title="Clic droit : menu client"
+              onContextMenu={(e) => { if (!clientItems.some((x) => x.on)) return; e.preventDefault(); setClientMenu(true); }} onChange={(e) => { changeClient(e.target.value); if (e.target.value) setAskDoc(true); else setDoc("ticket"); }}
               className="h-9 w-40 sm:w-56 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:bg-white [&>option]:text-slate-900">
               <option value="">{c.counter}</option>
               {clients.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.code}){x.balance > 0 ? ` — ${money(x.balance)}` : ""}</option>)}
