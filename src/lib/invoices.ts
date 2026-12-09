@@ -15,7 +15,7 @@ export type BonItem = { name: string; reference: string; quantity: number; unitP
 export type BonRow = { id: string; saleNumber: string; date: string; total: number; count: number; items: BonItem[] };
 export type InvoiceRow = { id: string; number: string; date: string; clientId: string; clientName: string; total: number; bons: string[] };
 export type InvoiceView = InvoiceRow & {
-  note: string; by: string;
+  note: string; by: string; clientIce: string; clientAddress: string; clientPhone: string;
   items: { reference: string; name: string; quantity: number; unitPrice: number; discount: number; lineTotal: number; saleNumber: string }[];
 };
 export type InvoiceError = "clientRequired" | "empty" | "invalidLine" | "productNotFound" | "alreadyBilled" | "server";
@@ -38,10 +38,14 @@ export type ManualLine = { productId: string; quantity: number; unitPrice: numbe
  * Crée une facture : les bons choisis sont recopiés (stock et solde déjà comptés à la vente),
  * les lignes ajoutées à la main sortent du stock (motif « Facture N° … »), sans toucher au solde du client.
  */
-export async function createInvoice(user: CurrentUser, input: { clientId: string; date: string; saleIds: string[]; lines: ManualLine[]; note: string }):
+export type FreeClient = { name: string; ice: string; address: string; phone: string };
+const clip = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+
+export async function createInvoice(user: CurrentUser, input: { clientId: string; free?: FreeClient; date: string; saleIds: string[]; lines: ManualLine[]; note: string }):
   Promise<{ id: string; number: string } | { error: InvoiceError }> {
-  if (!Types.ObjectId.isValid(input.clientId)) return { error: "clientRequired" };
-  const saleIds = [...new Set(input.saleIds)].filter((x) => Types.ObjectId.isValid(x));
+  const freeMode = !input.clientId;
+  if (!freeMode && !Types.ObjectId.isValid(input.clientId)) return { error: "clientRequired" };
+  const saleIds = freeMode ? [] : [...new Set(input.saleIds)].filter((x) => Types.ObjectId.isValid(x));
   const lines = Array.isArray(input.lines) ? input.lines : [];
   if (!saleIds.length && !lines.length) return { error: "empty" };
   if (saleIds.length > 500 || lines.length > 500) return { error: "invalidLine" };
@@ -49,8 +53,9 @@ export async function createInvoice(user: CurrentUser, input: { clientId: string
     if (!Types.ObjectId.isValid(l.productId) || !isValidQty(l.quantity) || !Number.isInteger(l.unitPrice) || l.unitPrice < 0 || !Number.isInteger(l.discount ?? 0) || (l.discount ?? 0) < 0)
       return { error: "invalidLine" };
   await connectDB();
-  const client = await Party.findOne({ _id: input.clientId, kind: "client" }, "name").lean();
-  if (!client) return { error: "clientRequired" };
+  const client = freeMode ? null : await Party.findOne({ _id: input.clientId, kind: "client" }, "name").lean();
+  if (!freeMode && !client) return { error: "clientRequired" };
+  const clientName = client?.name ?? clip(input.free?.name, 150);
   const products = await Product.find({ _id: { $in: lines.map((l) => l.productId) } }, "reference name").lean();
   const byId = new Map(products.map((p) => [String(p._id), p]));
   if (lines.some((l) => !byId.has(l.productId))) return { error: "productNotFound" };
@@ -58,7 +63,7 @@ export async function createInvoice(user: CurrentUser, input: { clientId: string
 
   let out: { id: string; number: string } | { error: InvoiceError } = { error: "server" };
   await mongoose.connection.transaction(async (session) => {
-    const sales = await Sale.find({ _id: { $in: saleIds }, clientId: input.clientId, status: "completed", kind: "sale", invoiceId: null, invoiceNumber: { $exists: false } })
+    const sales = freeMode ? [] : await Sale.find({ _id: { $in: saleIds }, clientId: input.clientId, status: "completed", kind: "sale", invoiceId: null, invoiceNumber: { $exists: false } })
       .sort({ date: 1 }).session(session).lean();
     if (sales.length !== saleIds.length) { out = { error: "alreadyBilled" }; return; }
     const year = (Number.isNaN(date.getTime()) ? new Date() : date).getFullYear();
@@ -74,13 +79,14 @@ export async function createInvoice(user: CurrentUser, input: { clientId: string
       }),
     ];
     const [inv] = await Invoice.create([{
-      number, date: Number.isNaN(date.getTime()) ? new Date() : date, clientId: client._id, clientName: client.name,
+      number, date: Number.isNaN(date.getTime()) ? new Date() : date, clientId: client?._id ?? null, clientName,
+      clientIce: client ? "" : clip(input.free?.ice, 30), clientAddress: client ? "" : clip(input.free?.address, 300), clientPhone: client ? "" : clip(input.free?.phone, 40),
       saleIds: sales.map((s) => s._id), saleNumbers: sales.map((s) => s.saleNumber ?? ""), items, total: saleTotal(items),
       note: input.note.trim().slice(0, 500), createdBy: new Types.ObjectId(user.id), createdByName: user.fullName || user.username,
     }], { session });
     if (sales.length) await Sale.updateMany({ _id: { $in: sales.map((s) => s._id) } }, { $set: { invoiceId: inv._id } }, { session });
     if (lines.length) await applyStock(lines.map((l) => ({
-      productId: new Types.ObjectId(l.productId), delta: -l.quantity, type: "exit" as const, reason: `Facture ${number}`, note: client.name, docNumber: number,
+      productId: new Types.ObjectId(l.productId), delta: -l.quantity, type: "exit" as const, reason: `Facture ${number}`, note: clientName, docNumber: number,
     })), { session, allowNegative: true, userId: user.id });
     out = { id: String(inv._id), number };
   });
@@ -96,7 +102,7 @@ export async function listInvoices(f: { clientId?: string; page?: number } = {})
   const rows = await Invoice.find(filter, "number date clientId clientName total saleNumbers").sort({ date: -1, _id: -1 }).skip((page - 1) * size).limit(size).lean();
   return {
     page, pages, total,
-    rows: rows.map((r): InvoiceRow => ({ id: String(r._id), number: r.number, date: r.date.toISOString(), clientId: String(r.clientId), clientName: r.clientName, total: r.total, bons: r.saleNumbers })),
+    rows: rows.map((r): InvoiceRow => ({ id: String(r._id), number: r.number, date: r.date.toISOString(), clientId: r.clientId ? String(r.clientId) : "", clientName: r.clientName, total: r.total, bons: r.saleNumbers })),
   };
 }
 
@@ -106,8 +112,8 @@ export async function getInvoice(id: string): Promise<InvoiceView | null> {
   const r = await Invoice.findById(id).lean();
   if (!r) return null;
   return {
-    id: String(r._id), number: r.number, date: r.date.toISOString(), clientId: String(r.clientId), clientName: r.clientName, total: r.total,
-    bons: r.saleNumbers, note: r.note, by: r.createdByName,
+    id: String(r._id), number: r.number, date: r.date.toISOString(), clientId: r.clientId ? String(r.clientId) : "", clientName: r.clientName, total: r.total,
+    bons: r.saleNumbers, note: r.note, by: r.createdByName, clientIce: r.clientIce ?? "", clientAddress: r.clientAddress ?? "", clientPhone: r.clientPhone ?? "",
     items: r.items.map((i) => ({ reference: i.reference, name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0, lineTotal: i.lineTotal, saleNumber: i.saleNumber })),
   };
 }

@@ -19,8 +19,11 @@ const invoiceSchema = new Schema(
   {
     number: { type: String, required: true, unique: true },
     date: { type: Date, required: true },
-    clientId: { type: Types.ObjectId, ref: "Party", required: true },
+    clientId: { type: Types.ObjectId, ref: "Party", default: null }, // null = client libre (non enregistré)
     clientName: { type: String, default: "" },
+    clientIce: { type: String, default: "" },
+    clientAddress: { type: String, default: "" },
+    clientPhone: { type: String, default: "" },
     saleIds: { type: [Types.ObjectId], ref: "Sale", default: [] },
     saleNumbers: { type: [String], default: [] },
     items: { type: [lineSchema], default: [] },

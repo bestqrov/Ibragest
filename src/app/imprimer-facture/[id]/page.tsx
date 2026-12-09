@@ -17,7 +17,7 @@ export default async function GroupInvoicePrint({ params, searchParams }: { para
   const [{ id }, { paper: asked, auto }] = await Promise.all([params, searchParams]);
   const [{ t }, inv, s] = await Promise.all([getDict(), getInvoice(id), getSettings()]);
   if (!inv) notFound();
-  const client = await getParty("client", inv.clientId);
+  const client = inv.clientId ? await getParty("client", inv.clientId) : { address: inv.clientAddress, phone: inv.clientPhone, ice: inv.clientIce };
   const T = t.ticket;
   const pr = printerFor(s, "facture");
   const paper = (asked && PAPERS.facture.includes(asked) ? asked : pr.paper) as SheetPaper;
