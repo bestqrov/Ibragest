@@ -1,6 +1,51 @@
 # IbraGest — avancement (comparé à DOCUMENTATION.md de Gesfots)
 
-Dernière mise à jour : 2026-12-05
+Dernière mise à jour : 2026-12-09
+
+## Fait le 2026-12-09
+### Statistiques (`/statistiques`)
+- Écran copié de Gesfots : Du / Au (aujourd'hui par défaut), onglets Liste Bon, Retour de vente, Sortie de stock, Achat, Retour d'achat, Entrée de stock, Générale.
+- Tableau à en-tête teal (Liste Bon : Numéro, Date, Remise, Total, Versement, Rendu, Reste, Bénéfice), ligne **Somme**, puis 4 cadres : Chiffre d'affaire (bleu), Bénéfices (vert), Charges (rouge), Bénéfice net (violet).
+- Bénéfice net = Bénéfices − Charges. Bénéfice / Bénéfices / Bénéfice net masqués sans le droit « prix d'achat ».
+- Colonnes des autres onglets provisoires (pas de photo Gesfots) : à ajuster.
+
+### Ventes
+- `/ventes` = écran d'accueil façon Gesfots : 6 compteurs (ventes du jour, total du jour, clients, factures, devis, commandes), panneau « Vente » (clients, débiteurs, dettes, dernière vente), blocs **Client** (bleu) et **Vente** (rouge).
+- L'ancienne liste des bons est à `/ventes/liste` (icône historique de la caisse, « Voir tout » du tableau de bord).
+- **Modifier un bon validé** : crayon dans la liste ou « Modifier en caisse » sur le bon → le bon s'ouvre dans la caisse. Même numéro, stock et solde client recalculés. Droit : annulation des ventes. Pas pour les retours ni les bons annulés.
+- Accueil : le cercle Vente ouvre `/ventes`, le cercle Caisse ouvre `/caisse` (liens inversés corrigés).
+
+### Caisse
+- Double-clic sur la désignation d'une ligne : nouveau nom pour ce bon seulement (droit prix). Le nom du bon est gardé quand on le rouvre.
+- **Clic droit sur une ligne du panier** : quantité, prix, remise, désignation, fiche article, supprimer la ligne.
+- Clic droit sur le champ client = menu client.
+- Suppression d'une ligne (clic droit ou corbeille) et d'un client : **boîte de dialogue IbraGest** (`AppDialog`) avec Confirmer / Annuler.
+
+### Clients / Fournisseurs
+- Liste compacte : en-tête + indicateurs sur une bande (`ListHead`, `Kpi`), filtres dans la carte, en-tête de tableau fixe, Somme + pagination en pied.
+- **Clic droit sur une ligne** : Modifier / Supprimer (boîte de dialogue ; refus expliqué si le client a des opérations, versements ou solde).
+- Fiche (nouveau / modifier) : 3 blocs à bandeau — Identité (bleu), Crédit et tarif (rouge), Fiscalités (violet).
+
+### Articles
+- Même mise en page compacte que les clients (indicateurs, filtres dans la carte, tableau à en-tête fixe).
+
+### Devis / commandes (`/ventes/documents/new`)
+- Mise en page façon facture : blocs Client (bleu) et Document (rouge), lignes numérotées, cartes de totaux.
+- **Client libre** sur un devis : nom, ICE, adresse, téléphone, tous facultatifs, imprimés sur le devis. Un devis à client libre ne peut pas devenir commande (la commande exige un client enregistré).
+- Totaux : nombre d'articles, total remise, **Total H.T, TVA, Total TTC** (prix saisis TTC ; H.T = TTC / (1 + taux)).
+
+### Factures (`/factures/new`)
+- Même principe en indigo / bleu : blocs Client et Facture, Bons non facturés, Ajouter des articles, Articles de la facture.
+- **Client libre** possible (articles ajoutés seulement, pas de bons) ; ses coordonnées s'impriment sur la facture. `Invoice.clientId` peut être vide.
+- Totaux H.T / TVA / TTC calculés automatiquement.
+
+### Dépenses
+- En-tête compact (total et nombre du mois), blocs ① Type de charge, ② Montant et paiement, et **Dernières dépenses** (8, clic = modifier).
+
+### À savoir
+- Le taux de TVA vient de Paramètres (0 par défaut) : mettre **20** pour avoir TVA 20 % à l'écran et à l'impression.
+- L'application reste en français (arabe masqué, choix du propriétaire).
+- Ces changements ont passé tsc et eslint mais n'ont pas été vérifiés dans le navigateur.
 
 ## Fait le 2026-12-05
 ### Caisse
