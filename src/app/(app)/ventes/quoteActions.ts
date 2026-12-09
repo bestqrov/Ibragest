@@ -32,7 +32,7 @@ export async function deliverAction(id: string, fd: FormData) {
   if (!Number.isFinite(paid) || paid < 0) redirect(`/ventes/documents/${id}?err=invalidLine`);
   const r = await deliverQuote(u, id, paid, asMethod(String(fd.get("method") ?? "cash")));
   if ("error" in r) redirect(`/ventes/documents/${id}?err=${r.error}${r.products ? `&p=${encodeURIComponent(r.products.join(", "))}` : ""}`);
-  revalidatePath("/ventes");
+  revalidatePath("/ventes", "layout");
   redirect(`/ventes/documents/${id}?delivered=1`);
 }
 

@@ -19,7 +19,7 @@ export default async function SalePage({ params, searchParams }: { params: Promi
   return (
     <>
       <Topbar title={`${t.ticket.title} ${sale.saleNumber}`} lang={lang} t={t}>
-        <Link href="/ventes" className="text-sm text-brand-700 hover:underline">{s.title}</Link>
+        <Link href="/ventes/liste" className="text-sm text-brand-700 hover:underline">{s.title}</Link>
         <a href={`/ticket/${sale.id}`} target="_blank" className="btn">{s.reprint}</a>
         {sale.status === "completed" && <>
           <a href={`/facture/${sale.id}`} target="_blank" className="btn">{t.ticket.printInvoice}</a>

@@ -314,7 +314,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
               <LogOut className="size-4 rotate-180 rtl:rotate-0" aria-hidden />{V.back}
             </Link>
             <span dir="ltr">{dateStr}</span>
-            <form action="/ventes" target="_blank" className="flex items-center gap-1">
+            <form action="/ventes/liste" target="_blank" className="flex items-center gap-1">
               <input name="q" placeholder={V.number} aria-label={V.searchSale} className="h-7 w-28 rounded-md border border-white/10 bg-white/5 px-2 text-xs text-white placeholder:text-slate-500" />
               <button aria-label={V.searchSale} className="grid size-7 place-items-center rounded-md hover:bg-white/10"><Search className="size-4" aria-hidden /></button>
             </form>
@@ -450,7 +450,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             ? <button type="button" onClick={() => { setDraft((d) => d ?? { ...EMPTY_DRAFT, name: V.extra }); listBoxRef.current?.scrollTo({ top: 0 }); }} title={V.extra} aria-label={V.extra} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><FilePlus2 className="size-7 text-green-400" aria-hidden /></button>
             : <span className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg ${PAD} opacity-40`} aria-hidden />}
           <button type="button" onClick={quickValidate} disabled={!lines.length || pending} title={V.validate} aria-label={V.validate} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Check className="size-10" strokeWidth={3} aria-hidden /></button>
-          <Link href="/ventes" target="_blank" title={V.salesList} aria-label={V.salesList} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><List className="size-9" aria-hidden /></Link>
+          <Link href="/ventes/liste" target="_blank" title={V.salesList} aria-label={V.salesList} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><List className="size-9" aria-hidden /></Link>
           <Link href={clientId ? `/clients/${clientId}` : "/clients"} target="_blank" title={V.clientCard} aria-label={V.clientCard} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Contact className="size-9" aria-hidden /></Link>
           <button type="button" onClick={() => setSel((s) => Math.max(0, s - 1))} disabled={!lines.length} aria-label={c.up} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsLeft className="size-10 rtl:rotate-180" aria-hidden /></button>
           <button type="button" onClick={pause} disabled={!lines.length || pending || isReturn} aria-label={c.pause} title={c.pause} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Pause className="size-10" fill="currentColor" aria-hidden /></button>

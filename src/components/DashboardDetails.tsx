@@ -63,7 +63,7 @@ export async function DashboardDetails({ user, lang, t }: { user: CurrentUser; l
 
         {/* Listes */}
         <div className="grid gap-4 lg:grid-cols-2">
-          <Panel title={D.recent} action={<Link href="/ventes" className="text-sm text-brand-700 hover:underline">{D.seeAll}</Link>}>
+          <Panel title={D.recent} action={<Link href="/ventes/liste" className="text-sm text-brand-700 hover:underline">{D.seeAll}</Link>}>
             {d.recent.length === 0 ? <Empty text={D.noSales} /> : (
               <ul className="-mx-2 divide-y divide-slate-100">
                 {d.recent.map((s) => (
