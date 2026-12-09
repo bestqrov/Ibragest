@@ -220,11 +220,6 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     if (k === "," && pad.includes(",")) return;
     setPad((p) => (p + k).slice(0, 12));
   };
-  const removeSel = () => {
-    if (sel < 0) return;
-    const next = lines.filter((_, i) => i !== sel);
-    setLines(next); setSel(Math.min(sel, next.length - 1));
-  };
   const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setDoc("ticket"); setVersement(""); setIsReturn(false); setEdit0(null); };
   const payload = () => lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount,
     name: l.name, ...(l.productId ? {} : { unitCost: l.purchasePrice ?? 0 }),
@@ -465,7 +460,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           <button type="button" onClick={() => setSel((s) => Math.max(0, s - 1))} disabled={!lines.length} aria-label={c.up} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsLeft className="size-10 rtl:rotate-180" aria-hidden /></button>
           <button type="button" onClick={pause} disabled={!lines.length || pending || isReturn} aria-label={c.pause} title={c.pause} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Pause className="size-10" fill="currentColor" aria-hidden /></button>
           <button type="button" onClick={() => setSel((s) => Math.min(lines.length - 1, s + 1))} disabled={!lines.length} aria-label={c.down} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsRight className="size-10 rtl:rotate-180" aria-hidden /></button>
-          <button type="button" onClick={removeSel} disabled={sel < 0} aria-label={c.del} title={c.del} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Trash2 className="size-8" aria-hidden /></button>
+          <button type="button" onClick={() => { if (sel >= 0 && lines[sel]) setLineDel({ i: sel, name: lines[sel].name }); }} disabled={sel < 0} aria-label={c.del} title={c.del} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Trash2 className="size-8" aria-hidden /></button>
           <button type="button" onClick={applyDiscount} disabled={!canDiscount || sel < 0} title={V.remiseHint} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-sm font-bold ${PAD}`}>{V.remise}</button>
           <button type="button" onClick={() => { reset(); setMsg(null); }} disabled={!lines.length && !heldId} aria-label={V.clearCart} title={V.clearCart}
             className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Recycle className="size-8" aria-hidden /></button>
