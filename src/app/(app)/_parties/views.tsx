@@ -9,6 +9,7 @@ import { getParty, listActivities, listParties, partyLedger, type PartyKind } fr
 import { listPriceTypes } from "@/lib/priceTypes";
 import { getSettings } from "@/lib/settings";
 import { PartyForm } from "./PartyForm";
+import { PartyRow } from "./PartyRow";
 import { RedeemLoyalty } from "./RedeemLoyalty";
 import { PaymentForm } from "./PaymentForm";
 
@@ -87,7 +88,7 @@ export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: s
               </thead>
               <tbody>
                 {r.rows.map((p) => (
-                  <tr key={p.id} className={`border-b border-slate-100 even:bg-slate-50/50 hover:bg-blue-50/60 ${!p.active ? "opacity-60" : ""}`}>
+                  <PartyRow key={p.id} kind={kind} id={p.id} name={p.name} className={`border-b border-slate-100 even:bg-slate-50/50 hover:bg-blue-50/60 ${!p.active ? "opacity-60" : ""}`}>
                     <td className="px-3 py-1.5">
                       <Link href={`${base(kind)}/${p.id}`} className="flex items-center gap-2.5 hover:text-brand-700">
                         <span className={`grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br ${T.grad} text-[0.6875rem] font-bold text-white`}>{initials(p.name)}</span>
@@ -102,7 +103,7 @@ export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: s
                     <td className="whitespace-nowrap px-3 py-1.5 text-end">
                       <span className={`inline-block rounded-md px-2 py-0.5 font-bold tabular-nums ${p.balance > 0 ? "bg-red-50 text-red-700" : "text-emerald-700"}`}>{m(p.balance)}</span>
                     </td>
-                  </tr>
+                  </PartyRow>
                 ))}
               </tbody>
             </table>

@@ -59,3 +59,11 @@ export async function deleteClientAction(id: string) {
   if (r === "ok") revalidatePath("/clients");
   return r;
 }
+
+/** Suppression depuis la liste (clic droit) : client ou fournisseur. */
+export async function deletePartyAction(kind: PartyKind, id: string) {
+  await guard(kind);
+  const r = await deleteParty(kind, String(id));
+  if (r === "ok") revalidatePath(base(kind));
+  return r;
+}
