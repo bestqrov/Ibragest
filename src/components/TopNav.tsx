@@ -8,6 +8,7 @@ import { fmt, type Dict, type Lang, type ModuleKey } from "@/i18n/dictionaries";
 import { MODULE_ICONS } from "./icons";
 import { LangSwitch } from "./LangSwitch";
 import { TopExtras } from "./TopExtras";
+import { SyncStatus } from "./SyncStatus";
 
 /** Dégradé de la tuile d'icône de chaque module (style barre d'outils de l'ancien Gesfots). */
 export const MODULE_COLORS: Record<ModuleKey | "home", string> = {
@@ -47,6 +48,7 @@ export function TopNav({ t, lang, user, role, modules, today, logo, city, theme 
         </Link>
         <div className="flex items-center gap-3">
           <span className="hidden text-sm font-medium capitalize text-slate-200 md:inline">{today}</span>
+          <SyncStatus lang={lang} />
           <TopExtras lang={lang} city={city} theme={theme} labels={t.theme} />
         </div>
         <div className="flex items-center gap-3">

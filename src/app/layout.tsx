@@ -4,6 +4,7 @@ import { getLang } from "@/i18n/server";
 import { dirOf } from "@/i18n/dictionaries";
 import { getSettings } from "@/lib/settings";
 import { DEFAULT_SETTINGS } from "@/models/Settings";
+import { RegisterSW } from "@/components/RegisterSW";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -24,7 +25,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const style = { "--font-user": `var(--font-${fontFamily})`, fontSize: `${fontSize}%` } as React.CSSProperties;
   return (
     <html lang={lang} dir={dirOf(lang)} className={fontVars} style={style}>
-      <body className="antialiased">{children}</body>
+      <body className="antialiased"><RegisterSW />{children}</body>
     </html>
   );
 }

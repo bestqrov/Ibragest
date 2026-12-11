@@ -1,0 +1,15 @@
+IbraGest — installation sur le PC du magasin (Windows 10/11)
+
+1. Copier tout le dossier IbraGest-Windows sur le PC.
+2. Clic droit sur "installer.cmd" > Exécuter en tant qu'administrateur.
+   (Internet nécessaire UNE fois : téléchargements + copie des données depuis Atlas.)
+3. Ouvrir l'icône "IbraGest" sur le bureau.
+
+Ensuite tout fonctionne sans internet. La pastille en haut indique :
+  vert   = synchronisé avec le cloud
+  orange = N opérations en attente (envoyées dès qu'internet revient)
+  rouge  = hors ligne / synchro arrêtée
+Clic sur la pastille = synchroniser maintenant.
+
+Mise à jour : copier le nouveau dossier et relancer installer.cmd (les données et .env sont conservés).
+Journaux : C:\IbraGest\logs

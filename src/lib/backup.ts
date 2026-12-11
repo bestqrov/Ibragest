@@ -19,7 +19,7 @@ async function bucket() {
 
 async function dataCollections() {
   const cols = await mongoose.connection.db!.listCollections({}, { nameOnly: true }).toArray();
-  return cols.map((c) => c.name).filter((n) => !n.startsWith(`${BUCKET}.`) && !n.startsWith("system.")).sort();
+  return cols.map((c) => c.name).filter((n) => !n.startsWith(`${BUCKET}.`) && !n.startsWith("system.") && !n.startsWith("_sync")).sort();
 }
 
 const stamp = (d: Date) => {
@@ -88,7 +88,7 @@ export async function restoreBackup(id: string, by: string): Promise<{ ok: true;
   const keep = new Set(Object.keys(parsed.collections));
   for (const name of await dataCollections()) if (!keep.has(name)) await db.collection(name).deleteMany({});
   for (const [name, docs] of Object.entries(parsed.collections)) {
-    if (name.startsWith(`${BUCKET}.`) || name.startsWith("system.")) continue;
+    if (name.startsWith(`${BUCKET}.`) || name.startsWith("system.") || name.startsWith("_sync")) continue;
     const col = db.collection(name);
     await col.deleteMany({});
     for (let i = 0; i < docs.length; i += 1000) await col.insertMany(docs.slice(i, i + 1000), { ordered: false });
