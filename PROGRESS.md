@@ -1,6 +1,29 @@
 # IbraGest — avancement (comparé à DOCUMENTATION.md de Gesfots)
 
-Dernière mise à jour : 2026-12-09
+Dernière mise à jour : 2026-12-12
+
+## Fait le 2026-12-12
+### Couleurs sous Windows 7 (en ligne)
+- Problème : chez un client sous Windows 7, icônes, tuiles et dégradés sans couleur. Cause probable : Chrome s'y arrête à la version 109, alors que Tailwind 4 écrit ses couleurs en `oklch` / `color-mix` / `in oklab` (Chrome 111+).
+- Correction : `postcss-legacy-colors.cjs` (branché dans `postcss.config.mjs`) convertit ces couleurs en hexadécimal au build. Aucun changement de design prévu.
+- Vérifié dans le CSS du site en ligne (plus aucun `oklch`). À confirmer sur le PC du client, après Ctrl + F5.
+- Déploiement Coolify : un premier essai a échoué (cause inconnue, journal tronqué), le suivant est passé.
+
+## Fait le 2026-12-11
+### Mode hors ligne (PC Windows)
+- L'application tourne sur le PC avec une base MongoDB locale ; `tools/sync-agent.mjs` envoie les changements vers Atlas dès qu'internet revient. Pastille d'état dans la barre (`SYNC_ENABLED=1`).
+- Paquet d'installation : `windows/build.sh` → `dist/IbraGest-Windows` (contient les identifiants Atlas, ne pas partager).
+- Synchronisation testée sur Mac (en ligne, hors ligne, reprise). **Installation jamais testée sur un vrai Windows.**
+- **Windows 10 / 11 uniquement** : Node 20, MongoDB 8 et le script PowerShell ne conviennent pas à Windows 7.
+- Sens unique PC → Atlas : une fois installé, ne plus saisir sur le site en ligne (modifications écrasées).
+- Reconstruire le paquet avant toute installation : celui du 2026-12-11 n'a pas la correction des couleurs.
+
+## En attente de décision (ne rien développer avant accord)
+- **Client sous Windows 7, coupures internet** : il utilise le site en ligne et ne peut pas vendre sans connexion. Deux options, à choisir après discussion avec lui :
+  1. Passer le PC à Windows 10 (64 bits) et installer le mode hors ligne complet.
+  2. Développer une caisse hors ligne dans le navigateur : ventes gardées en attente sur le PC, envoyées au retour d'internet. Caisse seulement, numéro de ticket provisoire, stock affiché = dernière connexion, ventes en attente perdues si les données de Chrome sont effacées.
+- À demander au client : durée des coupures, caisse seule ou aussi factures et achats, RAM et 32 / 64 bits.
+- **Travail à distance** (synchronisation dans les deux sens) : reporté.
 
 ## Fait le 2026-12-09
 ### Statistiques (`/statistiques`)
