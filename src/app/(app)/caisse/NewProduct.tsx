@@ -2,18 +2,22 @@
 
 import { useState } from "react";
 import { fmt, type Dict } from "@/i18n/dictionaries";
+import { isValidQty } from "@/lib/saleCalc";
 import type { PosProduct } from "@/lib/sales";
 import { createProductAction } from "./actions";
 import { Modal } from "./Pos";
 
-/** Code ou nom inconnu saisi dans le champ code-barres : création rapide de l'article. */
-export function NewProduct({ t, term, families, showCost, onCreated, onClose }: {
-  t: Dict; term: string; families: string[]; showCost: boolean; onCreated: (p: PosProduct) => void; onClose: () => void;
+/**
+ * Code ou nom inconnu saisi dans le champ code-barres : création rapide de l'article.
+ * purchase : la quantité est celle de l'achat (l'article est créé à stock 0, c'est l'achat validé qui fait entrer le stock).
+ */
+export function NewProduct({ t, term, families, showCost, purchase = false, onCreated, onClose }: {
+  t: Dict; term: string; families: string[]; showCost: boolean; purchase?: boolean; onCreated: (p: PosProduct, qty: number) => void; onClose: () => void;
 }) {
   const A = t.articles, F = A.f;
   // Un seul mot contenant un chiffre = code-barres ; sinon c'est un nom
   const isCode = /\d/.test(term) && !/\s/.test(term);
-  const [v, setV] = useState({ barcode: isCode ? term : "", name: isCode ? "" : term, family: "", purchasePrice: "", sellingPrice: "", quantity: "" });
+  const [v, setV] = useState({ barcode: isCode ? term : "", name: isCode ? "" : term, family: "", purchasePrice: "", sellingPrice: "", quantity: purchase ? "1" : "" });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const close = () => { if (!busy) onClose(); };
@@ -21,10 +25,12 @@ export function NewProduct({ t, term, families, showCost, onCreated, onClose }: 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
+    const qty = Number(v.quantity.trim().replace(",", "."));
+    if (purchase && !isValidQty(qty)) return setErrs({ quantity: A.err.invalidNumber });
     setBusy(true); setErrs({});
     try {
-      const r = await createProductAction(v);
-      if ("product" in r && r.product) return onCreated(r.product);
+      const r = await createProductAction(purchase ? { ...v, quantity: "" } : v);
+      if ("product" in r && r.product) return onCreated(r.product, qty);
       if ("errors" in r && r.errors) {
         const out: Record<string, string> = {};
         for (const [k, code] of Object.entries(r.errors)) out[k === "barcodes" ? "barcode" : k] = A.err[code];

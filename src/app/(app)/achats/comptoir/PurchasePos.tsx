@@ -8,19 +8,22 @@ import type { Dict, Lang } from "@/i18n/dictionaries";
 import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import { isValidQty, lineTotal } from "@/lib/saleCalc";
 import { lookupProductsAction } from "../../lookup";
+import { NewProduct } from "../../caisse/NewProduct";
 import { createPurchaseAction } from "../actions";
 
 type Line = { p: LiteProduct; qty: number; cost: number };
 const PAD = "bg-[#1f3a5f] hover:bg-[#2a4d7d] active:bg-[#34609a] text-white disabled:opacity-40";
 
 /** Achat comptoir (« AA Store ») : écran caisse côté fournisseur — scan, pavé numérique, Qte / Prix, ☐ Retour, F1 valider. */
-export function PurchasePos({ t, lang, suppliers }: { t: Dict; lang: Lang; suppliers: { id: string; name: string; code: string }[] }) {
+export function PurchasePos({ t, lang, suppliers, families, canAddProduct, showCost }: { t: Dict; lang: Lang; families: string[]; canAddProduct: boolean; showCost: boolean; suppliers: { id: string; name: string; code: string }[] }) {
   const a = t.purchases, c = t.caisse, P = a.pos;
   const m = (v: number) => formatMoney(v, lang);
   const [lines, setLines] = useState<Line[]>([]);
   const [sel, setSel] = useState(-1);
   const [pad, setPad] = useState("");
   const [scan, setScan] = useState("");
+  // Code inconnu : fenêtre de création de l'article
+  const [unknown, setUnknown] = useState<string | null>(null);
   const [results, setResults] = useState<LiteProduct[]>([]);
   const [supplierId, setSupplierId] = useState("");
   const [isReturn, setIsReturn] = useState(false);
@@ -37,13 +40,13 @@ export function PurchasePos({ t, lang, suppliers }: { t: Dict; lang: Lang; suppl
   const reste = vers === null ? total : Math.max(0, total - vers);
   const rendu = vers === null ? 0 : Math.max(0, vers - total);
 
-  const add = (p: LiteProduct) => {
+  const add = (p: LiteProduct, qty = 1) => {
     setMsg(null);
     setLines((ls) => {
       const i = ls.findIndex((l) => l.p.productId === p.productId);
-      if (i >= 0) { setSel(i); return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l)); }
+      if (i >= 0) { setSel(i); return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + qty } : l)); }
       setSel(ls.length);
-      return [...ls, { p, qty: 1, cost: p.purchasePrice }];
+      return [...ls, { p, qty, cost: p.purchasePrice }];
     });
     setResults([]); setScan(""); focus();
   };
@@ -53,6 +56,7 @@ export function PurchasePos({ t, lang, suppliers }: { t: Dict; lang: Lang; suppl
     if (!term) return;
     const r = await lookupProductsAction(term);
     if (r.length === 1) add(r[0]);
+    else if (!r.length && canAddProduct && !isReturn) { setResults([]); setScan(""); setMsg(null); setUnknown(term); }
     else { setResults(r); if (!r.length) setMsg({ ok: false, text: t.common.noResult }); }
   };
   const press = (k: string) => setPad((v) => (k === "<" ? v.slice(0, -1) : k === "c" ? "" : (v + k).slice(0, 12)));
@@ -89,6 +93,7 @@ export function PurchasePos({ t, lang, suppliers }: { t: Dict; lang: Lang; suppl
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
+      if (unknown !== null) { if (e.key === "F1" || e.key === "F11") e.preventDefault(); return; }
       if (e.key === "F1") { e.preventDefault(); validate(); }
       if (e.key === "F11") { e.preventDefault(); reset(); }
     };
@@ -169,6 +174,16 @@ export function PurchasePos({ t, lang, suppliers }: { t: Dict; lang: Lang; suppl
           <p className="text-center text-xs text-slate-400">F1 {P.validate} · F11 {P.clear}</p>
         </aside>
       </div>
+      {unknown !== null && (
+        <NewProduct t={t} term={unknown} families={families} showCost={showCost} purchase
+          onClose={() => { setUnknown(null); focus(); }}
+          onCreated={async (p, qty) => {
+            setUnknown(null);
+            const lite = (await lookupProductsAction(p.reference)).find((x) => x.productId === p.productId);
+            if (lite) { add(lite, qty); setMsg({ ok: true, text: `${p.name} ✓` }); }
+            else { setScan(p.name); focus(); }
+          }} />
+      )}
     </div>
   );
 }
