@@ -75,6 +75,15 @@ export async function searchPos(q: string): Promise<{ exact: PosProduct | null; 
   return { exact: null, exactQty: 1, results: list.map(toPos) };
 }
 
+/** Un article correspond-il au texte en cours de frappe ? (nom ou référence contenant le texte, code-barres commençant par lui) */
+export async function productExists(q: string): Promise<boolean> {
+  const term = q.trim().slice(0, 100);
+  if (!term) return true;
+  await connectDB();
+  const re = new RegExp(escapeRe(term), "i"), start = new RegExp(`^${escapeRe(term)}`);
+  return Boolean(await Product.exists({ $or: [{ name: re }, { reference: re }, { barcodes: start }, { packBarcode: start }] }));
+}
+
 export async function posProduct(id: string, withCost: boolean): Promise<PosProduct | null> {
   if (!Types.ObjectId.isValid(id)) return null;
   await connectDB();

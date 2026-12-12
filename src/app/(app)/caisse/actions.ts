@@ -4,11 +4,16 @@ import { can, requireSession } from "@/lib/auth";
 import { saveProduct } from "@/lib/products";
 import * as sales from "@/lib/sales";
 import type { CartLineInput, CheckoutInput } from "@/lib/sales";
+import type { NewProductInput } from "./NewProduct";
 import { quickEditProduct } from "@/lib/stockOps";
 
 export async function searchAction(q: string) {
   await requireSession();
   return sales.searchPos(String(q));
+}
+export async function productExistsAction(q: string) {
+  await requireSession();
+  return sales.productExists(String(q));
 }
 export async function catalogAction(f: { q?: string; family?: string; fav?: boolean; sort?: string }) {
   const u = await requireSession();
@@ -54,17 +59,17 @@ export async function checkoutAction(input: Omit<CheckoutInput, "method">) {
   }
 }
 /** Code inconnu à la caisse : crée l'article avec son code-barres (droit « Créer / modifier les articles »). */
-export async function createProductAction(input: { barcode: string; name: string; family: string; purchasePrice: string; sellingPrice: string; quantity: string }) {
+export async function createProductAction(input: NewProductInput) {
   const u = await requireSession();
   if (!can(u, "manageProducts")) return { error: "forbidden" as const };
   const withCost = can(u, "viewPurchasePrices");
   const s = (v: unknown) => String(v ?? "").slice(0, 200);
   try {
     const r = await saveProduct(null, {
-      reference: "", name: s(input.name), family: s(input.family), purchasePrice: withCost ? s(input.purchasePrice) : "", sellingPrice: s(input.sellingPrice),
-      stockManagementEnabled: true, quantity: s(input.quantity), alertQuantity: "", isFavorite: false, soldByWeight: false, location: "",
-      barcodes: [s(input.barcode)], packBarcode: "", packQuantity: "", tariffPrices: {}, supplierId: "", unit: "", vatRate: "",
-      packPrice: "", cartonQuantity: "", signalDays: "", image: "", components: [],
+      reference: s(input.reference), name: s(input.name), family: s(input.family), purchasePrice: withCost ? s(input.purchasePrice) : "", sellingPrice: s(input.sellingPrice),
+      stockManagementEnabled: true, quantity: s(input.quantity), alertQuantity: s(input.alertQuantity), isFavorite: false, soldByWeight: false, location: s(input.location),
+      barcodes: [s(input.barcode)], packBarcode: s(input.packBarcode), packQuantity: s(input.packQuantity), tariffPrices: {}, supplierId: s(input.supplierId), unit: "", vatRate: s(input.vatRate),
+      packPrice: s(input.packPrice), cartonQuantity: "", signalDays: "", image: "", components: [],
     });
     if ("errors" in r) return { errors: r.errors };
     const product = await sales.posProduct(r.id, withCost);

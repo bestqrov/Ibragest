@@ -15,7 +15,7 @@ import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
   catalogAction, checkoutAction, quickEditAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, searchAction,
 } from "./actions";
-import { NewProduct } from "./NewProduct";
+import { NewProduct, useUnknownTerm } from "./NewProduct";
 import { ClientDocs, DOCS, docUrl, type DocType } from "./ClientDocs";
 
 type Line = PosProduct & { quantity: number; discount: number; basePrice?: number };
@@ -30,8 +30,8 @@ const PAD = "bg-[#3b2f6e] hover:bg-[#4a3b88] active:bg-[#5a49a3] text-white disa
 const EMPTY_DRAFT = { name: "", quantity: "1", purchasePrice: "", sellingPrice: "" };
 const DRAFT_INPUT = "h-8 w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 text-slate-900 placeholder:text-slate-400";
 
-export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, canEditPrice, canDiscount = false, canReturn = true, canEditProduct = false, canEditStock = false, canClients = false, canSales = false, canAddProduct, showCost, autoPrint, userName, defaultSearch = "barcode", initialEdit = null }: {
-  t: Dict; lang: Lang; initialCatalog: PosProduct[]; clients: ClientOpt[]; families: string[]; initialHeld: HeldSummary[];
+export function Pos({ t, lang, initialCatalog, clients, families, suppliers, initialHeld, canEditPrice, canDiscount = false, canReturn = true, canEditProduct = false, canEditStock = false, canClients = false, canSales = false, canAddProduct, showCost, autoPrint, userName, defaultSearch = "barcode", initialEdit = null }: {
+  t: Dict; lang: Lang; initialCatalog: PosProduct[]; clients: ClientOpt[]; families: string[]; suppliers: { id: string; name: string }[]; initialHeld: HeldSummary[];
   canEditPrice: boolean; canDiscount?: boolean; canReturn?: boolean; canEditProduct?: boolean; canEditStock?: boolean; canClients?: boolean; canSales?: boolean; canAddProduct: boolean; showCost: boolean; autoPrint: boolean; userName: string; defaultSearch?: "barcode" | "name";
   initialEdit?: EditSale | null;
 }) {
@@ -62,7 +62,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   // Saisie
   const [scan, setScan] = useState("");
   // Code inconnu : fenêtre de création de l'article
-  const [unknown, setUnknown] = useState<string | null>(null);
+  const [unknown, setUnknown] = useState<{ term: string; typing: boolean } | null>(null);
+  useUnknownTerm(scan, canAddProduct && !unknown, (term) => { setScan(""); setMsg(null); setUnknown({ term, typing: true }); });
   const [autoAdd, setAutoAdd] = useState(true);
   const [pad, setPad] = useState("");
   const [edit, setEdit] = useState<null | "qty" | "price" | "remise">(null);
@@ -117,12 +118,13 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const openPay = useCallback(() => { if (lines.length) setPay({ key: crypto.randomUUID() }); }, [lines.length]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
+      if (unknown) { if (e.key === "F7" || e.key === "F9") e.preventDefault(); return; }
       if (e.key === "F7") { e.preventDefault(); listRef.current?.focus(); }
       if (e.key === "F9") { e.preventDefault(); openPay(); }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [openPay]);
+  }, [openPay, unknown]);
 
   // Recharge la liste des articles quand un filtre change
   useEffect(() => {
@@ -175,7 +177,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     const openQty = wantQty.current;
     wantQty.current = false;
     if (r.exact && autoAdd) { add(r.exact, r.exactQty); if (openQty) { setPad(""); setEdit("qty"); return; } }
-    else if (!r.exact && !r.results.length && canAddProduct) { setMsg(null); setUnknown(term); return; }
+    else if (!r.exact && !r.results.length && canAddProduct) { setMsg(null); setUnknown({ term, typing: false }); return; }
     else { setQ(term); if (!r.results.length) setMsg({ kind: "err", text: c.noResult }); }
     focusScan();
   };
@@ -736,7 +738,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
       )}
 
       {unknown !== null && (
-        <NewProduct t={t} term={unknown} families={families} showCost={showCost}
+        <NewProduct t={t} term={unknown.term} typing={unknown.typing} families={families} suppliers={suppliers} showCost={showCost}
           onClose={() => { setUnknown(null); focusScan(); }}
           onCreated={async (p) => {
             setUnknown(null);

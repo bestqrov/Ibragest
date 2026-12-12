@@ -1,26 +1,65 @@
 "use client";
 
-import { useState } from "react";
+import { Check, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { fmt, type Dict } from "@/i18n/dictionaries";
 import { isValidQty } from "@/lib/saleCalc";
 import type { PosProduct } from "@/lib/sales";
-import { createProductAction } from "./actions";
-import { Modal } from "./Pos";
+import { createProductAction, productExistsAction } from "./actions";
+
+/** Pendant la frappe : dès qu'aucun article ne correspond au texte saisi, open() est appelé (sans attendre Entrée). */
+export function useUnknownTerm(text: string, enabled: boolean, open: (term: string) => void) {
+  const cb = useRef(open);
+  useEffect(() => { cb.current = open; });
+  useEffect(() => {
+    const term = text.trim();
+    if (!enabled || !term) return;
+    let off = false;
+    // Délai court : laisse passer la rafale d'une douchette, qui se termine par Entrée
+    const h = setTimeout(() => {
+      productExistsAction(term).then((found) => { if (!off && !found) cb.current(term); }).catch(() => {});
+    }, 350);
+    return () => { off = true; clearTimeout(h); };
+  }, [text, enabled]);
+}
+
+const EMPTY = {
+  barcode: "", name: "", family: "", purchasePrice: "", sellingPrice: "", quantity: "", alertQuantity: "", packBarcode: "",
+  packPrice: "", packQuantity: "", location: "", reference: "", supplierId: "", vatRate: "",
+};
+export type NewProductInput = typeof EMPTY;
+/** Entrée passe au champ suivant ; après le prix de vente, Entrée enregistre. */
+const ENTER_ORDER = ["barcode", "name", "purchasePrice", "sellingPrice"];
 
 /**
- * Code ou nom inconnu saisi dans le champ code-barres : création rapide de l'article.
+ * Code ou nom inconnu saisi dans le champ code-barres : fiche article (champs de Gesfots).
+ * typing : ouverte pendant la frappe, le curseur reste dans le champ en cours de saisie.
  * purchase : la quantité est celle de l'achat (l'article est créé à stock 0, c'est l'achat validé qui fait entrer le stock).
  */
-export function NewProduct({ t, term, families, showCost, purchase = false, onCreated, onClose }: {
-  t: Dict; term: string; families: string[]; showCost: boolean; purchase?: boolean; onCreated: (p: PosProduct, qty: number) => void; onClose: () => void;
+export function NewProduct({ t, term, typing = false, families, suppliers, showCost, purchase = false, onCreated, onClose }: {
+  t: Dict; term: string; typing?: boolean; families: string[]; suppliers: { id: string; name: string }[]; showCost: boolean; purchase?: boolean;
+  onCreated: (p: PosProduct, qty: number) => void; onClose: () => void;
 }) {
   const A = t.articles, F = A.f;
   // Un seul mot contenant un chiffre = code-barres ; sinon c'est un nom
   const isCode = /\d/.test(term) && !/\s/.test(term);
-  const [v, setV] = useState({ barcode: isCode ? term : "", name: isCode ? "" : term, family: "", purchasePrice: "", sellingPrice: "", quantity: purchase ? "1" : "" });
+  const [v, setV] = useState<NewProductInput>({ ...EMPTY, [isCode ? "barcode" : "name"]: term, quantity: purchase ? "1" : "" });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const close = () => { if (!busy) onClose(); };
+  const form = useRef<HTMLFormElement>(null);
+  const input = (k: string) => form.current?.querySelector<HTMLInputElement>(`[name="${k}"]`);
+
+  useEffect(() => {
+    const el = input(isCode && typing ? "barcode" : "name");
+    el?.focus();
+    el?.setSelectionRange(el.value.length, el.value.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onClose(); };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [busy, onClose]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,34 +78,66 @@ export function NewProduct({ t, term, families, showCost, purchase = false, onCr
     } catch { setErrs({ form: A.serverError }); }
     setBusy(false);
   };
+  const onEnter = (e: React.KeyboardEvent<HTMLFormElement>) => {
+    const name = (e.target as HTMLInputElement).name;
+    if (e.key !== "Enter" || !ENTER_ORDER.includes(name)) return;
+    const next = ENTER_ORDER.slice(ENTER_ORDER.indexOf(name) + 1).map(input).find(Boolean);
+    if (next) { e.preventDefault(); next.focus(); next.select(); }
+  };
 
-  const field = (k: keyof typeof v, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, wide = false) => (
-    <label className={`flex flex-col gap-1 text-sm font-medium text-slate-700 ${wide ? "col-span-2" : ""}`}>
-      {label}
-      <input value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} maxLength={200} autoComplete="off" aria-invalid={Boolean(errs[k])} className="input h-11" {...props} />
-      {errs[k] && <span role="alert" className="text-xs text-red-700">{errs[k]}</span>}
+  const row = (k: keyof NewProductInput, label: string, control: React.ReactNode) => (
+    <label key={k} className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-x-2 text-sm text-slate-800">
+      <span>{label}</span>
+      {control}
+      {errs[k] && <span role="alert" className="col-start-2 text-xs text-red-700">{errs[k]}</span>}
     </label>
   );
+  const field = (k: keyof NewProductInput, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) =>
+    row(k, label, <input name={k} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} maxLength={200} autoComplete="off" aria-invalid={Boolean(errs[k])} className="input h-9" {...props} />);
+  const num = { inputMode: "decimal", dir: "ltr", placeholder: "0" } as const;
 
   return (
-    <Modal title={A.newProduct} onClose={close} closeLabel={t.caisse.close}>
-      <form onSubmit={submit} className="grid grid-cols-2 gap-3">
-        <p className="col-span-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{fmt(t.caisse.unknownCode, { q: term })}</p>
-        {field("barcode", t.caisse.barcode, { dir: "ltr", autoFocus: !isCode,
-          // La douchette envoie Entrée : on passe au champ suivant au lieu d'enregistrer
-          onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.form?.querySelector<HTMLInputElement>("[name=name]")?.focus(); } } }, true)}
-        {field("name", F.name, { name: "name", required: true, autoFocus: isCode }, true)}
-        {showCost && field("purchasePrice", F.purchasePrice, { inputMode: "decimal", dir: "ltr" })}
-        {field("sellingPrice", F.sellingPrice, { inputMode: "decimal", dir: "ltr", required: true })}
-        {field("quantity", F.quantity, { inputMode: "decimal", dir: "ltr", placeholder: "0" })}
-        {field("family", F.family, { list: "pos-families" }, !showCost)}
-        <datalist id="pos-families">{families.map((f) => <option key={f} value={f} />)}</datalist>
-        {errs.form && <p role="alert" className="col-span-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{errs.form}</p>}
-        <div className="col-span-2 flex justify-end gap-2 pt-1">
-          <button type="button" className="btn h-11" onClick={close} disabled={busy}>{A.cancel}</button>
-          <button type="submit" className="btn btn-primary h-11 px-6 font-semibold" disabled={busy}>{busy ? A.saving : A.save}</button>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-2 sm:p-4">
+      <form ref={form} role="dialog" aria-modal="true" aria-label={A.newProduct} onSubmit={submit} onKeyDown={onEnter}
+        className="max-h-full w-full max-w-4xl overflow-y-auto rounded-xl bg-white text-slate-900 shadow-2xl">
+        <h2 className="bg-[#00bcd4] px-4 py-2 text-base font-bold text-slate-900">{A.newProduct}</h2>
+        <div className="flex flex-col gap-3 p-4 sm:flex-row">
+          <div className="min-w-0 flex-1">
+            <p className="mb-3 rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-900">{fmt(t.caisse.unknownCode, { q: (isCode ? v.barcode : v.name) || term })}</p>
+            <div className="grid gap-x-6 gap-y-2 md:grid-cols-2">
+              {field("name", t.caisse.v.designation, { required: true })}
+              {row("family", F.family, <input name="family" list="new-product-families" value={v.family} onChange={(e) => setV({ ...v, family: e.target.value })} maxLength={200} autoComplete="off" className="input h-9" />)}
+              {showCost && field("purchasePrice", F.purchasePrice, num)}
+              {field("sellingPrice", F.sellingPrice, { ...num, required: true })}
+              {field("quantity", F.quantity, num)}
+              {field("alertQuantity", F.alertQuantity, num)}
+              {field("barcode", t.caisse.barcode, { dir: "ltr" })}
+              {field("packBarcode", F.packBarcode, { dir: "ltr" })}
+              {field("packPrice", F.packPrice, num)}
+              {field("packQuantity", F.packQuantity, { ...num, placeholder: "1" })}
+              {field("location", F.location)}
+              {field("reference", F.reference, { placeholder: "Auto" })}
+              {row("supplierId", F.supplier, (
+                <select name="supplierId" value={v.supplierId} onChange={(e) => setV({ ...v, supplierId: e.target.value })} className="input h-9 py-0">
+                  <option value="">—</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              ))}
+              {field("vatRate", F.vatRate, num)}
+            </div>
+            <datalist id="new-product-families">{families.map((f) => <option key={f} value={f} />)}</datalist>
+            {errs.form && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{errs.form}</p>}
+          </div>
+          {/* ✕ / ✓ à côté de la fiche, comme Gesfots */}
+          <div className="flex justify-end gap-3 sm:flex-col sm:justify-start">
+            <button type="button" onClick={onClose} disabled={busy} className="grid w-24 place-items-center rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700 hover:bg-red-50">
+              <X className="size-10 text-red-600" strokeWidth={4} aria-hidden />{A.cancel}
+            </button>
+            <button type="submit" disabled={busy} className="grid w-24 place-items-center rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700 hover:bg-green-50 disabled:opacity-50">
+              <Check className="size-10 text-green-600" strokeWidth={4} aria-hidden />{busy ? A.saving : A.save}
+            </button>
+          </div>
         </div>
       </form>
-    </Modal>
+    </div>
   );
 }

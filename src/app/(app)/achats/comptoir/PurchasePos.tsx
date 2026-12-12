@@ -8,7 +8,7 @@ import type { Dict, Lang } from "@/i18n/dictionaries";
 import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import { isValidQty, lineTotal } from "@/lib/saleCalc";
 import { lookupProductsAction } from "../../lookup";
-import { NewProduct } from "../../caisse/NewProduct";
+import { NewProduct, useUnknownTerm } from "../../caisse/NewProduct";
 import { createPurchaseAction } from "../actions";
 
 type Line = { p: LiteProduct; qty: number; cost: number };
@@ -23,10 +23,12 @@ export function PurchasePos({ t, lang, suppliers, families, canAddProduct, showC
   const [pad, setPad] = useState("");
   const [scan, setScan] = useState("");
   // Code inconnu : fenêtre de création de l'article
-  const [unknown, setUnknown] = useState<string | null>(null);
+  const [unknown, setUnknown] = useState<{ term: string; typing: boolean } | null>(null);
   const [results, setResults] = useState<LiteProduct[]>([]);
+  const searching = useRef(false);
   const [supplierId, setSupplierId] = useState("");
   const [isReturn, setIsReturn] = useState(false);
+  useUnknownTerm(scan, canAddProduct && !isReturn && !unknown, (term) => { if (searching.current) return; setResults([]); setScan(""); setMsg(null); setUnknown({ term, typing: true }); });
   const [docType, setDocType] = useState<"" | "br" | "achat">("");
   const [versement, setVersement] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string; id?: string } | null>(null);
@@ -54,9 +56,10 @@ export function PurchasePos({ t, lang, suppliers, families, canAddProduct, showC
     e.preventDefault();
     const term = scan.trim();
     if (!term) return;
-    const r = await lookupProductsAction(term);
+    searching.current = true;
+    const r = await lookupProductsAction(term).finally(() => { searching.current = false; });
     if (r.length === 1) add(r[0]);
-    else if (!r.length && canAddProduct && !isReturn) { setResults([]); setScan(""); setMsg(null); setUnknown(term); }
+    else if (!r.length && canAddProduct && !isReturn) { setResults([]); setScan(""); setMsg(null); setUnknown({ term, typing: false }); }
     else { setResults(r); if (!r.length) setMsg({ ok: false, text: t.common.noResult }); }
   };
   const press = (k: string) => setPad((v) => (k === "<" ? v.slice(0, -1) : k === "c" ? "" : (v + k).slice(0, 12)));
@@ -175,7 +178,7 @@ export function PurchasePos({ t, lang, suppliers, families, canAddProduct, showC
         </aside>
       </div>
       {unknown !== null && (
-        <NewProduct t={t} term={unknown} families={families} showCost={showCost} purchase
+        <NewProduct t={t} term={unknown.term} typing={unknown.typing} families={families} suppliers={suppliers} showCost={showCost} purchase
           onClose={() => { setUnknown(null); focus(); }}
           onCreated={async (p, qty) => {
             setUnknown(null);
