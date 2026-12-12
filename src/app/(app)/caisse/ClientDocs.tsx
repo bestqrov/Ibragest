@@ -13,11 +13,13 @@ export type DocType = (typeof DOCS)[number];
 export const docUrl = (d: DocType, id: string) => (d === "ticket" ? `/ticket/${id}` : d === "bl" ? `/facture/${id}?type=bl` : `/facture/${id}`);
 
 /** Ventes validées du client : on choisit une vente pour ouvrir son ticket, sa facture ou son BL. */
-export function ClientDocs({ t, lang, client, doc, onDoc, onClose }: {
-  t: Dict; lang: Lang; client: { id: string; name: string }; doc: DocType; onDoc: (d: DocType) => void; onClose: () => void;
+export function ClientDocs({ t, lang, client, initialDoc, onClose }: {
+  t: Dict; lang: Lang; client: { id: string; name: string }; initialDoc: DocType; onClose: () => void;
 }) {
   const V = t.caisse.v;
   const m = (v: number) => formatMoney(v, lang);
+  // Choix propre à cette liste : ne change pas le document retenu pour la vente en cours
+  const [doc, onDoc] = useState(initialDoc);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ rows: SaleRow[]; page: number; pages: number } | null>(null);
   const [failed, setFailed] = useState(false);

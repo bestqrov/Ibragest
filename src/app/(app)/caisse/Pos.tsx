@@ -365,6 +365,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         </div>
         <div className="ms-auto flex flex-col items-end gap-2">
           <div className="flex items-center gap-3">
+            {/* Document retenu pour ce client : imprimé à la validation */}
+            {client && doc !== "ticket" && !isReturn && <span role="status" className="max-w-80 truncate rounded-md bg-blue-600 px-3 py-1 text-base font-bold">{V.docs[doc]} — {client.name}</span>}
             <span className="font-mono text-lg font-semibold tabular-nums" dir="ltr">{clock}</span>
             <span className={`rounded-md px-5 py-1 text-lg font-bold italic shadow ${isReturn ? "bg-gradient-to-b from-amber-400 to-orange-600" : "bg-gradient-to-b from-rose-500 to-red-600"}`}>{isReturn ? V.retour : V.vente}</span>
           </div>
@@ -398,7 +400,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
             {/* Documents du client : seulement pour un client enregistré, pas pour le client comptoir */}
             {clientId && <div className="relative" onKeyDown={(e) => { if (e.key === "Escape") { setAskDoc(false); focusScan(); } }}>
               <button type="button" onClick={() => setAskDoc((o) => !o)} aria-haspopup="menu" aria-expanded={askDoc} title={V.docTitle}
-                className="flex h-9 items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 text-sm font-medium hover:bg-white/10">
+                className={`flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-sm font-medium ${doc === "ticket" ? "border-white/10 bg-white/5 hover:bg-white/10" : "border-blue-400 bg-blue-600 font-bold hover:bg-blue-500"}`}>
                 {V.docs[doc]}<ChevronDown className="size-4" aria-hidden />
               </button>
               {askDoc && (
@@ -407,7 +409,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
                   <div role="menu" aria-label={V.docTitle} className="absolute end-0 top-full z-50 mt-1 flex flex-col gap-1 rounded-lg border border-white/10 bg-[#2a3047] p-1 shadow-xl">
                     {DOCS.map((d) => (
                       <button key={d} type="button" role="menuitemradio" aria-checked={doc === d} autoFocus={doc === d}
-                        onClick={() => { setDoc(d); setAskDoc(false); if (lines.length) focusScan(); else setShowDocs(true); }}
+                        onClick={() => { setDoc(d); setAskDoc(false); focusScan(); }}
                         className={`h-9 min-w-28 rounded-md px-3 text-start text-sm font-medium ${doc === d ? "bg-blue-600 text-white" : "text-slate-200 hover:bg-white/10"}`}>{V.docs[d]}</button>
                     ))}
                   </div>
@@ -619,7 +621,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         </section>
       </div>
 
-      {showDocs && client && <ClientDocs key={client.id} t={t} lang={lang} client={client} doc={doc} onDoc={setDoc} onClose={closeDocs} />}
+      {showDocs && client && <ClientDocs key={client.id} t={t} lang={lang} client={client} initialDoc={doc} onClose={closeDocs} />}
 
       {lineMenu && lines[lineMenu.i] && (() => {
         const l = lines[lineMenu.i];
