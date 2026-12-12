@@ -22,6 +22,7 @@ export const caisseFr = {
   autoAdd: "Ajout auto", autoAddHint: "ON : le produit scanné est ajouté directement. OFF : il est affiché pour être choisi.",
   heldBy: "par {b}", deleteHeld: "Supprimer", resumedHeld: "Bon en attente repris : il sera retiré de la liste à la validation.",
   printTicket: "Imprimer le ticket", newSale: "Nouvelle vente", priceNoPerm: "Modification du prix non autorisée",
+  editHint: "Entrée : valider · Tab : champ suivant (Qté → Prix → Remise) · Échap : annuler",
   unknownCode: "« {q} » n'existe pas. Ajoutez le produit :",
   close: "Fermer",
   v: {
@@ -62,6 +63,7 @@ export const caisseAr: typeof caisseFr = {
   autoAdd: "إضافة تلقائية", autoAddHint: "ON: يضاف المنتج الممسوح مباشرة. OFF: يعرض للاختيار.",
   heldBy: "بواسطة {b}", deleteHeld: "حذف", resumedHeld: "تم استئناف بون معلق: سيحذف من القائمة عند التأكيد.",
   printTicket: "طباعة التيكي", newSale: "بيع جديد", priceNoPerm: "تعديل الثمن غير مسموح",
+  editHint: "Enter: تأكيد · Tab: الخانة التالية (الكمية ← الثمن ← التخفيض) · Esc: إلغاء",
   unknownCode: "« {q} » غير موجود. أضف المنتج:",
   close: "إغلاق",
   v: {

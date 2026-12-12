@@ -101,6 +101,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const listRef = useRef<HTMLInputElement>(null);
   const listBoxRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
+  const lastEnter = useRef(0);
+  const searching = useRef(0);
+  const wantQty = useRef(false);
 
   useEffect(() => {
     setAutoAdd(localStorage.getItem("ibragest.autoAdd") !== "0");
@@ -161,12 +164,28 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const onScan = async (e: React.FormEvent) => {
     e.preventDefault();
     const term = scan.trim();
-    if (!term) return;
-    const r = await searchAction(term);
-    if (r.exact && autoAdd) { add(r.exact, r.exactQty); setScan(""); }
-    else if (!r.exact && !r.results.length && canAddProduct) { setScan(""); setMsg(null); setUnknown(term); return; }
-    else { setQ(term); setScan(""); if (!r.results.length) setMsg({ kind: "err", text: c.noResult }); }
+    if (!term) return emptyEnter();
+    // Champ vidé tout de suite : un Entrée de plus pendant la recherche n'ajoute pas l'article deux fois
+    setScan(""); lastEnter.current = 0; wantQty.current = false;
+    searching.current++;
+    let r: Awaited<ReturnType<typeof searchAction>>;
+    try { r = await searchAction(term); }
+    catch { setScan(term); setMsg({ kind: "err", text: t.common.serverError }); return; }
+    finally { searching.current--; }
+    const openQty = wantQty.current;
+    wantQty.current = false;
+    if (r.exact && autoAdd) { add(r.exact, r.exactQty); if (openQty) { setPad(""); setEdit("qty"); return; } }
+    else if (!r.exact && !r.results.length && canAddProduct) { setMsg(null); setUnknown(term); return; }
+    else { setQ(term); if (!r.results.length) setMsg({ kind: "err", text: c.noResult }); }
     focusScan();
+  };
+  /** Entrée 2 fois de suite (champ code-barres vide, ou recherche F7) : ouvre la quantité de la ligne sélectionnée. */
+  const emptyEnter = () => {
+    const at = Date.now(), twice = at - lastEnter.current < 1000;
+    lastEnter.current = twice ? 0 : at;
+    if (!twice) return;
+    if (searching.current) wantQty.current = true;
+    else if (lines[sel]) ask("qty");
   };
 
   const closeDraft = () => { setDraft(null); setDraftErr(""); focusScan(); };
@@ -194,29 +213,38 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
     setPad(""); setMsg(null); setEdit(k);
   };
-  const applyEdit = () => { const k = edit; if (k === "qty") applyQty(); else if (k === "price") applyPrice(); else if (k === "remise") applyDiscount(); };
-  const applyQty = () => {
-    if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
-    if (!pad && !edit) return ask("qty");
-    if (!pad || !isValidQty(padNumber())) return setMsg({ kind: "err", text: c.err.badNumber });
-    setLines(lines.map((l, i) => (i === sel ? { ...l, quantity: padNumber() } : l))); setPad(""); setMsg(null); setEdit(null); focusScan();
+  type EditField = "qty" | "price" | "remise";
+  const editFields = (["qty", "price", "remise"] as EditField[]).filter((k) => k === "qty" || (k === "price" ? canEditPrice : canDiscount));
+  /** Entrée : valide et revient au code-barres. Tab / Maj+Tab : valide et passe au champ suivant / précédent. Champ vide = valeur gardée. */
+  const applyEdit = (step: -1 | 0 | 1 = 0) => {
+    if (!edit) return;
+    const i = editFields.indexOf(edit) + step;
+    const next = step ? editFields[Math.max(0, i)] ?? null : null;
+    if (!pad) return endEdit(next);
+    if (edit === "qty") applyQty(next); else if (edit === "price") applyPrice(next); else applyDiscount(next);
   };
-  const applyPrice = () => {
+  const endEdit = (next: EditField | null = null) => { setPad(""); setMsg(null); setEdit(next); if (!next) focusScan(); };
+  const applyQty = (next: EditField | null = null) => {
+    if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
+    if (!pad) return ask("qty");
+    if (!isValidQty(padNumber())) return setMsg({ kind: "err", text: c.err.badNumber });
+    setLines(lines.map((l, i) => (i === sel ? { ...l, quantity: padNumber() } : l))); endEdit(next);
+  };
+  const applyPrice = (next: EditField | null = null) => {
     if (!canEditPrice) return setMsg({ kind: "err", text: c.err.priceLocked });
     if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
-    if (!pad && !edit) return ask("price");
+    if (!pad) return ask("price");
     const v = parseMoney(pad);
-    if (!pad || v === null) return setMsg({ kind: "err", text: c.err.badNumber });
-    setLines(lines.map((l, i) => (i === sel ? { ...l, unitPrice: v } : l))); setPad(""); setMsg(null); setEdit(null); focusScan();
+    if (v === null) return setMsg({ kind: "err", text: c.err.badNumber });
+    setLines(lines.map((l, i) => (i === sel ? { ...l, unitPrice: v } : l))); endEdit(next);
   };
-  const applyDiscount = () => {
+  const applyDiscount = (next: EditField | null = null) => {
     if (!canDiscount) return setMsg({ kind: "err", text: c.err.priceLocked });
     if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
-    if (!pad && !edit) return ask("remise");
-    const v = pad ? parseMoney(pad) : 0;
-    const l = lines[sel];
-    if (v === null || v > grossTotal(l)) return setMsg({ kind: "err", text: c.err.badNumber });
-    setLines(lines.map((x, i) => (i === sel ? { ...x, discount: v } : x))); setPad(""); setMsg(null); setEdit(null); focusScan();
+    if (!pad) return ask("remise");
+    const v = parseMoney(pad);
+    if (v === null || v > grossTotal(lines[sel])) return setMsg({ kind: "err", text: c.err.badNumber });
+    setLines(lines.map((x, i) => (i === sel ? { ...x, discount: v } : x))); endEdit(next);
   };
   const press = (k: string) => {
     if (k === "c") return setPad("");
@@ -406,7 +434,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             <h2 className="text-base font-semibold">{V.listF7}</h2>
           </div>
           <div className="flex gap-2">
-            <input ref={listRef} autoFocus={defaultSearch === "name"} value={q} onChange={(e) => setQ(e.target.value)} placeholder={V.search} aria-label={V.search}
+            <input ref={listRef} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); emptyEnter(); } }} autoFocus={defaultSearch === "name"} value={q} onChange={(e) => setQ(e.target.value)} placeholder={V.search} aria-label={V.search}
               className="h-9 min-w-0 flex-1 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white placeholder:text-slate-500" />
             <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label={V.byName}
               className="h-9 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:bg-white [&>option]:text-slate-900">
@@ -453,8 +481,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             className={`col-span-3 flex h-[clamp(2.75rem,7vh,4rem)] flex-col items-center justify-center gap-0.5 rounded-lg font-semibold ${PAD}`}>
             <span>{c.encaisser}</span><Wallet className="size-5 text-amber-300" aria-hidden />
           </button>
-          <button type="button" onClick={applyQty} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.qty}</button>
-          <button type="button" onClick={applyPrice} disabled={!canEditPrice} title={canEditPrice ? undefined : c.priceNoPerm} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.price}</button>
+          <button type="button" onClick={() => applyQty()} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.qty}</button>
+          <button type="button" onClick={() => applyPrice()} disabled={!canEditPrice} title={canEditPrice ? undefined : c.priceNoPerm} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.price}</button>
           {canAddProduct
             ? <button type="button" onClick={() => { setDraft((d) => d ?? { ...EMPTY_DRAFT, name: V.extra }); listBoxRef.current?.scrollTo({ top: 0 }); }} title={V.extra} aria-label={V.extra} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><FilePlus2 className="size-7 text-green-400" aria-hidden /></button>
             : <span className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg ${PAD} opacity-40`} aria-hidden />}
@@ -465,7 +493,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
           <button type="button" onClick={pause} disabled={!lines.length || pending || isReturn} aria-label={c.pause} title={c.pause} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Pause className="size-10" fill="currentColor" aria-hidden /></button>
           <button type="button" onClick={() => setSel((s) => Math.min(lines.length - 1, s + 1))} disabled={!lines.length} aria-label={c.down} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsRight className="size-10 rtl:rotate-180" aria-hidden /></button>
           <button type="button" onClick={() => { if (sel >= 0 && lines[sel]) setLineDel({ i: sel, name: lines[sel].name }); }} disabled={sel < 0} aria-label={c.del} title={c.del} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Trash2 className="size-8" aria-hidden /></button>
-          <button type="button" onClick={applyDiscount} disabled={!canDiscount || sel < 0} title={V.remiseHint} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-sm font-bold ${PAD}`}>{V.remise}</button>
+          <button type="button" onClick={() => applyDiscount()} disabled={!canDiscount || sel < 0} title={V.remiseHint} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-sm font-bold ${PAD}`}>{V.remise}</button>
           <button type="button" onClick={() => { reset(); setMsg(null); }} disabled={!lines.length && !heldId} aria-label={V.clearCart} title={V.clearCart}
             className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Recycle className="size-8" aria-hidden /></button>
           <output className="col-span-3 mt-1 flex h-[clamp(2.25rem,4.5vh,2.75rem)] items-center justify-end rounded-lg bg-black/40 px-3 font-mono text-2xl text-green-300" dir="ltr" aria-live="polite">{pad || "0"}</output>
@@ -525,7 +553,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                   const low = l.stockTracked && l.quantity > l.available;
                   const colis = l.packQuantity > 1 ? Math.floor(l.quantity / l.packQuantity) : null;
                   return (
-                    <tr key={i} onClick={() => setSel(i)} aria-selected={i === sel}
+                    <tr key={i} onClick={(e) => { setSel(i); if (e.detail === 1) focusScan(); }} aria-selected={i === sel}
                       onContextMenu={(e) => { e.preventDefault(); setSel(i); setCtx(null); setLineMenu({ i, x: e.clientX, y: e.clientY }); }}
                       className={`cursor-pointer border-b border-slate-200 ${i === sel ? "bg-blue-600 text-white" : "hover:bg-blue-50"}`}>
                       <td className="px-3 py-2 text-end font-semibold tabular-nums">{l.quantity}</td>
@@ -669,7 +697,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
       {edit && sel >= 0 && lines[sel] && (
         <Modal title={`${edit === "qty" ? c.qty : edit === "price" ? c.price : V.remise} — ${lines[sel].name}`} onClose={() => { setEdit(null); setPad(""); setMsg(null); focusScan(); }} closeLabel={c.close}>
           <form className="flex flex-col gap-3 text-slate-900" onSubmit={(e) => { e.preventDefault(); applyEdit(); }}>
-            <input autoFocus value={pad} onFocus={(e) => e.target.select()} onChange={(e) => setPad(e.target.value.replace(/[^0-9.,]/g, "").replace(".", ",").slice(0, 12))}
+            <input autoFocus value={pad} onFocus={(e) => e.target.select()}
+              onKeyDown={(e) => { if (e.key === "Tab") { e.preventDefault(); applyEdit(e.shiftKey ? -1 : 1); } }} onChange={(e) => setPad(e.target.value.replace(/[^0-9.,]/g, "").replace(".", ",").slice(0, 12))}
               placeholder={edit === "qty" ? String(lines[sel].quantity).replace(".", ",") : centsToInput(edit === "price" ? lines[sel].unitPrice : lines[sel].discount)}
               inputMode="decimal" dir="ltr" aria-label={edit === "qty" ? c.qty : edit === "price" ? c.price : V.remise}
               className="h-14 w-full rounded-lg border-2 border-blue-500 px-3 text-end font-mono text-3xl" />
@@ -678,6 +707,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
                 <button key={k} type="button" onClick={() => press(k)} className={`h-12 rounded-lg text-2xl font-semibold ${PAD}`}>{k}</button>
               ))}
             </div>
+            <p className="text-xs text-slate-500">{c.editHint}</p>
             {msg?.kind === "err" && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{msg.text}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn" onClick={() => { setEdit(null); setPad(""); setMsg(null); focusScan(); }}>{c.pay.cancel}</button>
