@@ -15,6 +15,7 @@ import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
   catalogAction, checkoutAction, quickEditAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, searchAction,
 } from "./actions";
+import { NewProduct } from "./NewProduct";
 import { ClientDocs, DOCS, docUrl, type DocType } from "./ClientDocs";
 
 type Line = PosProduct & { quantity: number; discount: number; basePrice?: number };
@@ -60,6 +61,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
   const [draftErr, setDraftErr] = useState("");
   // Saisie
   const [scan, setScan] = useState("");
+  // Code inconnu : fenêtre de création de l'article
+  const [unknown, setUnknown] = useState<string | null>(null);
   const [autoAdd, setAutoAdd] = useState(true);
   const [pad, setPad] = useState("");
   const [edit, setEdit] = useState<null | "qty" | "price" | "remise">(null);
@@ -161,6 +164,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
     if (!term) return;
     const r = await searchAction(term);
     if (r.exact && autoAdd) { add(r.exact, r.exactQty); setScan(""); }
+    else if (!r.exact && !r.results.length && canAddProduct) { setScan(""); setMsg(null); setUnknown(term); return; }
     else { setQ(term); setScan(""); if (!r.results.length) setMsg({ kind: "err", text: c.noResult }); }
     focusScan();
   };
@@ -699,6 +703,18 @@ export function Pos({ t, lang, initialCatalog, clients, families, initialHeld, c
             </div>
           </form>
         </Modal>
+      )}
+
+      {unknown !== null && (
+        <NewProduct t={t} term={unknown} families={families} showCost={showCost}
+          onClose={() => { setUnknown(null); focusScan(); }}
+          onCreated={async (p) => {
+            setUnknown(null);
+            if (autoAdd) add(p); else setQ(p.name);
+            setMsg({ kind: "ok", text: `${p.name} ✓` });
+            focusScan();
+            if (autoAdd) setCatalog(await catalogAction({ q, family, fav, sort }));
+          }} />
       )}
 
       {delAsk && (delAsk.err

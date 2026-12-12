@@ -75,6 +75,13 @@ export async function searchPos(q: string): Promise<{ exact: PosProduct | null; 
   return { exact: null, exactQty: 1, results: list.map(toPos) };
 }
 
+export async function posProduct(id: string, withCost: boolean): Promise<PosProduct | null> {
+  if (!Types.ObjectId.isValid(id)) return null;
+  await connectDB();
+  const p = await Product.findById(id, FIELDS).lean<ProductLean>();
+  return p ? { ...toPos(p), ...(withCost ? { purchasePrice: p.purchasePrice } : {}) } : null;
+}
+
 export async function favoritesPos(): Promise<PosProduct[]> {
   await connectDB();
   return (await Product.find({ isFavorite: true }, FIELDS).sort({ name: 1 }).limit(80).lean<ProductLean[]>()).map(toPos);

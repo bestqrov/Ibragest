@@ -1,6 +1,7 @@
 "use server";
 
 import { can, requireSession } from "@/lib/auth";
+import { saveProduct } from "@/lib/products";
 import * as sales from "@/lib/sales";
 import type { CartLineInput, CheckoutInput } from "@/lib/sales";
 import { quickEditProduct } from "@/lib/stockOps";
@@ -49,6 +50,27 @@ export async function checkoutAction(input: Omit<CheckoutInput, "method">) {
     return await sales.checkout(u, { ...input, method: "cash" });
   } catch (e) {
     console.error("checkout", e instanceof Error ? e.message : e);
+    return { error: "server" as const };
+  }
+}
+/** Code inconnu à la caisse : crée l'article avec son code-barres (droit « Créer / modifier les articles »). */
+export async function createProductAction(input: { barcode: string; name: string; family: string; purchasePrice: string; sellingPrice: string; quantity: string }) {
+  const u = await requireSession();
+  if (!can(u, "manageProducts")) return { error: "forbidden" as const };
+  const withCost = can(u, "viewPurchasePrices");
+  const s = (v: unknown) => String(v ?? "").slice(0, 200);
+  try {
+    const r = await saveProduct(null, {
+      reference: "", name: s(input.name), family: s(input.family), purchasePrice: withCost ? s(input.purchasePrice) : "", sellingPrice: s(input.sellingPrice),
+      stockManagementEnabled: true, quantity: s(input.quantity), alertQuantity: "", isFavorite: false, soldByWeight: false, location: "",
+      barcodes: [s(input.barcode)], packBarcode: "", packQuantity: "", tariffPrices: {}, supplierId: "", unit: "", vatRate: "",
+      packPrice: "", cartonQuantity: "", signalDays: "", image: "", components: [],
+    });
+    if ("errors" in r) return { errors: r.errors };
+    const product = await sales.posProduct(r.id, withCost);
+    return product ? { product } : { error: "server" as const };
+  } catch (e) {
+    console.error("createProduct", e instanceof Error ? e.message : e);
     return { error: "server" as const };
   }
 }
