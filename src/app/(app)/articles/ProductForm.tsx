@@ -2,7 +2,7 @@
 
 import { Barcode, Boxes, Calculator, ImagePlus, Info, Layers, Save, Tag, X } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import type { Dict } from "@/i18n/dictionaries";
 import type { ProductView } from "@/lib/products";
 import { centsToInput, parseMoney } from "@/lib/money";
@@ -16,10 +16,16 @@ const TAB_OF: Record<string, Tab> = {
 
 const NEW = "\u0000new";
 
-export function ProductForm({ t, product, families, suppliers, priceTypes: initialTypes, saved }: { t: Dict; product: ProductView | null; families: string[]; suppliers: { id: string; name: string }[]; priceTypes: { id: string; name: string }[]; saved: boolean }) {
+export function ProductForm({ t, product, families, suppliers, priceTypes: initialTypes, saved, onSaved, onCancel }: {
+  /** Fiche ouverte dans une fenêtre (caisse) : appelés à la place des changements de page. */
+  onSaved?: () => void; onCancel?: () => void; t: Dict; product: ProductView | null; families: string[]; suppliers: { id: string; name: string }[]; priceTypes: { id: string; name: string }[]; saved: boolean }) {
   const a = t.articles;
   const [state, action, pending] = useActionState(saveProductAction, undefined);
   const errs = state?.errors ?? {};
+  const inline = Boolean(onSaved);
+  const savedCb = useRef(onSaved);
+  useEffect(() => { savedCb.current = onSaved; });
+  useEffect(() => { if (state?.savedId) savedCb.current?.(); }, [state]);
   const firstErrTab = Object.keys(errs).map((k) => TAB_OF[k])[0];
   const [tab, setTab] = useState<Tab>("info");
   const active = firstErrTab && state ? firstErrTab : tab;
@@ -75,13 +81,15 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
   return (
     <form ref={formRef} action={action} className="flex flex-col gap-4">
       <input type="hidden" name="image" value={image} />
+      {inline && <input type="hidden" name="inline" value="1" />}
       {product && <input type="hidden" name="id" value={product.id} />}
+      {product?.stockManagementEnabled && <input type="hidden" name="initialQuantity" value={product.quantity} />}
       {saved && !state && <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">{a.saved}</p>}
       {state?.errors && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{a.formError}</p>}
       {state?.server && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{a.serverError}</p>}
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <div role="tablist" aria-label={a.editProduct} className="card flex gap-1 overflow-x-auto p-2 lg:w-56 lg:shrink-0 lg:flex-col">
+      <div className={`flex flex-col lg:flex-row lg:items-start ${inline ? "gap-3 lg:flex-wrap" : "gap-4"}`}>
+        <div role="tablist" aria-label={a.editProduct} className={`card flex gap-1 overflow-x-auto ${inline ? "p-1 lg:w-full" : "p-2 lg:w-56 lg:shrink-0 lg:flex-col"}`}>
           {tabs.map((k) => (
             <button
               key={k} type="button" role="tab" aria-selected={active === k} onClick={() => { setTab(k); }}
@@ -94,8 +102,8 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
           ))}
         </div>
 
-        <div className="card min-w-0 flex-1 p-5">
-          <div role="tabpanel" hidden={active !== "info"} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className={`card min-w-0 flex-1 ${inline ? "p-4" : "p-5"}`}>
+          <div role="tabpanel" hidden={active !== "info"} className={`grid sm:grid-cols-2 ${inline ? "gap-x-4 gap-y-2 lg:grid-cols-4" : "gap-4 xl:grid-cols-3"}`}>
             <L label={a.f.reference}>
               <input name="reference" defaultValue={product?.reference} className="input" dir="ltr" aria-invalid={!!errs.reference} />
               {err("reference") ?? <Hint>{a.f.referenceHint}</Hint>}
@@ -145,7 +153,7 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
             <L label={a.f.cartonQuantity}>
               <span className="flex gap-2">
                 <input name="cartonQuantity" inputMode="decimal" value={cartons} onChange={(e) => setCartons(e.target.value)} dir="ltr" className="input min-w-0 flex-1" />
-                <button type="button" onClick={calcCartons} className="btn shrink-0" title={a.f.calcCartonsHint}><Calculator className="size-4" aria-hidden />{a.f.calcCartons}</button>
+                <button type="button" onClick={calcCartons} className="btn shrink-0" title={inline ? `${a.f.calcCartons} : ${a.f.calcCartonsHint}` : a.f.calcCartonsHint}><Calculator className="size-4" aria-hidden />{inline ? <span className="sr-only">{a.f.calcCartons}</span> : a.f.calcCartons}</button>
               </span>
               {err("cartonQuantity")}
             </L>
@@ -208,8 +216,8 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
           </div>
         </div>
 
-        <aside className="card flex flex-col gap-3 p-5 lg:w-72 lg:shrink-0">
-          <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-50">
+        <aside className={`card flex flex-col gap-3 lg:shrink-0 ${inline ? "p-4 lg:w-56" : "p-5 lg:w-72"}`}>
+          <div className={`relative flex ${inline ? "h-32" : "aspect-square"} items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-50`}>
             {image
               ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={image} alt={a.f.image} className="size-full object-contain" />
                   <button type="button" onClick={() => setImage("")} aria-label={a.f.removeImage} className="absolute end-2 top-2 rounded-full bg-red-600 p-1 text-white"><X className="size-4" aria-hidden /></button></>
@@ -225,8 +233,8 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
             <div className="rounded-lg bg-violet-50 p-3 text-violet-800"><span className="block text-xs">{a.marginPct}</span><strong dir="ltr" className="text-lg tabular-nums">{pct}</strong></div>
           </div>
           <Sum label={a.stockState} value={stockOn ? String(product?.quantity ?? 0) : a.untracked} />
-          <div className="mt-auto flex gap-2 pt-2">
-            <Link href="/articles" className="btn h-12 flex-1">{a.cancel}</Link>
+          <div className={`mt-auto flex gap-2 pt-2 ${inline ? "flex-col-reverse [&>*]:w-full [&>*]:flex-none" : ""}`}>
+            {onCancel ? <button type="button" onClick={onCancel} className="btn h-12 flex-1">{a.cancel}</button> : <Link href="/articles" className="btn h-12 flex-1">{a.cancel}</Link>}
             <button className="inline-flex h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-violet-500 to-purple-700 font-semibold text-white shadow-md disabled:opacity-60" disabled={pending}>
               <Save className="size-5" aria-hidden />{pending ? a.saving : a.save}
             </button>

@@ -1,7 +1,9 @@
 "use server";
 
 import { can, requireSession } from "@/lib/auth";
-import { saveProduct } from "@/lib/products";
+import { partyOptions } from "@/lib/parties";
+import { listPriceTypes } from "@/lib/priceTypes";
+import { getProduct, listFamilies, saveProduct } from "@/lib/products";
 import * as sales from "@/lib/sales";
 import type { CartLineInput, CheckoutInput } from "@/lib/sales";
 import type { NewProductInput } from "./NewProduct";
@@ -78,6 +80,17 @@ export async function createProductAction(input: NewProductInput) {
     console.error("createProduct", e instanceof Error ? e.message : e);
     return { error: "server" as const };
   }
+}
+/** Données de la « Fiche Produit » ouverte depuis la caisse. */
+export async function productSheetAction(id: string) {
+  const u = await requireSession();
+  if (!can(u, "manageProducts")) return null;
+  const [product, families, suppliers, priceTypes] = await Promise.all([getProduct(String(id)), listFamilies(), partyOptions("supplier"), listPriceTypes()]);
+  return product && { product, families, suppliers: suppliers.map(({ id, name }) => ({ id, name })), priceTypes };
+}
+export async function posProductAction(id: string) {
+  const u = await requireSession();
+  return sales.posProduct(String(id), can(u, "viewPurchasePrices"));
 }
 /** Clic droit sur un article : nouveau prix (droit « Créer / modifier les articles ») ou nouveau stock (droit « Entrées / sorties »). */
 export async function quickEditAction(id: string, input: { sellingPrice?: number; quantity?: number }) {

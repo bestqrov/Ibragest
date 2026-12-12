@@ -6,7 +6,7 @@ import { requirePermission } from "@/lib/auth";
 import { createPriceType } from "@/lib/priceTypes";
 import { deleteProduct, saveProduct, type ProductErrors } from "@/lib/products";
 
-export type ProductFormState = { errors?: ProductErrors; server?: boolean } | undefined;
+export type ProductFormState = { errors?: ProductErrors; server?: boolean; savedId?: string } | undefined;
 
 export async function saveProductAction(_: ProductFormState, fd: FormData): Promise<ProductFormState> {
   await requirePermission("manageProducts");
@@ -20,7 +20,7 @@ export async function saveProductAction(_: ProductFormState, fd: FormData): Prom
       reference: s("reference"), name: s("name"), family: s("family"),
       purchasePrice: s("purchasePrice"), sellingPrice: s("sellingPrice"),
       stockManagementEnabled: fd.get("stockManagementEnabled") === "on",
-      quantity: s("quantity"), alertQuantity: s("alertQuantity"),
+      quantity: s("quantity"), initialQuantity: s("initialQuantity"), alertQuantity: s("alertQuantity"),
       isFavorite: fd.get("isFavorite") === "on",
       soldByWeight: fd.get("soldByWeight") === "on", location: s("location"),
       barcodes: fd.getAll("barcodes").map(String), packBarcode: s("packBarcode"), packQuantity: s("packQuantity"),
@@ -33,6 +33,8 @@ export async function saveProductAction(_: ProductFormState, fd: FormData): Prom
     return { server: true };
   }
   if ("errors" in result) return { errors: result.errors };
+  // Fiche ouverte dans la caisse : pas de redirection
+  if (fd.get("inline") === "1") return { savedId: result.id };
   redirect(`/articles/${result.id}?saved=1`);
 }
 

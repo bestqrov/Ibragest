@@ -16,6 +16,7 @@ import {
   catalogAction, checkoutAction, quickEditAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, searchAction,
 } from "./actions";
 import { NewProduct, useUnknownTerm } from "./NewProduct";
+import { ProductSheet } from "./ProductSheet";
 import { ClientDocs, DOCS, docUrl, type DocType } from "./ClientDocs";
 
 type Line = PosProduct & { quantity: number; discount: number; basePrice?: number };
@@ -73,6 +74,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const [lineMenu, setLineMenu] = useState<{ i: number; x: number; y: number } | null>(null);
   const [ctx, setCtx] = useState<{ p: PosProduct; x: number; y: number } | null>(null);
   const [fix, setFix] = useState<{ p: PosProduct; field: "price" | "stock"; value: string; err?: string } | null>(null);
+  // Fiche Produit complète par-dessus la caisse (nom et prix d'avant, pour mettre à jour le panier)
+  const [sheet, setSheet] = useState<{ id: string; name: string; price: number } | null>(null);
+  const closeSheet = useCallback(() => { setSheet(null); setTimeout(() => scanRef.current?.focus(), 0); }, []);
   const [fixing, setFixing] = useState(false);
   // Menu « … » du client (comme Gesfots) ; après « Ajouter », le nouveau client est choisi au retour sur la caisse
   const router = useRouter();
@@ -118,13 +122,13 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const openPay = useCallback(() => { if (lines.length) setPay({ key: crypto.randomUUID() }); }, [lines.length]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (unknown) { if (e.key === "F7" || e.key === "F9") e.preventDefault(); return; }
+      if (unknown || sheet) { if (e.key === "F7" || e.key === "F9") e.preventDefault(); return; }
       if (e.key === "F7") { e.preventDefault(); listRef.current?.focus(); }
       if (e.key === "F9") { e.preventDefault(); openPay(); }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [openPay, unknown]);
+  }, [openPay, unknown, sheet]);
 
   // Recharge la liste des articles quand un filtre change
   useEffect(() => {
@@ -637,7 +641,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
             <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => go("price")}>Modifier le prix</button>
             <button type="button" role="menuitem" className={item} disabled={!canDiscount} onClick={() => go("remise")}>Remise</button>
             <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => { setLineMenu(null); setRename({ i: lineMenu.i, value: l.name }); }}>Modifier la désignation</button>
-            {l.productId && canEditProduct && <button type="button" role="menuitem" className={item} onClick={() => { setLineMenu(null); window.open(`/articles/${l.productId}`, "_blank"); }}>Ouvrir la fiche article</button>}
+            {l.productId && canEditProduct && <button type="button" role="menuitem" className={item} onClick={() => { setLineMenu(null); setSheet({ id: l.productId, name: catalog.find((x) => x.productId === l.productId)?.name ?? l.name, price: l.basePrice ?? l.unitPrice }); }}>{V.editSheet}</button>}
             <button type="button" role="menuitem" className="mt-1 flex items-center gap-2 rounded-md border-t border-slate-100 px-3 py-2 text-start text-red-700 hover:bg-red-600 hover:text-white"
               onClick={() => { const i = lineMenu.i; setLineMenu(null); setLineDel({ i, name: l.name }); }}>Supprimer la ligne</button>
           </div>
@@ -655,12 +659,14 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         <>
           <div className="fixed inset-0 z-40" onClick={() => setCtx(null)} onContextMenu={(e) => { e.preventDefault(); setCtx(null); }} />
           <div role="menu" className="fixed z-50 flex min-w-52 flex-col gap-0.5 rounded-lg border border-white/10 bg-[#2a3047] p-1 text-sm text-slate-100 shadow-2xl"
-            style={{ left: Math.min(ctx.x, window.innerWidth - 220), top: Math.min(ctx.y, window.innerHeight - 110) }}>
+            style={{ left: Math.min(ctx.x, window.innerWidth - 220), top: Math.min(ctx.y, window.innerHeight - 150) }}>
             <div className="truncate px-3 py-1.5 text-xs text-slate-400">{ctx.p.name}</div>
             {canEditProduct && <button type="button" role="menuitem" autoFocus className="rounded-md px-3 py-2 text-start hover:bg-blue-600"
               onClick={() => { setFix({ p: ctx.p, field: "price", value: centsToInput(ctx.p.unitPrice) }); setCtx(null); }}>{V.fixPrice}</button>}
             {canEditStock && ctx.p.stockTracked && <button type="button" role="menuitem" className="rounded-md px-3 py-2 text-start hover:bg-blue-600"
               onClick={() => { setFix({ p: ctx.p, field: "stock", value: String(ctx.p.available).replace(".", ",") }); setCtx(null); }}>{V.fixStock}</button>}
+            {canEditProduct && <button type="button" role="menuitem" className="rounded-md px-3 py-2 text-start hover:bg-blue-600"
+              onClick={() => { setSheet({ id: ctx.p.productId, name: ctx.p.name, price: ctx.p.unitPrice }); setCtx(null); }}>{V.editSheet}</button>}
           </div>
         </>
       )}
@@ -737,6 +743,23 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
             </div>
           </form>
         </Modal>
+      )}
+
+      {sheet && (
+        <ProductSheet key={sheet.id} t={t} id={sheet.id} onClose={closeSheet}
+          onSaved={async (p) => {
+            const old = sheet;
+            // Lignes du panier restées au nom / prix d'avant : elles suivent la fiche
+            setLines((ls) => ls.map((l) => {
+              if (l.productId !== p.productId) return l;
+              const auto = !l.discount && l.unitPrice === priceFor({ unitPrice: old.price, tariffs: l.tariffs }, typeOf(clientId));
+              return { ...l, name: l.name === old.name ? p.name : l.name, reference: p.reference, stockTracked: p.stockTracked, available: p.available, packQuantity: p.packQuantity, tariffs: p.tariffs,
+                ...(auto ? { unitPrice: priceFor(p, typeOf(clientId)), basePrice: p.unitPrice } : {}) };
+            }));
+            setMsg({ kind: "ok", text: t.articles.saved });
+            closeSheet();
+            setCatalog(await catalogAction({ q, family, fav, sort }));
+          }} />
       )}
 
       {unknown !== null && (

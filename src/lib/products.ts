@@ -106,6 +106,8 @@ export async function getProduct(id: string): Promise<ProductView | null> {
 export type ProductInput = {
   reference: string; name: string; family: string; purchasePrice: string; sellingPrice: string;
   stockManagementEnabled: boolean; quantity: string; alertQuantity: string; isFavorite: boolean;
+  /** Quantité affichée à l'ouverture de la fiche : si elle n'a pas été modifiée, le stock n'est pas réécrit (ventes faites entre-temps). */
+  initialQuantity?: string;
   soldByWeight: boolean; location: string; barcodes: string[]; packBarcode: string; packQuantity: string;
   tariffPrices: Record<string, string>; supplierId: string; unit: string; vatRate: string; packPrice: string; cartonQuantity: string; signalDays: string; image: string;
   components: { reference: string; quantity: string }[];
@@ -222,7 +224,9 @@ export async function saveProduct(id: string | null, input: ProductInput): Promi
 
   try {
     if (selfId) {
-      const r = await Product.findByIdAndUpdate(selfId, data, { runValidators: true });
+      const { quantity: newQty, ...rest } = data;
+      const untouched = input.stockManagementEnabled && Boolean(input.initialQuantity) && parseNum(input.initialQuantity!, false) === newQty;
+      const r = await Product.findByIdAndUpdate(selfId, untouched ? rest : data, { runValidators: true });
       if (!r) return { errors: { name: "required" } };
       return { id: String(selfId) };
     }
