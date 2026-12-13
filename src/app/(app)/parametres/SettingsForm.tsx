@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { FileUp, Database, ArrowDownToLine, ArrowUpFromLine, Building2, Monitor, Plus, X, Printer as PrinterIcon, Store, Trash2, Upload, type LucideIcon } from "lucide-react";
+import { AppDialog } from "@/components/AppDialog";
 import { Field, Notice } from "@/components/ui";
 import { centsToInput } from "@/lib/money";
 import type { BackupRow } from "@/lib/backup";
@@ -12,7 +13,7 @@ import type { SettingsData } from "@/models/Settings";
 import { FONT_KEYS, FONT_SIZES, PAPERS, PRINTER_ROLES, type Printer, type PrinterRole } from "@/lib/fonts";
 import { CITIES } from "@/lib/prayer";
 import { reasonLabel } from "@/lib/stockReasons";
-import { saveSettingsAction } from "./actions";
+import { saveLogoAction, saveSettingsAction } from "./actions";
 
 const FONT_LABELS: Record<string, string> = { inter: "Inter", roboto: "Roboto", opensans: "Open Sans", cairo: "Cairo (عربي)", tajawal: "Tajawal (عربي)", kufi: "Noto Kufi (عربي)", almarai: "Almarai (عربي)" };
 type Tab = "company" | "print" | "import" | "database";
@@ -28,6 +29,15 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
   const [size, setSize] = useState<number>(s.fontSize);
   const [logo, setLogo] = useState(s.logo);
   const [logoErr, setLogoErr] = useState(false);
+  const [logoState, setLogoState] = useState<"" | "saving" | "saved" | "failed">("");
+  const [logoDel, setLogoDel] = useState(false);
+  /** Enregistre tout de suite le logo ; en cas d'échec, l'ancien reste affiché. */
+  const storeLogo = async (next: string) => {
+    setLogoState("saving");
+    const r = await saveLogoAction(next).catch(() => ({ ok: false }));
+    if (r.ok) setLogo(next);
+    setLogoState(r.ok ? "saved" : "failed");
+  };
   const [reasons, setReasons] = useState<string[]>(s.stockReasons);
   const [reason, setReason] = useState("");
   const addReason = () => {
@@ -38,17 +48,21 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
   const [printers, setPrinters] = useState<Printer[]>(s.printers);
   const setPrinter = (i: number, patch: Partial<Printer>) => setPrinters((ps) => ps.map((x, k) => (k === i ? { ...x, ...patch } : x)));
 
-  /** Réduit le logo (max 320 px) pour qu'il reste léger dans les tickets et la base. */
+  /** Réduit le logo (600 px, 320 px s'il reste trop lourd) pour les documents et la base, puis l'enregistre. */
   function pickLogo(file: File | undefined) {
-    setLogoErr(false);
+    setLogoErr(false); setLogoState("");
     if (!file || !file.type.startsWith("image/")) { if (file) setLogoErr(true); return; }
     const img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 320 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-      setLogo(c.toDataURL("image/png"));
+      const at = (max: number) => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+        return c.toDataURL("image/png");
+      };
+      const big = at(600);
+      void storeLogo(big.length <= 600_000 ? big : at(320));
       URL.revokeObjectURL(img.src);
     };
     img.onerror = () => setLogoErr(true);
@@ -78,7 +92,6 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
         <div className={panel("company")}>
           <Head title={p.tabs.company} sub={p.tabSub.company} />
           <Box title={p.logoBox} icon={Building2} tint>
-            <input type="hidden" name="logo" value={logo} />
             <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
               <div className="grid size-40 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-white p-2">
                 {logo
@@ -90,11 +103,16 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
                 <p className="text-slate-600">{p.logoIntro}</p>
                 <div className="flex flex-wrap gap-2">
                   <label className="btn btn-primary h-12 cursor-pointer px-5 text-base"><Upload className="size-5" aria-hidden />{p.logoChoose}
-                    <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => pickLogo(e.target.files?.[0])} />
+                    <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={logoState === "saving"} onChange={(e) => { pickLogo(e.target.files?.[0]); e.target.value = ""; }} />
                   </label>
-                  {logo && <button type="button" className="btn h-12 text-red-700" onClick={() => setLogo("")}><Trash2 className="size-4" aria-hidden />{p.logoRemove}</button>}
+                  {logo && <button type="button" className="btn h-12 text-red-700" disabled={logoState === "saving"} onClick={() => setLogoDel(true)}><Trash2 className="size-4" aria-hidden />{p.logoRemove}</button>}
                 </div>
                 <span className="text-sm text-slate-500">{p.logoHint}</span>
+                {logoState === "saving" && <span role="status" className="text-sm text-slate-600">{t.common.saving}</span>}
+                {logoState === "saved" && <span role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-green-800">✓ {logo ? p.logoSaved : p.logoRemoved}</span>}
+                {logoState === "failed" && <span role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">{p.logoFailed}</span>}
+                {logoDel && <AppDialog title={p.logoRemove} message={p.logoConfirm} confirmLabel={p.logoRemove} cancelLabel={t.articles.cancel}
+                  onClose={() => setLogoDel(false)} onConfirm={() => { setLogoDel(false); void storeLogo(""); }} />}
                 {logoErr && <span role="alert" className="text-sm text-red-700">{p.logoBad}</span>}
               </div>
             </div>

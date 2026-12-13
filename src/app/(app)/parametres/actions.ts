@@ -4,13 +4,28 @@ import { parseMoney } from "@/lib/money";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth";
 import { saveSettings } from "@/lib/settings";
+import { Settings } from "@/models/Settings";
 import { CITIES } from "@/lib/prayer";
 import { FONT_KEYS, FONT_SIZES, cleanPrinters, type FontKey } from "@/lib/fonts";
 
+/** Logo enregistré seul, dès qu'il est choisi (ou retiré), puis relu en base pour confirmer. */
+export async function saveLogoAction(logo: string): Promise<{ ok: boolean }> {
+  await requirePermission("admin");
+  if (typeof logo !== "string" || (logo && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 600_000))) return { ok: false };
+  try {
+    await saveSettings({ logo });
+    const saved = await Settings.findById("app", "logo").lean();
+    if ((saved?.logo ?? "") !== logo) return { ok: false };
+  } catch (e) {
+    console.error("logo", e instanceof Error ? e.message : e);
+    return { ok: false };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 export async function saveSettingsAction(_: { ok?: boolean; server?: boolean } | undefined, fd: FormData) {
   await requirePermission("admin");
-  const logo = String(fd.get("logo") ?? "");
-  if (logo && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 600_000)) return { server: true };
   let printers: unknown = [];
   try { printers = JSON.parse(String(fd.get("printers") ?? "[]")); } catch { /* ignoré */ }
   const s = (k: string) => String(fd.get(k) ?? "").trim().slice(0, 500);
@@ -25,7 +40,8 @@ export async function saveSettingsAction(_: { ok?: boolean; server?: boolean } |
       ticketWidth: cleanPrinters(printers).find((p) => p.role === "ticket")?.paper === "58" ? "58" : "80",
       vatRate: (() => { const v = Number(String(fd.get("vatRate") ?? "0").replace(",", ".")); return Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v * 100) / 100 : 0; })(),
       invoiceFooter: s("invoiceFooter"),
-      logo, logoOnTicket: fd.get("logoOnTicket") === "on", logoOnInvoice: fd.get("logoOnInvoice") === "on",
+      // Le logo n'est pas repris ici : il a son propre enregistrement (saveLogoAction) et ne peut plus être effacé par ce formulaire.
+      logoOnTicket: fd.get("logoOnTicket") === "on", logoOnInvoice: fd.get("logoOnInvoice") === "on",
       printers: cleanPrinters(printers),
       autoBackup: fd.get("autoBackup") === "on",
       loyaltyThreshold: Math.max(0, parseMoney(s("loyaltyThreshold") || "0") ?? 0), loyaltyBonus: Math.max(0, parseMoney(s("loyaltyBonus") || "0") ?? 0),

@@ -13,7 +13,7 @@ export const getSettings = cache(async (): Promise<SettingsData> => {
   return merged;
 });
 
-export async function saveSettings(data: SettingsData) {
+export async function saveSettings(data: Partial<SettingsData>) {
   await connectDB();
   await Settings.updateOne({ _id: "app" }, { $set: data }, { upsert: true });
 }
