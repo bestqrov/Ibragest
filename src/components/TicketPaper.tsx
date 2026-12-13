@@ -20,6 +20,13 @@ export function TicketPaper({ t, sale, s, width }: {
   const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", ...zone });
   // Rouleau étroit (50 / 58 mm) : la désignation prend toute la largeur, les chiffres passent dessous
   const narrow = width !== "80mm";
+  // Adresse et contact tiennent chacun sur une ligne : la taille s'adapte à la longueur (7 pt au moins, sinon retour à la ligne)
+  const usable = (parseInt(width) - 8) * 2.835;
+  const oneLine = (text: string): React.CSSProperties => {
+    const pt = Math.min(narrow ? 8 : 9.5, usable / (text.length * 0.54));
+    return pt >= 7 ? { fontSize: `${pt.toFixed(2)}pt`, whiteSpace: "nowrap" } : {};
+  };
+  const contact = [s.phone && `Tél : ${s.phone}`, s.email].filter(Boolean).join(" · ");
   const numCell = "whitespace-nowrap py-[0.35em] ps-[0.6em] text-end align-top tabular-nums";
   const th = "py-[0.35em] font-bold";
   const sum = (label: string, v: number, cls = "") => (
@@ -37,9 +44,14 @@ export function TicketPaper({ t, sale, s, width }: {
           ? <img src={s.logo || "/logo.png"} alt={s.companyName} style={{ filter: "grayscale(1) brightness(0.85) contrast(4)" }} className={`mx-auto mb-[0.8em] object-contain ${narrow ? "max-h-[16mm] max-w-[34mm]" : "max-h-[22mm] max-w-[48mm]"}`} />
           : s.companyName && <div className="mb-[0.3em] text-[1.6em] font-bold leading-tight">{s.companyName}</div>}
         <div className="space-y-[0.15em]">
-          {s.address && <div className="text-balance">{s.address}</div>}
-          {s.phone && <div><b>Tél :</b> <bdi dir="ltr">{s.phone}</bdi></div>}
-          {s.email && <div className="[overflow-wrap:anywhere]"><b>Email :</b> <bdi dir="ltr">{s.email}</bdi></div>}
+          {s.address && <div style={oneLine(s.address)} className="text-balance">{s.address}</div>}
+          {(s.phone || s.email) && (
+            <div style={oneLine(contact)} className="text-balance">
+              {s.phone && <span className="whitespace-nowrap"><b>Tél :</b> <bdi dir="ltr">{s.phone}</bdi></span>}
+              {s.phone && s.email && " · "}
+              {s.email && <bdi dir="ltr" className="[overflow-wrap:anywhere]">{s.email}</bdi>}
+            </div>
+          )}
         </div>
       </header>
 
