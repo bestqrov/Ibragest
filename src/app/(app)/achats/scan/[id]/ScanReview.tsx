@@ -244,7 +244,7 @@ export function ScanReview({ t, lang, scan, today, suppliers, families, isAdmin,
         message={<>{fmt(s.confirmBody, { n: String(rows.length), t: m(tt.total) })}{dup && <p className="mt-2 font-semibold text-red-700">{fmt(s.duplicateWarn, { n: dup.number })}</p>}{bad && <p className="mt-2 font-semibold text-red-700">{s.diffWarn}</p>}</>} />}
       {dlg === "ai" && (aiReady
         ? <AppDialog tone="info" title={s.ai.title} confirmLabel={s.ai.run} cancelLabel={t.common.cancel} onClose={() => setDlg(null)} onConfirm={runAi} message={<AiCost t={t} pages={scan.pages} m={m} />} />
-        : <AppDialog tone="info" title={s.ai.offTitle} onClose={() => setDlg(null)} message={<><p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{s.ai.off}</p><AiCost t={t} pages={scan.pages} m={m} /></>} />)}
+        : <AppDialog tone="info" title={s.ai.offTitle} cancelLabel={t.common.cancel} confirmLabel={s.ai.settings} onConfirm={isAdmin ? () => router.push("/parametres?tab=ai") : undefined} onClose={() => setDlg(null)} message={<><p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{s.ai.off}</p><AiCost t={t} pages={scan.pages} m={m} /></>} />)}
     </div>
   );
 }

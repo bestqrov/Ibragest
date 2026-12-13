@@ -1,3 +1,4 @@
+import { aiKeyAr, aiKeyFr } from "./aiKey";
 import { scanAr, scanFr } from "./scan";
 export const modulesFr = {
   parties: {
@@ -116,6 +117,7 @@ export const modulesFr = {
     menuHint: "Le menu du haut et le tableau de bord n'affichent que les modules cochés.", checkAll: "Tout cocher", uncheckAll: "Tout décocher",
   },
   settings: {
+    aiKey: aiKeyFr,
     title: "Paramètres", company: "Société (en-tête des tickets)", companyName: "Raison sociale", activity: "Activité", address: "Adresse",
     phone: "Téléphone", taxIds: "ICE / IF / RC / Patente", ticketFooter: "Message en bas du ticket", sales: "Caisse et stock",
     priceTypes: { title: "Types de tarif", hint: "Grilles de prix attribuées aux clients. Les prix se saisissent dans l'onglet Tarif de chaque produit.", empty: "Aucun type de tarif.", name: "Nom", newPh: "Nouveau type (ex : Gros)", confirmDelete: "Supprimer « {n} » ? Ses prix sont retirés des produits et les clients passent au prix normal.", err: { required: "Nom obligatoire.", duplicate: "Ce type existe déjà.", notFound: "Type introuvable." } },
@@ -260,6 +262,7 @@ export const modulesAr: typeof modulesFr = {
     menuHint: "القائمة العلوية ولوحة القيادة لا تعرض إلا الوحدات المختارة.", checkAll: "تحديد الكل", uncheckAll: "إلغاء الكل",
   },
   settings: {
+    aiKey: aiKeyAr,
     title: "الإعدادات", company: "الشركة (رأس التيكي)", companyName: "الاسم التجاري", activity: "النشاط", address: "العنوان",
     phone: "الهاتف", taxIds: "ICE / IF / RC / الباتنتا", ticketFooter: "رسالة أسفل التيكي", sales: "الصندوق والمخزون",
     priceTypes: { title: "أنواع التعريفة", hint: "جداول أثمنة تُعطى للزبناء. تُدخل الأثمنة في تبويب التعريفة لكل منتج.", empty: "لا يوجد أي نوع تعريفة.", name: "الاسم", newPh: "نوع جديد (مثلاً: الجملة)", confirmDelete: "حذف «{n}»؟ تُحذف أثمنته من المنتجات ويرجع الزبناء للثمن العادي.", err: { required: "الاسم إجباري.", duplicate: "هذا النوع موجود مسبقاً.", notFound: "النوع غير موجود." } },

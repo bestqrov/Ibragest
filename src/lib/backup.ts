@@ -21,7 +21,7 @@ async function bucket() {
 
 async function dataCollections() {
   const cols = await mongoose.connection.db!.listCollections({}, { nameOnly: true }).toArray();
-  return cols.map((c) => c.name).filter((n) => !n.startsWith(`${BUCKET}.`) && !n.startsWith("system.") && !n.startsWith("_sync") && n !== SCAN_IMAGES).sort();
+  return cols.map((c) => c.name).filter((n) => !n.startsWith(`${BUCKET}.`) && !n.startsWith("system.") && !n.startsWith("_sync") && n !== SCAN_IMAGES && n !== "app_secrets").sort();
 }
 
 const stamp = (d: Date) => {

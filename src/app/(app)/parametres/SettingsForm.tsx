@@ -1,11 +1,13 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { FileUp, Database, ArrowDownToLine, ArrowUpFromLine, Building2, Monitor, Plus, X, Printer as PrinterIcon, Store, Trash2, Upload, type LucideIcon } from "lucide-react";
+import { Sparkles, FileUp, Database, ArrowDownToLine, ArrowUpFromLine, Building2, Monitor, Plus, X, Printer as PrinterIcon, Store, Trash2, Upload, type LucideIcon } from "lucide-react";
 import { AppDialog } from "@/components/AppDialog";
 import { Field, Notice } from "@/components/ui";
 import { centsToInput } from "@/lib/money";
 import type { BackupRow } from "@/lib/backup";
+import type { AiKeyInfo } from "@/lib/aiKey";
+import { AiPanel } from "./AiPanel";
 import { BackupPanel } from "./BackupPanel";
 import { PriceTypes } from "./PriceTypes";
 import type { Dict } from "@/i18n/dictionaries";
@@ -16,15 +18,15 @@ import { reasonLabel } from "@/lib/stockReasons";
 import { saveLogoAction, saveSettingsAction } from "./actions";
 
 const FONT_LABELS: Record<string, string> = { inter: "Inter", roboto: "Roboto", opensans: "Open Sans", cairo: "Cairo (عربي)", tajawal: "Tajawal (عربي)", kufi: "Noto Kufi (عربي)", almarai: "Almarai (عربي)" };
-type Tab = "company" | "print" | "import" | "database";
+type Tab = "company" | "print" | "import" | "database" | "ai";
 const TABS: { key: Tab; icon: LucideIcon }[] = [
-  { key: "company", icon: Building2 }, { key: "print", icon: PrinterIcon }, { key: "import", icon: FileUp }, { key: "database", icon: Database },
+  { key: "company", icon: Building2 }, { key: "print", icon: PrinterIcon }, { key: "import", icon: FileUp }, { key: "database", icon: Database }, { key: "ai", icon: Sparkles },
 ];
 
-export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: SettingsData; lang: "fr" | "ar"; backups: BackupRow[]; priceTypes: { id: string; name: string }[] }) {
+export function SettingsForm({ t, s, lang, backups, priceTypes, aiKey, startTab }: { t: Dict; s: SettingsData; lang: "fr" | "ar"; backups: BackupRow[]; priceTypes: { id: string; name: string }[]; aiKey: AiKeyInfo; startTab: Tab }) {
   const p = t.settings;
   const [state, action, pending] = useActionState(saveSettingsAction, undefined);
-  const [tab, setTab] = useState<Tab>("company");
+  const [tab, setTab] = useState<Tab>(startTab);
   const [font, setFont] = useState<string>(s.fontFamily);
   const [size, setSize] = useState<number>(s.fontSize);
   const [logo, setLogo] = useState(s.logo);
@@ -74,12 +76,12 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
   return (
     <form action={action} className="card overflow-hidden">
       {/* Onglets */}
-      <div role="tablist" className="grid grid-cols-2 border-b border-slate-200 sm:grid-cols-4">
+      <div role="tablist" className="grid grid-cols-2 border-b border-slate-200 sm:grid-cols-5">
         {TABS.map(({ key, icon: Icon }) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={`flex items-center justify-center gap-2 border-b-[3px] px-3 py-4 text-sm font-semibold transition sm:text-base ${
               tab === key ? "border-brand-600 bg-brand-50/70 text-brand-700" : "border-transparent text-slate-600 hover:bg-slate-50"}`}>
-            <Icon className="size-5" aria-hidden />{p.tabs[key]}
+            <Icon className="size-5" aria-hidden />{key === "ai" ? p.aiKey.tab : p.tabs[key]}
           </button>
         ))}
       </div>
@@ -279,7 +281,13 @@ export function SettingsForm({ t, s, lang, backups, priceTypes }: { t: Dict; s: 
           <BackupPanel t={t} initial={backups} autoBackup={s.autoBackup} />
         </div>
 
-        <div className="flex justify-end border-t border-slate-100 pt-5">
+        <div className={panel("ai")}>
+          <Head title={p.aiKey.tab} sub={p.aiKey.sub} />
+          <AiPanel t={t} initial={aiKey} />
+        </div>
+
+        {/* La clé IA a son propre bouton : elle n'est pas enregistrée par ce formulaire */}
+        <div className={tab === "ai" ? "hidden" : "flex justify-end border-t border-slate-100 pt-5"}>
           <button className="btn btn-primary h-12 px-8 text-base" disabled={pending}>{pending ? t.common.saving : t.common.save}</button>
         </div>
       </div>

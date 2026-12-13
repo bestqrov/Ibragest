@@ -2,10 +2,11 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { getAiKey } from "./aiKey";
 import type { ParsedScan } from "./scanParse";
 
 /** Lecture payante d'une facture par l'IA (Claude). Uniquement sur demande, après la boîte de dialogue qui annonce le prix. */
-export const aiReady = () => Boolean(process.env.ANTHROPIC_API_KEY);
+export const aiReady = async () => Boolean(await getAiKey());
 
 const MODEL = "claude-opus-5-5";
 // Tarif par million de jetons (USD) et cours approximatif du dollar, pour afficher le coût réel
@@ -30,11 +31,39 @@ const Doc = z.object({
 });
 
 export type AiResult = { cost: number; parsed: ParsedScan | null; error?: "refused" | "tooLong" | "unreadable" };
-export type AiError = "noKey" | "auth" | "busy" | "credit" | "network";
+export type AiError = "noKey" | "auth" | "denied" | "busy" | "limit" | "credit" | "network";
+
+// authToken: null : seule la clé choisie est utilisée, jamais une autre variable du serveur
+const clientFor = (apiKey: string, timeout: number) => new Anthropic({ apiKey, authToken: null, timeout, maxRetries: 1 });
+
+function classify(e: unknown): AiError {
+  if (e instanceof Anthropic.APIConnectionError) return "network";
+  if (!(e instanceof Anthropic.APIError)) throw e;
+  // Crédit épuisé : 402, ou 400 avec ce message
+  if (e.status === 402 || (e.status === 400 && /credit balance|billing/i.test(e.message))) return "credit";
+  if (e instanceof Anthropic.AuthenticationError) return "auth";
+  if (e instanceof Anthropic.PermissionDeniedError || e instanceof Anthropic.NotFoundError) return "denied";
+  if (e instanceof Anthropic.RateLimitError || (e.status === 400 && /usage limit/i.test(e.message))) return "limit";
+  return "busy";
+}
+
+/** Vraie petite demande au modèle des factures : vérifie la clé, le crédit et l'accès. null = tout va bien. */
+export async function testAiKey(apiKey: string): Promise<{ error: AiError; detail: string } | null> {
+  try {
+    await clientFor(apiKey, 45_000).messages.create({ model: MODEL, max_tokens: 100, output_config: { effort: "low" }, messages: [{ role: "user", content: "Réponds seulement : OK" }] });
+    return null;
+  } catch (e) {
+    const error = classify(e);
+    const detail = e instanceof Anthropic.APIError ? [e.status && `HTTP ${e.status}`, e.type, e.requestID].filter(Boolean).join(" · ") : "";
+    console.error("aiKeyTest", error, detail);
+    return { error, detail };
+  }
+}
 
 export async function readWithAi(images: Buffer[]): Promise<AiResult | { failed: AiError }> {
-  if (!aiReady()) return { failed: "noKey" };
-  const client = new Anthropic({ timeout: 4 * 60 * 1000, maxRetries: 1 });
+  const key = await getAiKey();
+  if (!key) return { failed: "noKey" };
+  const client = clientFor(key, 4 * 60 * 1000);
   try {
     const r = await client.beta.messages.create({
       model: MODEL,
@@ -72,10 +101,6 @@ export async function readWithAi(images: Buffer[]): Promise<AiResult | { failed:
     };
   } catch (e) {
     console.error("scanAi", e instanceof Anthropic.APIError ? `${e.status} ${e.name}` : e instanceof Error ? e.message : e);
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return { failed: "auth" };
-    if (e instanceof Anthropic.RateLimitError) return { failed: "busy" };
-    if (e instanceof Anthropic.APIConnectionError) return { failed: "network" };
-    if (e instanceof Anthropic.APIError) return { failed: /credit|billing/i.test(e.message) ? "credit" : "busy" };
-    throw e;
+    return { failed: classify(e) };
   }
 }
