@@ -1,12 +1,14 @@
-import { Clock, FileText, Hash, Plus, Search, Truck } from "lucide-react";
+import { Clock, FileText, Hash, Plus, ScanLine, Search, Truck } from "lucide-react";
 import Link from "next/link";
 import { ColorTile, MainButton, PageHead, Pill, periodPresets } from "@/components/PageHead";
 import { Pager, dateFmt, qsBuilder, todayStr } from "@/components/ui";
+import { fmt } from "@/i18n/dictionaries";
 import { getDict } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import { listPurchases } from "@/lib/purchases";
 import { partyOptions } from "@/lib/parties";
+import { countPendingScans } from "@/lib/scans";
 
 type SP = { q?: string; from?: string; to?: string; page?: string; supplier?: string; retour?: string };
 
@@ -17,7 +19,7 @@ export default async function AchatsPage({ searchParams }: { searchParams: Promi
   const a = t.purchases;
   const P = t.expenses.presets;
   const m = (v: number) => formatMoney(v, lang);
-  const [r, suppliers] = await Promise.all([listPurchases({ q: sp.q, from: sp.from, to: sp.to, supplierId: sp.supplier, retour: sp.retour, page: Number(sp.page) || 1 }), partyOptions("supplier")]);
+  const [r, suppliers, scans] = await Promise.all([listPurchases({ q: sp.q, from: sp.from, to: sp.to, supplierId: sp.supplier, retour: sp.retour, page: Number(sp.page) || 1 }), partyOptions("supplier"), countPendingScans()]);
   const pr = periodPresets(todayStr());
   const blue = "border-indigo-600 bg-indigo-600 text-white";
   const link = (o: Partial<SP>) => `/achats?${new URLSearchParams(Object.entries({ q: sp.q, from: sp.from, to: sp.to, supplier: sp.supplier, retour: sp.retour, ...o }).filter(([, v]) => v) as [string, string][])}`;
@@ -25,6 +27,9 @@ export default async function AchatsPage({ searchParams }: { searchParams: Promi
   return (
     <main className="flex flex-col gap-5 p-5 lg:p-8">
       <PageHead icon={Truck} grad="from-indigo-500 to-blue-700" title={a.title} sub={a.subtitle}>
+        <Link href="/achats/scan" className="btn relative h-12 border-indigo-300 bg-indigo-50 font-semibold text-indigo-800 hover:bg-indigo-100"><ScanLine className="size-4" aria-hidden />{a.scan.button}
+          {scans > 0 && <span title={fmt(a.scan.pendingCount, { n: String(scans) })} className="absolute -end-2 -top-2 grid h-6 min-w-6 place-items-center rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white">{scans}</span>}
+        </Link>
         <Link href="/achats/comptoir" className="btn h-12"><Truck className="size-4" aria-hidden />{a.comptoir}</Link>
         <Link href="/achats/commandes" className="btn h-12"><FileText className="size-4" aria-hidden />{a.orders}</Link>
         <MainButton href="/achats/new" grad="from-indigo-500 to-blue-700" icon={Plus}>{a.new}</MainButton>

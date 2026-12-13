@@ -10,6 +10,7 @@ import type { CurrentUser } from "./auth";
 import { Party } from "@/models/Party";
 import { Product } from "@/models/Product";
 import { Purchase } from "@/models/Purchase";
+import { ScanDoc } from "@/models/ScanDoc";
 import { SupplierOrder } from "@/models/SupplierOrder";
 
 export type PurchaseLineInput = { productId: string; quantity: number; unitCost: number; newSellingPrice: number | null };
@@ -128,6 +129,7 @@ export async function deletePurchase(user: CurrentUser, id: string): Promise<"ok
     await applyStock(d.items.map((i) => ({ productId: i.productId, delta: -ds * i.quantity, type: (ds > 0 ? "exit" : "entry") as "exit" | "entry", reason: "Suppression bon de réception", purchaseId: d._id, docNumber: d.number })),
       { session, allowNegative: true, userId: user.id });
     if (d.remaining > 0 && d.supplierId) await Party.updateOne({ _id: d.supplierId }, { $inc: { balance: -ds * d.remaining } }, { session });
+    await ScanDoc.updateOne({ purchaseId: d._id }, { $set: { status: "pending", purchaseId: null } }, { session });
     await SupplierOrder.updateOne({ purchaseId: d._id }, { $set: { status: "open", purchaseId: null } }, { session });
     out = "ok";
   });

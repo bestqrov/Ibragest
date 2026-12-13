@@ -7,6 +7,8 @@ import { getSettings } from "./settings";
 /** Sauvegardes de la base (« sauv du AAAA_MM_JJ ») : JSON étendu compressé, stocké dans GridFS « backups ». */
 const BUCKET = "backups";
 const KEEP_AUTO = 14;
+/** Photos des factures scannées : trop lourdes pour les sauvegardes quotidiennes, une récupération n'y touche pas. */
+const SCAN_IMAGES = "scan_images";
 const { GridFSBucket, ObjectId } = mongoose.mongo;
 const { EJSON } = mongoose.mongo.BSON;
 
@@ -19,7 +21,7 @@ async function bucket() {
 
 async function dataCollections() {
   const cols = await mongoose.connection.db!.listCollections({}, { nameOnly: true }).toArray();
-  return cols.map((c) => c.name).filter((n) => !n.startsWith(`${BUCKET}.`) && !n.startsWith("system.") && !n.startsWith("_sync")).sort();
+  return cols.map((c) => c.name).filter((n) => !n.startsWith(`${BUCKET}.`) && !n.startsWith("system.") && !n.startsWith("_sync") && n !== SCAN_IMAGES).sort();
 }
 
 const stamp = (d: Date) => {

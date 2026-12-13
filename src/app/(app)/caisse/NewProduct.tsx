@@ -36,14 +36,16 @@ const ENTER_ORDER = ["barcode", "name", "purchasePrice", "sellingPrice"];
  * typing : ouverte pendant la frappe, le curseur reste dans le champ en cours de saisie.
  * purchase : la quantité est celle de l'achat (l'article est créé à stock 0, c'est l'achat validé qui fait entrer le stock).
  */
-export function NewProduct({ t, term, typing = false, families, suppliers, showCost, purchase = false, onCreated, onClose }: {
+export function NewProduct({ t, term, typing = false, families, suppliers, showCost, purchase = false, preset, onCreated, onClose }: {
   t: Dict; term: string; typing?: boolean; families: string[]; suppliers: { id: string; name: string }[]; showCost: boolean; purchase?: boolean;
+  /** Champs déjà connus (document fournisseur scanné). */
+  preset?: Partial<NewProductInput>;
   onCreated: (p: PosProduct, qty: number) => void; onClose: () => void;
 }) {
   const A = t.articles, F = A.f;
   // Un seul mot contenant un chiffre = code-barres ; sinon c'est un nom
   const isCode = /\d/.test(term) && !/\s/.test(term);
-  const [v, setV] = useState<NewProductInput>({ ...EMPTY, [isCode ? "barcode" : "name"]: term, quantity: purchase ? "1" : "" });
+  const [v, setV] = useState<NewProductInput>({ ...EMPTY, [isCode ? "barcode" : "name"]: term, quantity: purchase ? "1" : "", ...preset });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);

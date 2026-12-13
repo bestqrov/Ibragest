@@ -1,0 +1,7 @@
+{
+  "name": "scan-engine",
+  "private": true,
+  "description": "Construit public/scan (lecture gratuite des factures dans le navigateur). N'est pas installé par l'application.",
+  "scripts": { "build": "sh build.sh" },
+  "dependencies": { "esbuild": "^0.25.0", "onnxruntime-web": "1.31.1", "pdfjs-dist": "5.6.205", "ppu-paddle-ocr": "6.11.0" }
+}

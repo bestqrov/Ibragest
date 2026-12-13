@@ -1,3 +1,4 @@
+import { scanAr, scanFr } from "./scan";
 export const modulesFr = {
   parties: {
     col: { name: "Nom", balance: "Solde", address: "Adresse", phone: "Téléphone", createdBy: "AjoutéPar", updatedBy: "ModifiéPar", sum: "Somme", activity: "Activité" },
@@ -23,6 +24,7 @@ export const modulesFr = {
     err: { notFound: "Vente introuvable.", alreadyCancelled: "Cette vente est déjà annulée." },
   },
   purchases: {
+    scan: scanFr,
     subtitle: "Bons d'achat fournisseurs et règlements", count: "Bons d'achat", newSub: "Scannez les produits reçus, puis validez", lines: "Produits reçus", docInfo: "Bon de réception", payment: "Règlement", items: "Articles", back: "Retour aux achats", detailSub: "Bon de réception du {d}",
     title: "Achats", new: "Nouveau bon de réception", searchPh: "N°, fournisseur, facture ou article…", supplier: "Fournisseur",
     noSupplier: "Sans fournisseur (paiement comptant)", supplierInvoice: "N° facture fournisseur", addProduct: "Ajouter un produit",
@@ -166,6 +168,7 @@ export const modulesAr: typeof modulesFr = {
     err: { notFound: "البيع غير موجود.", alreadyCancelled: "هذا البيع ملغى من قبل." },
   },
   purchases: {
+    scan: scanAr,
     subtitle: "وصولات الشراء من الموردين والتسديدات", count: "وصولات الشراء", newSub: "امسح المنتجات المستلمة ثم أكّد", lines: "المنتجات المستلمة", docInfo: "وصل الاستلام", payment: "الأداء", items: "المنتجات", back: "الرجوع إلى المشتريات", detailSub: "وصل استلام بتاريخ {d}",
     title: "المشتريات", new: "وصل استلام جديد", searchPh: "الرقم أو المورد أو الفاتورة أو المنتج…", supplier: "المورد",
     noSupplier: "بدون مورد (أداء نقدي)", supplierInvoice: "رقم فاتورة المورد", addProduct: "إضافة منتج",
