@@ -75,13 +75,17 @@ export async function searchPos(q: string): Promise<{ exact: PosProduct | null; 
   return { exact: null, exactQty: 1, results: list.map(toPos) };
 }
 
-/** Un article correspond-il au texte en cours de frappe ? (nom ou référence contenant le texte, code-barres commençant par lui) */
+/**
+ * Un article commence-t-il par le texte en cours de frappe ? (nom, référence ou code-barres)
+ * « Commence par » et non « contient » : avec des milliers d'articles, chaque lettre se trouve toujours quelque part.
+ * Les guillemets d'un ancien export CSV au début du nom sont ignorés.
+ */
 export async function productExists(q: string): Promise<boolean> {
   const term = q.trim().slice(0, 100);
   if (!term) return true;
   await connectDB();
-  const re = new RegExp(escapeRe(term), "i"), start = new RegExp(`^${escapeRe(term)}`);
-  return Boolean(await Product.exists({ $or: [{ name: re }, { reference: re }, { barcodes: start }, { packBarcode: start }] }));
+  const t = escapeRe(term), start = new RegExp(`^${t}`);
+  return Boolean(await Product.exists({ $or: [{ barcodes: start }, { packBarcode: start }, { reference: new RegExp(`^${t}`, "i") }, { name: new RegExp(`^["'\\s]*${t}`, "i") }] }));
 }
 
 export async function posProduct(id: string, withCost: boolean): Promise<PosProduct | null> {
