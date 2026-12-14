@@ -20,6 +20,7 @@ import { ProductSheet } from "./ProductSheet";
 import { ClientDocs, DOCS, docUrl, type DocType } from "./ClientDocs";
 
 type Line = PosProduct & { quantity: number; discount: number; basePrice?: number };
+type CellField = "qty" | "name" | "price" | "remise";
 type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string; doc?: DocType } | null;
 type EditSale = { id: string; saleNumber: string; versement: number; lines: Line[]; client: { id: string; name: string } | null };
 type ClientOpt = { id: string; name: string; code: string; balance: number; priceTypeId?: string | null };
@@ -68,7 +69,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const [autoAdd, setAutoAdd] = useState(true);
   const [pad, setPad] = useState("");
   const [edit, setEdit] = useState<null | "qty" | "price" | "remise">(null);
-  const [rename, setRename] = useState<{ i: number; value: string } | null>(null);
+  // Double-clic sur une case du bon : le curseur s'ouvre dans la case elle-même
+  const [cell, setCell] = useState<{ i: number; k: CellField; v: string; bad?: boolean } | null>(null);
+  const cellDone = useRef(false);
   // Clic droit sur un article du catalogue : menu puis fenêtre de correction (prix / stock en base)
   const [lineDel, setLineDel] = useState<{ i: number; name: string } | null>(null);
   const [lineMenu, setLineMenu] = useState<{ i: number; x: number; y: number } | null>(null);
@@ -140,7 +143,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     return () => clearTimeout(h);
   }, [q, family, fav, sort]);
 
-  const focusScan = () => setTimeout(() => (defaultSearch === "name" ? listRef : scanRef).current?.focus(), 0);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const focusScan = () => { clearTimeout(focusTimer.current); focusTimer.current = setTimeout(() => (defaultSearch === "name" ? listRef : scanRef).current?.focus(), 0); };
   const errText = (e: string, products?: string[]) =>
     e === "insufficientStock" ? fmt(c.err.insufficientStock, { p: (products ?? []).join(", ") }) : (c.err as Record<string, string>)[e] ?? c.err.server;
 
@@ -252,6 +256,52 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     if (v === null || v > grossTotal(lines[sel])) return setMsg({ kind: "err", text: c.err.badNumber });
     setLines(lines.map((x, i) => (i === sel ? { ...x, discount: v } : x))); endEdit(next);
   };
+  const cellFields = (["qty", "name", "price", "remise"] as CellField[]).filter((k) => k === "qty" || (k === "remise" ? canDiscount : canEditPrice));
+  const openCell = (i: number, k: CellField, from = lines) => {
+    const l = from[i];
+    if (!l) return;
+    setSel(i);
+    if (!cellFields.includes(k)) return setMsg({ kind: "err", text: c.err.priceLocked });
+    cellDone.current = false;
+    clearTimeout(focusTimer.current); // le 1er clic du double-clic ne doit pas reprendre le curseur
+    setMsg(null); setEdit(null); setPad("");
+    setCell({ i, k, v: k === "qty" ? String(l.quantity).replace(".", ",") : k === "name" ? l.name : k === "price" ? centsToInput(l.unitPrice) : l.discount ? centsToInput(l.discount) : "" });
+  };
+  const closeCell = () => { cellDone.current = true; setCell(null); };
+  /** Entrée : valide. Tab / Maj+Tab : valide et passe à la case suivante / précédente. Clic ailleurs : valide aussi ; une valeur fausse est abandonnée. */
+  const saveCell = (how: "enter" | "blur" | 1 | -1) => {
+    if (!cell || cellDone.current) return;
+    const l = lines[cell.i], v = cell.v.trim();
+    let patch: Partial<Line> | null = null;
+    if (l && cell.k === "name") patch = v ? { name: v.slice(0, 200) } : {};
+    else if (l && cell.k === "qty") { const n = Number(v.replace(",", ".")); patch = v && isValidQty(n) ? { quantity: n } : null; }
+    else if (l && cell.k === "price") { const n = v ? parseMoney(v) : null; patch = n === null ? null : { unitPrice: n }; }
+    else if (l) { const n = parseMoney(v); patch = n === null || n > grossTotal(l) ? null : { discount: n }; }
+    if (!patch) {
+      setMsg({ kind: "err", text: c.err.badNumber });
+      if (how === "blur") closeCell(); else setCell({ ...cell, bad: true });
+      return;
+    }
+    const next = lines.map((x, j) => (j === cell.i ? { ...x, ...patch } : x));
+    setLines(next); setMsg(null); closeCell();
+    if (how === "enter") return focusScan();
+    const to = how === "blur" ? undefined : cellFields[cellFields.indexOf(cell.k) + how];
+    if (to) openCell(cell.i, to, next); else if (how !== "blur") focusScan();
+  };
+  /** Contenu d'une case du bon : la valeur, ou le champ de saisie quand elle est ouverte. */
+  const cellBox = (i: number, k: CellField, label: string, view: React.ReactNode) => (cell && cell.i === i && cell.k === k ? (
+    <input key={k} autoFocus value={cell.v} aria-label={label} aria-invalid={cell.bad || undefined} autoComplete="off" maxLength={k === "name" ? 200 : 12}
+      {...(k === "name" ? {} : { inputMode: "decimal" as const, dir: "ltr" })} onFocus={(e) => e.target.select()}
+      onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}
+      onChange={(e) => setCell({ ...cell, v: k === "name" ? e.target.value : e.target.value.replace(/[^0-9.,]/g, "").replace(".", ","), bad: false })}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); saveCell("enter"); }
+        else if (e.key === "Tab") { e.preventDefault(); saveCell(e.shiftKey ? -1 : 1); }
+        else if (e.key === "Escape") { e.preventDefault(); setMsg(null); closeCell(); focusScan(); }
+      }}
+      onBlur={() => saveCell("blur")}
+      className={`h-8 rounded border-2 bg-white px-1.5 text-slate-900 outline-none ${cell.bad ? "border-red-500" : "border-amber-400"} ${k === "name" ? "w-full min-w-40 text-start" : `text-end font-semibold tabular-nums ${k === "qty" ? "w-16" : "w-24"}`}`} />
+  ) : view);
   const press = (k: string) => {
     if (k === "c") return setPad("");
     if (k === "<") return setPad((p) => p.slice(0, -1));
@@ -561,16 +611,15 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
                   const low = l.stockTracked && l.quantity > l.available;
                   const colis = l.packQuantity > 1 ? Math.floor(l.quantity / l.packQuantity) : null;
                   return (
-                    <tr key={i} onClick={(e) => { setSel(i); if (e.detail === 1) focusScan(); }} aria-selected={i === sel}
+                    <tr key={i} title={V.cellHint} onMouseDown={(e) => { if (e.detail > 1 && (e.target as HTMLElement).tagName !== "INPUT") e.preventDefault(); }} onClick={(e) => { setSel(i); if (e.detail === 1) focusScan(); }} aria-selected={i === sel}
                       onContextMenu={(e) => { e.preventDefault(); setSel(i); setCtx(null); setLineMenu({ i, x: e.clientX, y: e.clientY }); }}
                       className={`cursor-pointer border-b border-slate-200 ${i === sel ? "bg-blue-600 text-white" : "hover:bg-blue-50"}`}>
-                      <td className="px-3 py-2 text-end font-semibold tabular-nums">{l.quantity}</td>
-                      <td className="px-3 py-2 text-end tabular-nums">{colis ?? "—"}</td>
-                      <td className="px-3 py-2" title={canEditPrice ? "Double-clic : modifier la désignation" : undefined}
-                        onDoubleClick={() => canEditPrice && setRename({ i, value: l.name })}>{l.name}{low && <span className={`block text-xs ${i === sel ? "text-amber-200" : "text-amber-700"}`}>{fmt(c.stockLow, { n: String(l.available) })}</span>}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">{money(l.unitPrice)}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-end font-semibold tabular-nums">{money(lineTotal(l))}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums">{l.discount ? money(l.discount) : "—"}</td>
+                      <td className="px-3 py-2 text-end font-semibold tabular-nums" onDoubleClick={() => openCell(i, "qty")}>{cellBox(i, "qty", c.qty, l.quantity)}</td>
+                      <td className="px-3 py-2 text-end tabular-nums" onDoubleClick={() => openCell(i, "qty")}>{colis ?? "—"}</td>
+                      <td className="px-3 py-2" onDoubleClick={() => openCell(i, "name")}>{cellBox(i, "name", V.designation, l.name.trim() || <span className="italic opacity-70">{V.noName}</span>)}{low && <span className={`block text-xs ${i === sel ? "text-amber-200" : "text-amber-700"}`}>{fmt(c.stockLow, { n: String(l.available) })}</span>}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums" onDoubleClick={() => openCell(i, "price")}>{cellBox(i, "price", V.selling, money(l.unitPrice))}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-end font-semibold tabular-nums" onDoubleClick={() => openCell(i, "price")}>{money(lineTotal(l))}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums" onDoubleClick={() => openCell(i, "remise")}>{cellBox(i, "remise", V.remise, l.discount ? money(l.discount) : "—")}</td>
                     </tr>
                   );
                 })}
@@ -640,7 +689,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
             <button type="button" role="menuitem" autoFocus className={item} onClick={() => go("qty")}>Modifier la quantité</button>
             <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => go("price")}>Modifier le prix</button>
             <button type="button" role="menuitem" className={item} disabled={!canDiscount} onClick={() => go("remise")}>Remise</button>
-            <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => { setLineMenu(null); setRename({ i: lineMenu.i, value: l.name }); }}>Modifier la désignation</button>
+            <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => { setLineMenu(null); openCell(lineMenu.i, "name"); }}>Modifier la désignation</button>
             {l.productId && canEditProduct && <button type="button" role="menuitem" className={item} onClick={() => { setLineMenu(null); setSheet({ id: l.productId, name: catalog.find((x) => x.productId === l.productId)?.name ?? l.name, price: l.basePrice ?? l.unitPrice }); }}>{V.editSheet}</button>}
             <button type="button" role="menuitem" className="mt-1 flex items-center gap-2 rounded-md border-t border-slate-100 px-3 py-2 text-start text-red-700 hover:bg-red-600 hover:text-white"
               onClick={() => { const i = lineMenu.i; setLineMenu(null); setLineDel({ i, name: l.name }); }}>Supprimer la ligne</button>
@@ -721,24 +770,6 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
             {msg?.kind === "err" && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{msg.text}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn" onClick={() => { setEdit(null); setPad(""); setMsg(null); focusScan(); }}>{c.pay.cancel}</button>
-              <button type="submit" className="btn h-12 border-blue-600 bg-blue-600 px-6 font-semibold text-white hover:bg-blue-700">OK</button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {rename && lines[rename.i] && (
-        <Modal title="Désignation" onClose={() => { setRename(null); focusScan(); }} closeLabel={c.close}>
-          <form className="flex flex-col gap-3 text-slate-900" onSubmit={(e) => {
-            e.preventDefault();
-            const v = rename.value.trim();
-            if (v) setLines(lines.map((l, i) => (i === rename.i ? { ...l, name: v.slice(0, 200) } : l)));
-            setRename(null); focusScan();
-          }}>
-            <input autoFocus value={rename.value} onFocus={(e) => e.target.select()} onChange={(e) => setRename({ ...rename, value: e.target.value })}
-              maxLength={200} aria-label="Désignation" className="h-12 w-full rounded-lg border-2 border-blue-500 px-3 text-lg" />
-            <div className="flex justify-end gap-2">
-              <button type="button" className="btn" onClick={() => { setRename(null); focusScan(); }}>{c.pay.cancel}</button>
               <button type="submit" className="btn h-12 border-blue-600 bg-blue-600 px-6 font-semibold text-white hover:bg-blue-700">OK</button>
             </div>
           </form>
