@@ -32,7 +32,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       {pr.name && <p className="text-xs text-slate-500 print:hidden">🖨 {pr.name} · {paper}{pr.copies > 1 ? ` · ×${pr.copies}` : ""}</p>}
       <SaleSheet t={t} sale={sale} s={s} paper={paper} copies={pr.copies} number={number ?? ""} client={client}
         title={sale.isReturn ? T.creditNote : isBL ? T.deliveryNote : T.invoice}
-        showLogo={s.logoOnInvoice} reference={isBL ? undefined : sale.saleNumber} vat footer={s.invoiceFooter}
+        showLogo={s.logoOnInvoice} reference={isBL ? undefined : sale.saleNumber} vat={!isBL || sale.isReturn} footer={s.invoiceFooter}
         words={isBL ? undefined : <>{fmt(T.words, { doc: sale.isReturn ? "facture d'avoir" : "facture" })} <strong className="inline-block first-letter:uppercase">{amountInWords(Math.abs(sale.total))}</strong>.</>} />
     </div>
   );

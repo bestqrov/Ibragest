@@ -16,7 +16,9 @@ const SHEET: Record<SheetPaper, { cls: string; pad: string }> = {
 export function SaleSheet({ t, sale, s, paper, copies, title, number, client, showLogo, vat, words, payment, footer }: {
   t: Dict; sale: Sale; s: SettingsData; paper: SheetPaper; copies: number; title: string; number: string;
   client?: { address?: string; phone?: string; taxIds?: string; ice?: string } | null; showLogo: boolean;
-  reference?: string; vat?: boolean; words?: React.ReactNode; payment?: boolean; footer?: string;
+  reference?: string;
+  /** Détail HT / TVA / TTC : factures et devis. Un bon de livraison n'a pas de TVA, seulement le total. */
+  vat?: boolean; words?: React.ReactNode; payment?: boolean; footer?: string;
 }) {
   const T = t.ticket;
   const m = (v: number) => formatMoney(v, "fr");
@@ -89,9 +91,9 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
                   <th className={`${th} w-[3.2em] text-center`}>N°</th>
                   <th className={`${th} text-start`}>{T.designation}</th>
                   <th className={`${th} text-center`}>{T.qty}</th>
-                  <th className={`${th} whitespace-nowrap text-end`}>{T.unitPrice}</th>
+                  <th className={`${th} whitespace-nowrap text-end`}>{vat ? T.unitPrice : "P.U."}</th>
                   {anyDiscount && <th className={`${th} text-end`}>{T.discount}</th>}
-                  <th className={`${th} whitespace-nowrap text-end`}>{T.amount}</th>
+                  <th className={`${th} whitespace-nowrap text-end`}>{vat ? T.amount : "Montant"}</th>
                 </tr>
               </thead>
               <tbody>
