@@ -8,7 +8,7 @@ import { getParty } from "@/lib/parties";
 import { getPurchase } from "@/lib/purchases";
 import { getSettings } from "@/lib/settings";
 
-/** Impression A4 du bon de réception : lignes N° · Désignation · Qté · Prix HT · Total, puis HT / TVA / TTC / timbre. */
+/** Impression A4 du bon de réception : lignes N° · Désignation · Qté · Prix HT · Total, puis HT / TVA / TTC (si TVA) et timbre. */
 export default async function PrintPurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string; auto?: string }> }) {
   await requirePermission("managePurchases");
   const { id } = await params;
@@ -44,9 +44,12 @@ export default async function PrintPurchasePage({ params, searchParams }: { para
           ))}</tbody>
         </table>
         <div className="ms-auto w-72">
-          <div className={row}><span>Total HT</span><span>{m(p.totalHT)}</span></div>
-          <div className={row}><span>TVA {p.vatRate} %</span><span>{m(p.vatAmount)}</span></div>
-          <div className={row}><span>Total TTC</span><span>{m(p.totalHT + p.vatAmount)}</span></div>
+          {/* Achat sans TVA (BL fournisseur) : pas de détail HT / TVA / TTC */}
+          {p.vatRate > 0 ? <>
+            <div className={row}><span>Total HT</span><span>{m(p.totalHT)}</span></div>
+            <div className={row}><span>TVA {p.vatRate} %</span><span>{m(p.vatAmount)}</span></div>
+            <div className={row}><span>Total TTC</span><span>{m(p.totalHT + p.vatAmount)}</span></div>
+          </> : p.stamp > 0 && <div className={row}><span>Total</span><span>{m(p.totalHT)}</span></div>}
           {p.stamp > 0 && <div className={row}><span>Timbre</span><span>{m(p.stamp)}</span></div>}
           <div className="mt-1 flex justify-between bg-[#124464] px-2 py-1.5 text-[14px] font-bold text-white"><span>Net à payer</span><span>{m(p.total)}</span></div>
           <div className={row}><span>{a.method}</span><span>{(t.common.methods as Record<string, string>)[p.payMethod]}</span></div>
