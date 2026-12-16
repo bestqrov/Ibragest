@@ -225,6 +225,18 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     else { setQ(term); if (!r.results.length) setMsg({ kind: "err", text: c.noResult }); }
     focusScan();
   };
+  /**
+   * Entrée dans la recherche F7 (curseur placé là quand la recherche par défaut est « Désignation ») :
+   * un code-barres exact, celui d'une douchette, ajoute l'article au bon au lieu de seulement filtrer la liste.
+   */
+  const listEnter = async (term: string) => {
+    let r: Awaited<ReturnType<typeof searchAny>>;
+    try { r = await searchAny(term); } catch { return emptyEnter(); }
+    if (!r.exact) return emptyEnter();
+    add(r.exact, r.exactQty);
+    setQ("");
+    listRef.current?.focus();
+  };
   /** Entrée 2 fois de suite (champ code-barres vide, ou recherche F7) : ouvre la quantité de la ligne sélectionnée. */
   const emptyEnter = () => {
     const at = Date.now(), twice = at - lastEnter.current < 1000;
@@ -579,7 +591,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
             <h2 className="text-base font-semibold">{V.listF7}</h2>
           </div>
           <div className="flex gap-2">
-            <input ref={listRef} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); emptyEnter(); } }} autoFocus={defaultSearch === "name"} value={q} onChange={(e) => setQ(e.target.value)} placeholder={V.search} aria-label={V.search}
+            <input ref={listRef} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (q.trim()) void listEnter(q.trim()); else emptyEnter(); } }} autoFocus={defaultSearch === "name"} value={q} onChange={(e) => setQ(e.target.value)} placeholder={V.search} aria-label={V.search}
               className="h-9 min-w-0 flex-1 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white placeholder:text-slate-500" />
             <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label={V.byName}
               className="h-9 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:bg-white [&>option]:text-slate-900">
