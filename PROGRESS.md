@@ -18,6 +18,35 @@ Dernière mise à jour : 2026-12-12
 - Sens unique PC → Atlas : une fois installé, ne plus saisir sur le site en ligne (modifications écrasées).
 - Reconstruire le paquet avant toute installation : celui du 2026-12-11 n'a pas la correction des couleurs.
 
+## Décision du 2026-12-16
+- Le propriétaire veut **toute l'application hors ligne, de Windows 7 à Windows 11**, avec synchronisation au retour d'internet (pas seulement la caisse).
+- Conséquence : le serveur doit tourner sur le PC du magasin. Sous Windows 7 c'est impossible en direct (Next.js 15 exige Node 18+, qui ne démarre pas sous Windows 7 ; MongoDB récent non plus).
+- Piste retenue : sous Windows 7, faire tourner le serveur dans une machine virtuelle Linux (VirtualBox 6.1, dernière version qui accepte Windows 7) ; sous Windows 10 / 11, l'installation actuelle. Exige un Windows 7 **64 bits**, la virtualisation (VT-x / AMD-V) et environ 4 Go de RAM. Sinon : un petit PC séparé dans le magasin qui sert l'application au PC Windows 7 par le réseau local.
+- Aucune requête n'utilise d'opérateur MongoDB 5+ : MongoDB 4.4 (processeurs sans AVX) reste possible.
+- Étape en cours : `windows/diagnostic-pc.cmd` à lancer sur le PC du client pour connaître 32 / 64 bits, processeur et RAM.
+- PC du client (dit par le propriétaire) : bureau Core 2 Duo, 4 Go de RAM. Pas d'AVX (MongoDB 4.4 au plus) ; VT-x selon le modèle exact ; 4 Go partagés entre Windows 7, Chrome et la machine virtuelle = juste. Modèle exact du processeur et 32 / 64 bits encore à connaître. Conseil donné : un PC d'occasion sous Windows 10 avec l'installation hors ligne actuelle.
+
+### Caisse hors ligne dans Chrome (fait le 2026-12-16)
+- Sur le site en ligne, sans rien installer : si internet ne répond pas (6 à 15 s), la caisse cherche dans une copie locale (IndexedDB) des articles, clients et réglages, garde la vente sur le PC avec un numéro provisoire `HL-XXXX-0001`, imprime le ticket dans la page, puis envoie les ventes une par une au retour d'internet (`/api/offline/sale`, même clé d'idempotence = pas de doublon).
+- Envoi tolérant (`checkout(..., offline)`) : date réelle de la vente, stock négatif accepté, limite de crédit et contrôle des prix non bloquants, article supprimé = ligne libre ; la note du bon garde `Vente hors ligne HL-…` (recherche possible dans la liste des ventes).
+- Sans internet, indisponibles : bons en attente, modification d'un bon validé, menu client, création / correction d'article, facture et BL (ticket seulement).
+- `public/sw.js` garde la page `/caisse` et les fichiers du site ; autres pages sans réseau → `public/offline.html`.
+- tsc, eslint et `next build` OK. **Pas encore testé dans un navigateur** (ni coupure réelle, ni impression, ni envoi au retour).
+- Fichiers : `src/app/(app)/caisse/offline.ts`, `OfflinePanel.tsx`, `Pos.tsx`, `src/app/api/offline/*`, `src/lib/offlineTypes.ts`, `src/lib/sales.ts`, `src/middleware.ts` (API sans session = 401 JSON).
+
+### Nouvelle info du 2026-12-16
+- Le PC du client est finalement un **i5 avec 12 Go de RAM** ; le propriétaire y fait installer **Windows 10 64 bits**. Solution retenue : le mode hors ligne complet existant (MongoDB local + agent de synchro, icône sur le bureau).
+- `windows/install.ps1` rendu « standard » : refuse un Windows qui n'est pas 10 / 11 64 bits (message clair) ; détecte l'AVX du processeur (`IsProcessorFeaturePresent(39)`) et installe MongoDB 8.0.4 avec AVX, sinon **4.4.29** (version minimale du pilote mongodb 7 de l'application ; le code et l'agent de synchro n'utilisent rien de plus récent). Le choix ne se fait qu'à la première installation. Fichier réenregistré en UTF-8 avec BOM (accents lisibles dans PowerShell 5.1). Analyse du script OK et détection AVX testée sur un PC Windows 10 ; installation complète toujours jamais faite sur le PC du client.
+- `windows/build.ps1` : même paquet que `build.sh`, depuis Windows sans bash ; option `-Db` pour viser une autre base Atlas. Testé avec un faux `.env.local` : paquet complet, serveur démarré (`/offline.html` 200, `/api/offline/ping` 401 sans session, `/caisse` → connexion). Paquet de test supprimé ensuite.
+- `tools/copy-db.mjs <source> <cible> [--force]` : copie une base Atlas vers une base d'essai du même cluster (source jamais modifiée). Pas encore lancé (pas d'identifiants Atlas ici).
+- **Danger pour les essais** : l'agent rend Atlas identique au PC (resynchronisation complète = suppression sur Atlas de ce qui n'est pas sur le PC). Un essai d'installation sur un autre PC avec la vraie base effacerait les ventes faites depuis sur le site en ligne. Toujours essayer avec `-Db ibragest_test`.
+### Installation sur PC depuis le site (fait le 2026-12-16)
+- Accueil, administrateur, site en ligne, PC Windows : encadré « Installer IbraGest sur ce PC ? » (« Plus tard » mémorisé par PC). Le bouton télécharge `IbraGest-Installation.cmd` (adresse du site + jeton de 2 h, usage unique). Le .cmd demande les droits administrateur, télécharge `install.ps1` (`/api/install/script`), qui télécharge l'application en .tar.gz (`/api/install/bundle`, archive écrite à la volée par `src/lib/tarStream.ts`, extraite par le `tar.exe` de Windows), puis la configuration `.env` (`/api/install/env`, consomme le jeton et enregistre le PC).
+- **Un seul PC par magasin** (collection Atlas `_sync_installs`, ignorée par la synchro) : un autre PC est refusé (409) ; même nom de PC = réinstallation acceptée. Encadré vert « installé sur le PC X » avec « Libérer… » ; bandeau rouge pour tous sur le site en ligne : ne rien saisir.
+- Dockerfile : l'image contient maintenant `sync-agent.mjs`, `start-app.mjs`, `rs-init.mjs` et `windows/install.ps1`.
+- Vérifié : tsc, eslint, `next build` ; archive de l'application (2 884 fichiers, 40 Mo, chemins longs en PAX) extraite sans erreur par tar.exe de Windows, fichiers identiques ; routes sans jeton / sans session refusées (403 / 401). **Pas vérifié** : création et consommation du jeton avec une vraie base, le .cmd et l'installation complète, sur le site déployé.
+- Prochaines étapes : `bash windows/build.sh` (ou `windows\build.ps1`) sur le poste qui a `.env.local`, copie de `dist/IbraGest-Windows` sur le PC, `installer.cmd` en administrateur (internet requis une fois), puis essai coupure / reprise.
+
 ## En attente de décision (ne rien développer avant accord)
 - **Client sous Windows 7, coupures internet** : il utilise le site en ligne et ne peut pas vendre sans connexion. Deux options, à choisir après discussion avec lui :
   1. Passer le PC à Windows 10 (64 bits) et installer le mode hors ligne complet.

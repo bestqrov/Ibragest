@@ -3,6 +3,8 @@ import Link from "next/link";
 import { requireSession } from "@/lib/auth";
 import { dashboardData } from "@/lib/dashboard";
 import { getDict } from "@/i18n/server";
+import { InstallBanner } from "@/components/InstallBanner";
+import { activeInstall, isLocalServer } from "@/lib/installs";
 
 export default async function Dashboard() {
   const user = await requireSession();
@@ -11,6 +13,9 @@ export default async function Dashboard() {
 
   const P = user.permissions;
   const admin = user.role === "admin";
+  // Site en ligne seulement : proposer l'installation sur PC, ou montrer le PC déjà installé
+  const offerInstall = admin && !isLocalServer();
+  const installed = offerInstall ? await activeInstall().catch(() => null) : null;
   type Item = { href: string; label: string; icon: LucideIcon; bg: string; show: boolean };
   const tiles: (Item & { value: number })[] = [
     { href: "/clients", label: t.modules.clients, icon: Users, bg: "bg-gradient-to-br from-rose-500 to-red-600", value: d.counts.clients, show: P.manageClients },
@@ -33,6 +38,7 @@ export default async function Dashboard() {
   return (
     <>
       <main className="flex flex-1 flex-col p-5 lg:p-7">
+        {offerInstall && <InstallBanner active={installed} />}
         {/* Accueil façon menu principal : compteurs + grands boutons */}
         <section className="relative flex flex-1 flex-col justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-slate-100 via-blue-50 to-indigo-100 px-5 py-6 sm:px-8">
           {/* Décor : halos flous derrière le contenu */}

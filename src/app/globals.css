@@ -103,3 +103,10 @@ body { background: #f5f7fb; color: var(--color-ink); }
 
 /* Listes déroulantes : fond et texte explicites (sinon Windows/Chrome affiche une liste noire illisible) */
 select option, select optgroup { background-color: var(--color-white); color: var(--color-ink); }
+
+/* Ticket imprimé par la caisse hors ligne : seul #local-print sort sur le papier. */
+#local-print { display: none; }
+@media print {
+  body.local-printing > :not(#local-print) { display: none !important; }
+  body.local-printing > #local-print { display: block !important; }
+}

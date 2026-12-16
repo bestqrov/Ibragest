@@ -100,7 +100,12 @@ export async function favoritesPos(): Promise<PosProduct[]> {
   return (await Product.find({ isFavorite: true }, FIELDS).sort({ name: 1 }).limit(80).lean<ProductLean[]>()).map(toPos);
 }
 
-async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: string | null, session?: mongoose.ClientSession, priceTypeId?: string | null) {
+/**
+ * lenient = vente faite hors ligne, envoyée après coup : elle a déjà eu lieu au comptoir.
+ * Les contrôles de prix ont été faits par la caisse avec les données du moment ; un article supprimé
+ * entre-temps devient une ligne libre au lieu de bloquer l'envoi.
+ */
+async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: string | null, session?: mongoose.ClientSession, priceTypeId?: string | null, lenient = false) {
   if (!Array.isArray(lines) || lines.length === 0 || lines.length > 500) return { error: "empty" as const };
   for (const l of lines) {
     if ((l.productId !== "" && !Types.ObjectId.isValid(l.productId)) || !isValidQty(l.quantity) || !Number.isInteger(l.unitPrice) || l.unitPrice < 0 || l.unitPrice > 1e10)
@@ -120,24 +125,25 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
     ? await Sale.findOne({ _id: heldId, status: "held" }, "items").session(session ?? null).lean() : null;
   const items = [];
   for (const l of lines) {
-    if (!l.productId) {
-      const name = l.name!.trim(), discount = l.discount ?? 0;
+    const p = l.productId ? byId.get(l.productId) : undefined;
+    if (!l.productId || (lenient && !p)) {
+      const name = (l.name ?? "").trim().slice(0, 200) || "Article supprimé", discount = l.discount ?? 0;
       const known = heldDoc?.items.find((i) => !i.productId && i.name === name && i.unitPrice === l.unitPrice);
-      if ((!user.permissions.manageProducts && !known) || (discount > 0 && !user.permissions.giveDiscount)) return { error: "priceLocked" as const };
+      if (!lenient && ((!user.permissions.manageProducts && !known) || (discount > 0 && !user.permissions.giveDiscount))) return { error: "priceLocked" as const };
+      const cost = l.productId ? 0 : l.unitCost ?? 0;
       items.push({
         productId: null, reference: "", name, quantity: l.quantity, unitPrice: l.unitPrice, discount,
-        unitCost: known ? known.unitCost ?? 0 : l.unitCost ?? 0, lineTotal: lineTotal({ ...l, discount }),
+        unitCost: known ? known.unitCost ?? 0 : cost, lineTotal: lineTotal({ ...l, discount }),
       });
       continue;
     }
-    const p = byId.get(l.productId);
     if (!p) return { error: "productNotFound" as const };
     const discount = l.discount ?? 0;
     // Désignation modifiée sur la ligne (droit « modifier le prix »).
     const name = typeof l.name === "string" && l.name.trim() ? l.name.trim().slice(0, 200) : p.name;
-    if (name !== p.name && !user.permissions.editPrice) return { error: "priceLocked" as const };
+    if (!lenient && name !== p.name && !user.permissions.editPrice) return { error: "priceLocked" as const };
     // Prix autorisé sans permission : prix du type de tarif du client, sinon prix de vente.
-    if ((l.unitPrice !== tariffPrice(p, priceTypeId) && !user.permissions.editPrice) || (discount > 0 && !user.permissions.giveDiscount)) return { error: "priceLocked" as const };
+    if (!lenient && ((l.unitPrice !== tariffPrice(p, priceTypeId) && !user.permissions.editPrice) || (discount > 0 && !user.permissions.giveDiscount))) return { error: "priceLocked" as const };
     items.push({
       productId: p._id, reference: p.reference, name, quantity: l.quantity,
       unitPrice: l.unitPrice, discount, unitCost: p.purchasePrice ?? 0, lineTotal: lineTotal({ ...l, discount }),
@@ -228,7 +234,10 @@ export type CheckoutInput = {
 };
 export type CheckoutResult = { id: string; saleNumber: string; total: number; rendu: number; reste: number } | { error: SaleError; products?: string[] };
 
-export async function checkout(user: CurrentUser, input: CheckoutInput): Promise<CheckoutResult> {
+/** Vente faite hors ligne : date réelle de la vente et numéro provisoire imprimé sur le ticket (gardé dans la note). */
+export type OfflineSale = { date: Date; no: string };
+
+export async function checkout(user: CurrentUser, input: CheckoutInput, offline?: OfflineSale): Promise<CheckoutResult> {
   const { lines, versement, method, clientId, heldId, key } = input;
   if (!Number.isInteger(versement) || versement < 0 || versement > 1e11) return { error: "invalidPayment" };
   if (!PAY_METHODS.includes(method)) return { error: "invalidPayment" };
@@ -261,9 +270,11 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
         const r0 = o.payment?.reste ?? 0;
         if (r0 !== 0 && o.clientId) await Party.updateOne({ _id: o.clientId }, { $inc: { balance: -r0 } }, { session });
       }
-      const client = await resolveClient(clientId, session);
+      let client = await resolveClient(clientId, session);
+      // Hors ligne : client supprimé entre-temps = vente comptoir (refusée plus bas s'il reste un crédit).
+      if (client === undefined && offline) client = null;
       if (client === undefined) { result = { error: "clientNotFound" }; return; }
-      const built = await buildItems(user, lines, heldId, session, client?.priceTypeId ? String(client.priceTypeId) : null);
+      const built = await buildItems(user, lines, offline ? null : heldId, session, client?.priceTypeId ? String(client.priceTypeId) : null, Boolean(offline));
       if ("error" in built) { result = { error: built.error! }; return; }
 
       const isReturn = input.mode === "return";
@@ -282,7 +293,8 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
         rendu = Math.max(0, versement - total);
         reste = total - paid;
         if (reste > 0 && !client) { result = { error: "clientRequired" }; return; }
-        if (reste > 0 && client?.creditLimit && (client.balance ?? 0) + reste > client.creditLimit) { result = { error: "overLimit" }; return; }
+        // Hors ligne, la limite a été vérifiée par la caisse avec le solde connu : la vente est déjà faite.
+        if (!offline && reste > 0 && client?.creditLimit && (client.balance ?? 0) + reste > client.creditLimit) { result = { error: "overLimit" }; return; }
       }
 
       const saleNumber = orig ? orig.saleNumber! : await nextNumber(isReturn ? "return" : "sale", isReturn ? "R-" : "T-", session);
@@ -290,17 +302,20 @@ export async function checkout(user: CurrentUser, input: CheckoutInput): Promise
         status: "completed" as const, kind: (isReturn ? "return" : "sale") as "return" | "sale", saleNumber, items, total,
         clientId: client?._id ?? null, clientName: client?.name ?? "",
         payment: { versement: versed, paid, rendu, reste, method }, idempotencyKey: key,
+        ...(offline ? { note: `Vente hors ligne ${offline.no}` } : {}),
       };
+      const date = offline?.date ?? new Date();
       const sale = orig
         ? (await Sale.findOneAndUpdate({ _id: orig._id }, { $set: data }, { session, new: true }))!
-        : (await Sale.create([{ ...data, date: new Date(), createdBy: new Types.ObjectId(user.id), createdByName: user.fullName || user.username }], { session }))[0];
+        : (await Sale.create([{ ...data, date, createdBy: new Types.ObjectId(user.id), createdByName: user.fullName || user.username }], { session }))[0];
 
       await applyStock(
         items.flatMap((i) => i.productId ? [{
           productId: i.productId, delta: -i.quantity, type: (isReturn ? "entry" : "sale") as "entry" | "sale",
           reason: isReturn ? "Retour client" : "", saleId: sale._id, docNumber: saleNumber,
         }] : []),
-        { session, allowNegative: isReturn || settings.allowNegativeStock, userId: user.id },
+        // Hors ligne, la marchandise est déjà sortie : le stock peut passer en négatif.
+        { session, allowNegative: isReturn || settings.allowNegativeStock || Boolean(offline), userId: user.id, date },
       );
       if (reste !== 0 && client) await Party.updateOne({ _id: client._id }, { $inc: { balance: reste } }, { session });
       if (!orig && client?.loyalty && !isReturn && total > 0 && settings.loyaltyThreshold > 0 && settings.loyaltyBonus > 0) {
@@ -361,7 +376,8 @@ export async function listSales(f: { q?: string; from?: string; to?: string; sta
   const term = f.q?.trim();
   if (term) {
     const re = new RegExp(escapeRe(term), "i");
-    filter.$or = [{ saleNumber: re }, { clientName: re }, { "items.name": re }];
+    // La note contient le numéro provisoire (HL-…) des ventes faites hors ligne.
+    filter.$or = [{ saleNumber: re }, { clientName: re }, { "items.name": re }, { note: re }];
   }
   const size = 30;
   const total = await Sale.countDocuments(filter);

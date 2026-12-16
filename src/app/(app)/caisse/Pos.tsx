@@ -18,10 +18,16 @@ import {
 import { NewProduct, useUnknownTerm } from "./NewProduct";
 import { ProductSheet } from "./ProductSheet";
 import { ClientDocs, DOCS, docUrl, type DocType } from "./ClientDocs";
+import { isNetError, localCatalog, localSearch, useOffline, withTimeout, type TicketSale } from "./offline";
+import { LocalPrint, OfflineBadge } from "./OfflinePanel";
 
 type Line = PosProduct & { quantity: number; discount: number; basePrice?: number };
 type CellField = "qty" | "name" | "price" | "remise";
-type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string; doc?: DocType } | null;
+/** local = vente gardée sur ce PC (hors ligne), imprimable sans serveur. */
+type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string; doc?: DocType; local?: TicketSale } | null;
+const OFF_MSG = "Indisponible sans internet. La vente, elle, continue : validez normalement.";
+const NO_DATA = "Pas de connexion, et les articles n'ont pas encore été gardés sur ce PC : ouvrez la caisse une fois avec internet.";
+class NoData extends Error {}
 type EditSale = { id: string; saleNumber: string; versement: number; lines: Line[]; client: { id: string; name: string } | null };
 type ClientOpt = { id: string; name: string; code: string; balance: number; priceTypeId?: string | null };
 /** Prix selon le type de tarif du client (TypeTarif_Produit), sinon prix de vente. */
@@ -40,6 +46,11 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const c = t.caisse;
   const V = c.v;
   const money = (v: number) => formatMoney(v, lang);
+  // Hors ligne : recherche dans la copie locale, ventes gardées sur ce PC puis envoyées au retour d'internet
+  const off = useOffline();
+  const live = !off.offline;
+  const [printing, setPrinting] = useState<TicketSale | null>(null);
+  const donePrint = useCallback(() => setPrinting(null), []);
 
   // Panier
   const [lines, setLines] = useState<Line[]>(() => initialEdit?.lines.map((l) => ({ ...l, basePrice: l.unitPrice })) ?? []);
@@ -65,7 +76,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const [scan, setScan] = useState("");
   // Code inconnu : fenêtre de création de l'article
   const [unknown, setUnknown] = useState<{ term: string; typing: boolean } | null>(null);
-  useUnknownTerm(scan, canAddProduct && !unknown, (term) => { setScan(""); setMsg(null); setUnknown({ term, typing: true }); });
+  useUnknownTerm(scan, canAddProduct && live && !unknown, (term) => { setScan(""); setMsg(null); setUnknown({ term, typing: true }); });
   const [autoAdd, setAutoAdd] = useState(true);
   const [pad, setPad] = useState("");
   const [edit, setEdit] = useState<null | "qty" | "price" | "remise">(null);
@@ -134,14 +145,39 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   }, [openPay, unknown, sheet]);
 
   // Recharge la liste des articles quand un filtre change
+  const { offline, snap, goOffline } = off;
   useEffect(() => {
     const id = ++seq.current;
     const h = setTimeout(async () => {
-      const r = await catalogAction({ q, family, fav, sort });
-      if (id === seq.current) setCatalog(r);
+      const f = { q, family, fav, sort };
+      if (offline) { if (snap && id === seq.current) setCatalog(localCatalog(snap, f, showCost)); return; }
+      try {
+        const r = await withTimeout(catalogAction(f), 8000);
+        if (id === seq.current) setCatalog(r);
+      } catch (e) { if (isNetError(e)) goOffline(); } // l'effet repart alors avec la copie locale
     }, 250);
     return () => clearTimeout(h);
-  }, [q, family, fav, sort]);
+  }, [q, family, fav, sort, offline, snap, goOffline, showCost]);
+  /** Recherche par le serveur, ou dans la copie locale si internet ne répond pas. */
+  const searchAny = async (term: string) => {
+    if (off.offline) { if (!off.snap) throw new NoData(); return localSearch(off.snap, term, showCost); }
+    try { return await withTimeout(searchAction(term), 6000); }
+    catch (e) {
+      if (!isNetError(e)) throw e;
+      off.goOffline();
+      if (!off.snap) throw new NoData();
+      return localSearch(off.snap, term, showCost);
+    }
+  };
+  /** Action qui exige le serveur (bons en attente…) : message clair sans internet. */
+  const needNet = async (fn: () => Promise<void>) => {
+    if (off.offline) return setMsg({ kind: "err", text: OFF_MSG });
+    try { await fn(); }
+    catch (e) {
+      if (isNetError(e)) { off.goOffline(); setMsg({ kind: "err", text: OFF_MSG }); }
+      else setMsg({ kind: "err", text: t.common.serverError });
+    }
+  };
 
   const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const focusScan = () => { clearTimeout(focusTimer.current); focusTimer.current = setTimeout(() => (defaultSearch === "name" ? listRef : scanRef).current?.focus(), 0); };
@@ -179,13 +215,13 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     setScan(""); lastEnter.current = 0; wantQty.current = false;
     searching.current++;
     let r: Awaited<ReturnType<typeof searchAction>>;
-    try { r = await searchAction(term); }
-    catch { setScan(term); setMsg({ kind: "err", text: t.common.serverError }); return; }
+    try { r = await searchAny(term); }
+    catch (e) { setScan(term); setMsg({ kind: "err", text: e instanceof NoData ? NO_DATA : t.common.serverError }); return; }
     finally { searching.current--; }
     const openQty = wantQty.current;
     wantQty.current = false;
     if (r.exact && autoAdd) { add(r.exact, r.exactQty); if (openQty) { setPad(""); setEdit("qty"); return; } }
-    else if (!r.exact && !r.results.length && canAddProduct) { setMsg(null); setUnknown({ term, typing: false }); return; }
+    else if (!r.exact && !r.results.length && canAddProduct && !off.offline) { setMsg(null); setUnknown({ term, typing: false }); return; }
     else { setQ(term); if (!r.results.length) setMsg({ kind: "err", text: c.noResult }); }
     focusScan();
   };
@@ -313,40 +349,90 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     name: l.name, ...(l.productId ? {} : { unitCost: l.purchasePrice ?? 0 }),
   }));
 
-  const pause = () => start(async () => {
+  const pause = () => start(() => needNet(async () => {
     if (!lines.length || edit0) return;
-    const r = await holdAction(payload(), clientId || null, heldId);
+    const r = await withTimeout(holdAction(payload(), clientId || null, heldId), 10000);
     if ("error" in r) return setMsg({ kind: "err", text: errText(r.error!) });
     reset(); setHeld(await listHeldAction()); setMsg(null); focusScan();
-  });
-  const resume = (id: string) => start(async () => {
+  }));
+  const resume = (id: string) => start(() => needNet(async () => {
     if (edit0) return;
     if (lines.length) {
-      const r = await holdAction(payload(), clientId || null, heldId);
+      const r = await withTimeout(holdAction(payload(), clientId || null, heldId), 10000);
       if ("error" in r) return setMsg({ kind: "err", text: errText(r.error!) });
     }
-    const h = await openHeldAction(id);
+    const h = await withTimeout(openHeldAction(id), 10000);
     if (h) { setLines(h.lines); setSel(h.lines.length - 1); setHeldId(h.id); setClientId(h.client?.id ?? ""); setDoc("ticket"); setAskDoc(Boolean(h.client)); setMsg({ kind: "info", text: c.resumedHeld }); }
     setHeld(await listHeldAction()); focusScan();
-  });
-  const removeHeld = (id: string) => start(async () => setHeld(await deleteHeldAction(id)));
+  }));
+  const removeHeld = (id: string) => start(() => needNet(async () => setHeld(await withTimeout(deleteHeldAction(id), 10000))));
 
   // Montant versé : saisie du pavé numérique en priorité, sinon champ Versement, sinon le total exact.
   const versementCents = versement.trim() === "" ? total : parseMoney(versement);
   const rendu = Math.max(0, (versementCents ?? 0) - total);
   const reste = Math.max(0, total - (versementCents ?? 0));
 
+  /**
+   * Vente sans internet : mêmes calculs que le serveur (checkout), gardée sur ce PC avec un numéro provisoire HL-…,
+   * ticket imprimé tout de suite, envoi automatique au retour d'internet (même clé = pas de doublon).
+   */
+  const saveOffline = async (key: string, amount: number) => {
+    if (edit0) return setMsg({ kind: "err", text: "La modification d'un bon validé demande internet. Annulez la modification ou attendez le retour de la connexion." });
+    const sign = isReturn ? -1 : 1;
+    const items = lines.map((l) => ({ reference: l.reference, name: l.name, quantity: sign * l.quantity, unitPrice: l.unitPrice, discount: l.discount, lineTotal: sign * lineTotal(l) }));
+    const tot = items.reduce((s, i) => s + i.lineTotal, 0);
+    const cl = clientId ? clients.find((x) => x.id === clientId) : undefined;
+    let versed = 0, paid: number, rendu = 0, rest: number;
+    if (isReturn) { paid = cl ? 0 : tot; rest = cl ? tot : 0; }
+    else {
+      versed = amount; paid = Math.min(amount, tot); rendu = Math.max(0, amount - tot); rest = tot - paid;
+      if (rest > 0 && !cl) return setMsg({ kind: "err", text: errText("clientRequired") });
+      // Limite de crédit : solde connu à la dernière connexion + ventes à crédit déjà gardées sur ce PC
+      const sc = off.snap?.clients.find((x) => x.id === clientId);
+      const pend = off.queue.filter((x) => x.body.clientId === clientId).reduce((s, x) => s + x.ticket.payment.reste, 0);
+      if (rest > 0 && sc?.creditLimit && sc.balance + pend + rest > sc.creditLimit) return setMsg({ kind: "err", text: errText("overLimit") });
+    }
+    let saved: Awaited<ReturnType<typeof off.saveSale>>;
+    try {
+      saved = await off.saveSale(
+        { key, lines: payload(), versement: isReturn ? 0 : amount, clientId: clientId || null, mode: isReturn ? "return" : "sale" },
+        { status: "completed", isReturn, clientId: clientId || null, clientName: cl?.name ?? "", by: userName, items, total: tot, payment: { versement: versed, paid, rendu, reste: rest, method: "cash" } },
+      );
+    } catch {
+      return setMsg({ kind: "err", text: "Impossible de garder la vente sur ce PC (stockage du navigateur indisponible). La vente n'est pas enregistrée." });
+    }
+    setPay(null); reset();
+    const n = saved.body.no;
+    setMsg({ kind: "ok", local: saved.ticket, text: `${n} ✓ gardée sur ce PC, envoi au retour d'internet${isReturn ? "" : ` · ${c.pay.rendu} : ${money(rendu)}`}${doc !== "ticket" ? " · Facture / BL : à faire après le retour d'internet" : ""}` });
+    if ((autoPrint || doc !== "ticket") && off.snap) setPrinting(saved.ticket);
+    focusScan();
+  };
+
   const doCheckout = (key: string, amount: number) => {
+    if (off.offline) return start(() => saveOffline(key, amount));
     // Facture ou BL demandé : toujours ouvert. Ticket : selon le réglage d'impression automatique.
     const win = autoPrint || doc !== "ticket" ? window.open("", "_blank") : null;
     start(async () => {
-      const r = await checkoutAction({ lines: payload(), versement: isReturn ? 0 : amount, clientId: clientId || null, heldId, key, mode: isReturn ? "return" : "sale", editId: edit0?.id ?? null });
+      let r: Awaited<ReturnType<typeof checkoutAction>>;
+      try {
+        r = await withTimeout(checkoutAction({ lines: payload(), versement: isReturn ? 0 : amount, clientId: clientId || null, heldId, key, mode: isReturn ? "return" : "sale", editId: edit0?.id ?? null }), 15000);
+      } catch (e) {
+        win?.close();
+        if (!isNetError(e)) { setMsg({ kind: "err", text: t.common.serverError }); return; }
+        // Coupure pendant la validation : la vente est gardée sur ce PC avec la même clé.
+        // Si le serveur l'avait déjà reçue, l'envoi ne crée pas de doublon.
+        off.goOffline();
+        await saveOffline(key, amount);
+        return;
+      }
       if ("error" in r) { win?.close(); setMsg({ kind: "err", text: errText(r.error, "products" in r ? r.products : undefined) }); return; }
       if (win) { const u = docUrl(doc, r.id); win.location.href = `${u}${u.includes("?") ? "&" : "?"}auto=1`; }
       setPay(null); reset();
       setMsg({ kind: "ok", text: edit0 ? `${r.saleNumber} ✓ (modifié)` : r.saleNumber.startsWith("R-") ? fmt(V.doneReturn, { n: r.saleNumber }) : fmt(c.done, { n: r.saleNumber, r: money(r.rendu) }), ticketId: r.id, doc });
-      setHeld(await listHeldAction());
-      setCatalog(await catalogAction({ q, family, fav, sort }));
+      try {
+        setHeld(await listHeldAction());
+        setCatalog(await catalogAction({ q, family, fav, sort }));
+      } catch { /* liste rafraîchie plus tard */ }
       focusScan();
     });
   };
@@ -393,7 +479,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
       if (cart.length) { const keep = clientId; reset(); changeClient(keep); setMsg({ kind: "info", text: "Articles envoyés vers la facture." }); }
     } },
     { label: "Liste des factures", on: canSales, needClient: true, run: () => window.open(`/factures?client=${clientId}`, "_blank") },
-  ];
+  ].map((x) => ({ ...x, on: x.on && live })); // tout le menu client passe par le serveur
   const clock = now ? now.toLocaleTimeString(lang === "ar" ? "ar-MA" : "fr-MA", { numberingSystem: "latn" }) : "";
   const dateStr = now ? now.toLocaleDateString(lang === "ar" ? "ar-MA" : "fr-MA", { numberingSystem: "latn" }) : "";
 
@@ -420,6 +506,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         <div className="ms-auto flex flex-col items-end gap-2">
           <div className="flex items-center gap-3">
             {/* Document retenu pour ce client : imprimé à la validation */}
+            <OfflineBadge off={off} lang={lang} onPrint={(s) => (off.snap ? setPrinting(s) : setMsg({ kind: "err", text: NO_DATA }))} />
             {client && doc !== "ticket" && !isReturn && <span role="status" className="max-w-80 truncate rounded-md bg-blue-600 px-3 py-1 text-base font-bold">{V.docs[doc]} — {client.name}</span>}
             <span className="font-mono text-lg font-semibold tabular-nums" dir="ltr">{clock}</span>
             <span className={`rounded-md px-5 py-1 text-lg font-bold italic shadow ${isReturn ? "bg-gradient-to-b from-amber-400 to-orange-600" : "bg-gradient-to-b from-rose-500 to-red-600"}`}>{isReturn ? V.retour : V.vente}</span>
@@ -521,7 +608,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
                 {catalog.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-slate-500">{c.noResult}</td></tr>}
                 {catalog.map((p) => (
                   <tr key={p.productId} onClick={() => { add(p); focusScan(); }}
-                    onContextMenu={(e) => { if (!canEditProduct && !canEditStock) return; e.preventDefault(); setCtx({ p, x: e.clientX, y: e.clientY }); }} className="cursor-pointer border-b border-slate-200 hover:bg-blue-100">
+                    onContextMenu={(e) => { if (!live || (!canEditProduct && !canEditStock)) return; e.preventDefault(); setCtx({ p, x: e.clientX, y: e.clientY }); }} className="cursor-pointer border-b border-slate-200 hover:bg-blue-100">
                     <td className="px-2 py-1.5">{p.name}</td>
                     <td className={`px-2 py-1.5 text-end tabular-nums ${p.stockTracked && p.available <= 0 ? "text-red-600" : ""}`}>{p.stockTracked ? p.available : "—"}</td>
                     {showCost && <td className="whitespace-nowrap px-2 py-1.5 text-end tabular-nums text-slate-500">{money(p.purchasePrice ?? 0)}</td>}
@@ -548,7 +635,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
           <Link href="/ventes/liste" target="_blank" title={V.salesList} aria-label={V.salesList} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><List className="size-9" aria-hidden /></Link>
           <Link href={clientId ? `/clients/${clientId}` : "/clients"} target="_blank" title={V.clientCard} aria-label={V.clientCard} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Contact className="size-9" aria-hidden /></Link>
           <button type="button" onClick={() => setSel((s) => Math.max(0, s - 1))} disabled={!lines.length} aria-label={c.up} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsLeft className="size-10 rtl:rotate-180" aria-hidden /></button>
-          <button type="button" onClick={pause} disabled={!lines.length || pending || isReturn} aria-label={c.pause} title={c.pause} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Pause className="size-10" fill="currentColor" aria-hidden /></button>
+          <button type="button" onClick={pause} disabled={!lines.length || pending || isReturn || !live} aria-label={c.pause} title={live ? c.pause : OFF_MSG} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Pause className="size-10" fill="currentColor" aria-hidden /></button>
           <button type="button" onClick={() => setSel((s) => Math.min(lines.length - 1, s + 1))} disabled={!lines.length} aria-label={c.down} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsRight className="size-10 rtl:rotate-180" aria-hidden /></button>
           <button type="button" onClick={() => { if (sel >= 0 && lines[sel]) setLineDel({ i: sel, name: lines[sel].name }); }} disabled={sel < 0} aria-label={c.del} title={c.del} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Trash2 className="size-8" aria-hidden /></button>
           <button type="button" onClick={() => applyDiscount()} disabled={!canDiscount || sel < 0} title={V.remiseHint} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-sm font-bold ${PAD}`}>{V.remise}</button>
@@ -633,11 +720,11 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
               <ul className="flex max-h-20 flex-wrap gap-2 overflow-y-auto">
                 {held.map((h) => (
                   <li key={h.id} className={`flex items-center gap-1 rounded-lg ps-3 ${h.id === heldId ? "bg-blue-600" : "bg-white/10"}`}>
-                    <button type="button" onClick={() => resume(h.id)} disabled={pending || h.id === heldId} className="py-1.5 text-start text-xs">
+                    <button type="button" onClick={() => resume(h.id)} disabled={pending || !live || h.id === heldId} title={live ? undefined : OFF_MSG} className="py-1.5 text-start text-xs disabled:opacity-60">
                       <span className="block font-semibold tabular-nums">{money(h.total)}</span>
                       <span className="text-slate-300">{h.clientName || new Date(h.date).toLocaleTimeString(lang === "ar" ? "ar-MA" : "fr-MA", { hour: "2-digit", minute: "2-digit", numberingSystem: "latn" })}</span>
                     </button>
-                    <button type="button" onClick={() => removeHeld(h.id)} disabled={pending || h.id === heldId} aria-label={c.deleteHeld}
+                    <button type="button" onClick={() => removeHeld(h.id)} disabled={pending || !live || h.id === heldId} aria-label={c.deleteHeld}
                       className="grid size-8 place-items-center rounded-md text-slate-300 hover:text-red-400"><Trash2 className="size-4" aria-hidden /></button>
                   </li>
                 ))}
@@ -655,7 +742,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
               {msg && (
                 <p role={msg.kind === "err" ? "alert" : "status"}
                   className={`max-w-md rounded-lg px-3 py-2 text-sm ${msg.kind === "err" ? "bg-red-500/15 text-red-300" : msg.kind === "ok" ? "bg-green-500/15 text-green-300" : "bg-white/10 text-slate-200"}`}>
-                  {msg.text}{msg.ticketId && <> · <a href={`/ticket/${msg.ticketId}`} target="_blank" className="font-semibold underline">{c.printTicket}</a>
+                  {msg.text}{msg.local && off.snap && <> · <button type="button" onClick={() => setPrinting(msg.local!)} className="font-semibold underline">{c.printTicket}</button></>}
+                  {msg.ticketId && <> · <a href={`/ticket/${msg.ticketId}`} target="_blank" className="font-semibold underline">{c.printTicket}</a>
                     {msg.doc && msg.doc !== "ticket" && <> · <a href={docUrl(msg.doc, msg.ticketId)} target="_blank" className="font-semibold underline">{V.docs[msg.doc]}</a></>}</>}
                 </p>
               )}
@@ -674,6 +762,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         </section>
       </div>
 
+      {printing && off.snap && <LocalPrint t={t} sale={printing} snap={off.snap} onDone={donePrint} />}
+
       {showDocs && client && <ClientDocs key={client.id} t={t} lang={lang} client={client} initialDoc={doc} onClose={closeDocs} />}
 
       {lineMenu && lines[lineMenu.i] && (() => {
@@ -690,7 +780,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
             <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => go("price")}>Modifier le prix</button>
             <button type="button" role="menuitem" className={item} disabled={!canDiscount} onClick={() => go("remise")}>Remise</button>
             <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => { setLineMenu(null); openCell(lineMenu.i, "name"); }}>Modifier la désignation</button>
-            {l.productId && canEditProduct && <button type="button" role="menuitem" className={item} onClick={() => { setLineMenu(null); setSheet({ id: l.productId, name: catalog.find((x) => x.productId === l.productId)?.name ?? l.name, price: l.basePrice ?? l.unitPrice }); }}>{V.editSheet}</button>}
+            {l.productId && canEditProduct && live && <button type="button" role="menuitem" className={item} onClick={() => { setLineMenu(null); setSheet({ id: l.productId, name: catalog.find((x) => x.productId === l.productId)?.name ?? l.name, price: l.basePrice ?? l.unitPrice }); }}>{V.editSheet}</button>}
             <button type="button" role="menuitem" className="mt-1 flex items-center gap-2 rounded-md border-t border-slate-100 px-3 py-2 text-start text-red-700 hover:bg-red-600 hover:text-white"
               onClick={() => { const i = lineMenu.i; setLineMenu(null); setLineDel({ i, name: l.name }); }}>Supprimer la ligne</button>
           </div>
