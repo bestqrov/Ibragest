@@ -1,6 +1,25 @@
 # IbraGest — avancement (comparé à DOCUMENTATION.md de Gesfots)
 
-Dernière mise à jour : 2026-12-12
+Dernière mise à jour : 2026-12-19
+
+## Fait du 2026-12-13 au 2026-12-19
+### Achats
+- **Scan facture / BL fournisseur** (`/achats/scan`) : lecture gratuite dans le navigateur (PP-OCRv6, fichiers dans `public/scan/`), photo ou PDF ; bouton « Lecture IA » payant avec boîte de dialogue du coût, l'administrateur confirme avant de créer le bon de réception. Supprimer un achat remet son scan « en attente ».
+- **Clé API Anthropic dans Paramètres › Intelligence artificielle** : enregistrée chiffrée (AES-256-GCM, collection `app_secrets`, hors sauvegardes), testée à l'enregistrement, message détaillé si refusée. Le client n'a pas besoin de Coolify.
+- Bon de réception imprimé : pas de HT / TVA / TTC quand la TVA est à 0.
+
+### Ventes et caisse
+- BL client sans HT / TVA / TTC.
+- Double-clic sur une case du bon (Qté, désignation, prix, remise) : modification sur place ; « Sans désignation » si le nom est vide.
+- Code-barres inconnu : la fenêtre « nouvel article » s'ouvre seule dès qu'aucun article ne **commence** par le texte tapé (nom, référence ou code-barres). Avant, « contient » : la fenêtre ne s'ouvrait jamais avec 6409 articles. Une lettre qui commence un article existant (ex. C) attend la 2e / 3e lettre.
+- **Champ N°** : pavé tactile comme Gesfots (touches jaunes, CE, retour arrière, ✓ / ✗, clavier du PC accepté). « 18 » retrouve T-000018, sinon G-…18 (ventes reprises de Gesfots). Le bon s'ouvre dans la caisse comme « Modifier en caisse » (droit « annuler les ventes »), confirmation si un bon est en cours.
+- **Impression** : après validation, toujours la page d'aperçu (80 / 58 / 50 mm, A5, A4) puis bouton Imprimer ; plus de fenêtre d'impression automatique (caisse, achat comptoir, nouvelle facture). Le réglage « Aperçu » ne joue plus que sur les ventes faites hors ligne.
+
+### Hors ligne (service worker, ajouté le 2026-12-16)
+- La page « Pas de connexion internet » apparaissait au démarrage du PC alors qu'internet marchait : délai de 6 s trop court. Pages autres que la caisse : attente jusqu'à 30 s ; la page hors ligne réessaie seule toutes les 5 s et s'ouvre au retour du site ; boutons alignés.
+
+### Non testé
+Pas de vraie vente / impression dans l'application complète, pas d'essai sur le PC Windows 7 du client, pas de lecture IA avec une clé valide ni de vraies factures fournisseur (10 à 15 exemples utiles).
 
 ## Fait le 2026-12-12
 ### Couleurs sous Windows 7 (en ligne)
