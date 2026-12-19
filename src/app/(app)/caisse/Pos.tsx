@@ -13,10 +13,11 @@ import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import { grossTotal, isValidQty, lineTotal, saleTotal } from "@/lib/saleCalc";
 import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
-  catalogAction, checkoutAction, quickEditAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, searchAction,
+  catalogAction, checkoutAction, quickEditAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, openSaleByNumberAction, searchAction,
 } from "./actions";
 import { NewProduct, useUnknownTerm } from "./NewProduct";
 import { ProductSheet } from "./ProductSheet";
+import { NumberPad } from "./NumberPad";
 import { ClientDocs, DOCS, docUrl, type DocType } from "./ClientDocs";
 import { isNetError, localCatalog, localSearch, useOffline, withTimeout, type TicketSale } from "./offline";
 import { LocalPrint, OfflineBadge } from "./OfflinePanel";
@@ -114,6 +115,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const [isReturn, setIsReturn] = useState(false);
   const [pay, setPay] = useState<{ key: string } | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
+  /** Pavé « N° » : recherche d'un bon validé ; replace = bon trouvé, en attente de confirmation (le bon en cours serait perdu). */
+  const [numPad, setNumPad] = useState<{ busy?: boolean; error?: string } | null>(null);
+  const [replace, setReplace] = useState<EditSale | null>(null);
   const [now, setNow] = useState<Date | null>(null);
   const [pending, start] = useTransition();
   const scanRef = useRef<HTMLInputElement>(null);
@@ -136,13 +140,13 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const openPay = useCallback(() => { if (lines.length) setPay({ key: crypto.randomUUID() }); }, [lines.length]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (unknown || sheet) { if (e.key === "F7" || e.key === "F9") e.preventDefault(); return; }
+      if (unknown || sheet || numPad || replace) { if (e.key === "F7" || e.key === "F9") e.preventDefault(); return; }
       if (e.key === "F7") { e.preventDefault(); listRef.current?.focus(); }
       if (e.key === "F9") { e.preventDefault(); openPay(); }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [openPay, unknown, sheet]);
+  }, [openPay, unknown, sheet, numPad, replace]);
 
   // Recharge la liste des articles quand un filtre change
   const { offline, snap, goOffline } = off;
@@ -377,6 +381,27 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     if (h) { setLines(h.lines); setSel(h.lines.length - 1); setHeldId(h.id); setClientId(h.client?.id ?? ""); setDoc("ticket"); setAskDoc(Boolean(h.client)); setMsg({ kind: "info", text: c.resumedHeld }); }
     setHeld(await listHeldAction()); focusScan();
   }));
+  /** Bon validé chargé dans la caisse pour le voir ou le modifier (même chemin que « Modifier en caisse »). */
+  const loadSale = (d: EditSale) => {
+    reset();
+    const ls = d.lines.map((l) => ({ ...l, basePrice: l.unitPrice }));
+    setLines(ls); setSel(ls.length - 1); setEdit0({ id: d.id, saleNumber: d.saleNumber }); setClientId(d.client?.id ?? "");
+    setVersement(centsToInput(d.versement)); setReplace(null); setNumPad(null); setMsg(null); focusScan();
+  };
+  const findSale = (num: string) => {
+    if (off.offline) return setNumPad({ error: "La recherche d'un bon demande internet." });
+    setNumPad({ busy: true });
+    start(async () => {
+      try {
+        const r = await withTimeout(openSaleByNumberAction(num), 10000);
+        if ("error" in r) return setNumPad({ error: r.error === "forbidden" ? "Vous n'avez pas le droit de modifier les ventes." : `Aucun bon validé portant le N° ${num}.` });
+        if (lines.length && edit0?.id !== r.id) { setNumPad(null); setReplace(r); } else loadSale(r);
+      } catch (e) {
+        if (isNetError(e)) off.goOffline();
+        setNumPad({ error: isNetError(e) ? "La recherche d'un bon demande internet." : t.common.serverError });
+      }
+    });
+  };
   const removeHeld = (id: string) => start(() => needNet(async () => setHeld(await withTimeout(deleteHeldAction(id), 10000))));
 
   // Montant versé : saisie du pavé numérique en priorité, sinon champ Versement, sinon le total exact.
@@ -505,10 +530,10 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
               <LogOut className="size-4 rotate-180 rtl:rotate-0" aria-hidden />{V.back}
             </Link>
             <span dir="ltr">{dateStr}</span>
-            <form action="/ventes/liste" target="_blank" className="flex items-center gap-1">
-              <input name="q" placeholder={V.number} aria-label={V.searchSale} className="h-7 w-28 rounded-md border border-white/10 bg-white/5 px-2 text-xs text-white placeholder:text-slate-500" />
-              <button aria-label={V.searchSale} className="grid size-7 place-items-center rounded-md hover:bg-white/10"><Search className="size-4" aria-hidden /></button>
-            </form>
+            <button type="button" onClick={() => setNumPad({})} aria-label={V.searchSale} title={V.searchSale}
+              className="flex h-7 w-36 items-center gap-1 rounded-md border border-white/10 bg-white/5 px-2 text-xs text-slate-500 hover:bg-white/10">
+              <span className="flex-1 text-start">{V.number}</span><Search className="size-4 text-slate-300" aria-hidden />
+            </button>
           </div>
           <div className="flex items-baseline gap-4">
             <span className="text-2xl font-bold text-slate-300 sm:text-3xl xl:text-4xl">{V.total} :</span>
@@ -907,6 +932,10 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
           }} />
       )}
 
+      {numPad && <NumberPad title={V.searchSale} busy={numPad.busy} error={numPad.error} onSubmit={findSale} onClose={() => { setNumPad(null); focusScan(); }} />}
+      {replace && <AppDialog tone="info" title={`Ouvrir le bon ${replace.saleNumber} ?`} confirmLabel="Ouvrir"
+        message="Le bon en cours dans la caisse sera vidé. Mettez-le en attente d'abord pour le garder."
+        onConfirm={() => loadSale(replace)} onClose={() => { setReplace(null); focusScan(); }} />}
       {delAsk && (delAsk.err
         ? <AppDialog title="Suppression impossible" message={delAsk.err} onClose={() => { setDelAsk(null); focusScan(); }} />
         : <AppDialog title="Supprimer le client" busy={delBusy} confirmLabel="Supprimer"

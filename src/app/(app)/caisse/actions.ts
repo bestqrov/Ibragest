@@ -45,6 +45,14 @@ export async function openSaleAction(id: string) {
   if (!u.permissions.cancelSales) return null;
   return sales.openSaleForEdit(String(id), can(u, "viewPurchasePrices"));
 }
+/** Pavé « N° » de la caisse : bon retrouvé par son numéro et chargé dans la caisse. */
+export async function openSaleByNumberAction(q: string) {
+  const u = await requireSession();
+  if (!u.permissions.cancelSales) return { error: "forbidden" as const };
+  const id = await sales.findSaleIdByNumber(String(q));
+  const d = id ? await sales.openSaleForEdit(id, can(u, "viewPurchasePrices")) : null;
+  return d ?? { error: "notFound" as const };
+}
 export async function deleteHeldAction(id: string) {
   await requireSession();
   await sales.deleteHeld(String(id));

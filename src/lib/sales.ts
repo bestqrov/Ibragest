@@ -196,6 +196,24 @@ export async function openHeld(id: string, withCost: boolean) {
   return { id, ...(await toCartLines(d, withCost)) };
 }
 
+/**
+ * Bon validé retrouvé par son numéro, comme tapé au pavé de la caisse : « T-000018 » ou seulement « 18 ».
+ * Chiffres seuls : le bon de la caisse (T-) d'abord, sinon celui repris de Gesfots (G-).
+ */
+export async function findSaleIdByNumber(q: string): Promise<string | null> {
+  const term = q.trim().slice(0, 30);
+  if (!term) return null;
+  await connectDB();
+  const base = { status: "completed" as const, kind: "sale" as const };
+  const exact = await Sale.findOne({ ...base, saleNumber: new RegExp(`^${escapeRe(term)}$`, "i") }, { _id: 1 }).lean();
+  if (exact) return String(exact._id);
+  if (!/^\d+$/.test(term)) return null;
+  const n = term.replace(/^0+/, "") || "0";
+  const found = await Sale.find({ ...base, saleNumber: new RegExp(`^[A-Za-z]*-?0*${n}$`) }, { saleNumber: 1 }).limit(10).lean();
+  const best = found.find((d) => d.saleNumber?.startsWith("T-")) ?? found.find((d) => d.saleNumber?.startsWith("G-")) ?? found[0];
+  return best ? String(best._id) : null;
+}
+
 /** Charge un bon validé (vente) dans la caisse pour le modifier. */
 export async function openSaleForEdit(id: string, withCost: boolean) {
   if (!Types.ObjectId.isValid(id)) return null;
