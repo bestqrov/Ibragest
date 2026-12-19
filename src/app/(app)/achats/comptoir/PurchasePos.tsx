@@ -88,7 +88,7 @@ export function PurchasePos({ t, lang, suppliers, families, canAddProduct, showC
         lines: lines.map((l) => ({ productId: l.p.productId, quantity: l.qty, unitCost: l.cost, newSellingPrice: null })),
       });
       if ("error" in res) { win?.close(); return setMsg({ ok: false, text: (a.err as Record<string, string>)[res.error] ?? t.common.serverError }); }
-      if (win) win.location.href = `/achats/${res.id}/print?type=${docType}&auto=1`;
+      if (win) win.location.href = `/achats/${res.id}/print?type=${docType}`;
       setMsg({ ok: true, text: `${isReturn ? P.returned : P.saved} ${res.number}`, id: res.id });
       reset();
     });

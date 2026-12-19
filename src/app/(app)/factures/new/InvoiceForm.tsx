@@ -83,7 +83,7 @@ export function InvoiceForm({ t, lang, clients, initialClient, initialBons, toda
     start(async () => {
       const r = await createInvoiceAction({ clientId: freeMode ? "" : clientId, free: freeMode ? free : undefined, date, note, saleIds: freeMode ? [] : [...picked], lines: lines as NonNullable<(typeof lines)[number]>[] });
       if ("error" in r) return setErr(ERR[r.error] ?? ERR.server);
-      window.open(`/imprimer-facture/${r.id}?auto=1`, "_blank");
+      window.open(`/imprimer-facture/${r.id}`, "_blank");
       router.push(freeMode ? "/factures" : `/factures?client=${clientId}`);
     });
   };
