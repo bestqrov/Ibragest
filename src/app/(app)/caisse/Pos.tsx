@@ -447,8 +447,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
 
   const doCheckout = (key: string, amount: number) => {
     if (off.offline) return start(() => saveOffline(key, amount));
-    // Facture ou BL demandé : toujours ouvert. Ticket : selon le réglage d'impression automatique.
-    const win = autoPrint || doc !== "ticket" ? window.open("", "_blank") : null;
+    // Document de la vente ouvert dans un onglet. Paramètres › Impression : « Aperçu » coché = page du ticket
+    // (choix 80 / 58 / 50 mm, A5, A4 et bouton Imprimer) ; décoché = fenêtre d'impression tout de suite.
+    const win = window.open("", "_blank");
     start(async () => {
       let r: Awaited<ReturnType<typeof checkoutAction>>;
       try {
@@ -463,7 +464,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         return;
       }
       if ("error" in r) { win?.close(); setMsg({ kind: "err", text: errText(r.error, "products" in r ? r.products : undefined) }); return; }
-      if (win) { const u = docUrl(doc, r.id); win.location.href = `${u}${u.includes("?") ? "&" : "?"}auto=1`; }
+      if (win) { const u = docUrl(doc, r.id); win.location.href = autoPrint ? `${u}${u.includes("?") ? "&" : "?"}auto=1` : u; }
       setPay(null); reset();
       setMsg({ kind: "ok", text: edit0 ? `${r.saleNumber} ✓ (modifié)` : r.saleNumber.startsWith("R-") ? fmt(V.doneReturn, { n: r.saleNumber }) : fmt(c.done, { n: r.saleNumber, r: money(r.rendu) }), ticketId: r.id, doc });
       try {
