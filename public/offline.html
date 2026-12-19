@@ -9,8 +9,9 @@
   main { max-width: 460px; padding: 32px 24px; text-align: center; }
   h1 { font-size: 26px; margin: 0 0 12px; color: #fff; }
   p { margin: 0 0 22px; color: #cbd5e1; }
+  #wait { margin: 18px 0 0; font-size: 14px; color: #94a3b8; }
   .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #ef4444; margin-inline-end: 8px; }
-  a, button { display: inline-block; min-height: 48px; padding: 12px 22px; border-radius: 10px; font-size: 17px; font-weight: bold; text-decoration: none; cursor: pointer; border: 0; }
+  a, button { display: inline-block; min-height: 48px; padding: 12px 22px; border-radius: 10px; font-size: 17px; font-weight: bold; text-decoration: none; cursor: pointer; border: 0; vertical-align: middle; line-height: 24px; box-sizing: border-box; }
   a { background: #16a34a; color: #fff; }
   button { background: #334155; color: #fff; margin-inline-start: 8px; }
 </style>
@@ -21,6 +22,13 @@
   <p>Cette page a besoin d'internet. La caisse, elle, fonctionne sans connexion : les ventes sont gardées sur ce PC et envoyées dès le retour d'internet.</p>
   <a href="/caisse">Ouvrir la caisse</a>
   <button type="button" onclick="location.reload()">Réessayer</button>
+  <p id="wait">Nouvel essai automatique toutes les 5 secondes…</p>
 </main>
+<script>
+  // Dès que le site répond de nouveau (démarrage du PC, retour d'internet), la page demandée s'ouvre seule.
+  setInterval(function () {
+    fetch("/api/offline/ping", { cache: "no-store" }).then(function () { location.reload(); }).catch(function () {});
+  }, 5000);
+</script>
 </body>
 </html>

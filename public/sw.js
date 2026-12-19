@@ -5,7 +5,11 @@
 // Les données (articles, clients, ventes en attente) sont dans IndexedDB, gérées par la page caisse.
 const STATIC = "ibg-static";
 const PAGES = "ibg-pages";
+// Caisse : copie servie vite quand internet est coupé (le réseau local peut garder la requête bloquée).
+// Autres pages : attente plus longue, la page « Hors ligne » n'apporte rien de plus ; au démarrage du PC
+// ou d'un serveur endormi, la première page peut mettre plus de 6 s sans que la connexion manque.
 const TIMEOUT = 6000;
+const TIMEOUT_PAGE = 30000;
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(PAGES).then((c) => c.add(new Request("/offline.html", { cache: "reload" }))).catch(() => {}));
@@ -68,7 +72,7 @@ async function page(e, u) {
   });
   e.waitUntil(net.catch(() => {}));
   // Internet coupé mais réseau local présent : la requête peut rester bloquée longtemps, d'où le délai.
-  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), TIMEOUT));
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), isCaisse(u) ? TIMEOUT : TIMEOUT_PAGE));
   try {
     return await Promise.race([net, timeout]);
   } catch {
