@@ -45,6 +45,15 @@ export async function openSaleAction(id: string) {
   if (!u.permissions.cancelSales) return null;
   return sales.openSaleForEdit(String(id), can(u, "viewPurchasePrices"));
 }
+/** Boutons « / » : bon validé précédent / suivant chargé dans la caisse ; end = plus de bon dans ce sens. */
+export async function neighborSaleAction(currentId: string | null, dir: "prev" | "next") {
+  const u = await requireSession();
+  if (!u.permissions.cancelSales) return { error: "forbidden" as const };
+  const id = await sales.neighborSaleId(currentId ? String(currentId) : null, dir === "next" ? "next" : "prev");
+  const d = id ? await sales.openSaleForEdit(id, can(u, "viewPurchasePrices")) : null;
+  return d ?? { error: "end" as const };
+}
+
 /** Pavé « N° » de la caisse : bon retrouvé par son numéro et chargé dans la caisse. */
 export async function openSaleByNumberAction(q: string) {
   const u = await requireSession();

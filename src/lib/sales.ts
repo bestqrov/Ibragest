@@ -214,6 +214,23 @@ export async function findSaleIdByNumber(q: string): Promise<string | null> {
   return best ? String(best._id) : null;
 }
 
+/**
+ * Boutons « et » de la caisse : bon validé avant / après celui affiché (dans l'ordre de validation).
+ * Sans bon affiché, « prev » donne le dernier bon passé. null = plus rien dans ce sens.
+ */
+export async function neighborSaleId(currentId: string | null, dir: "prev" | "next"): Promise<string | null> {
+  await connectDB();
+  const base = { status: "completed" as const, kind: "sale" as const };
+  const cur = currentId && Types.ObjectId.isValid(currentId) ? await Sale.findById(currentId, { date: 1 }).lean() : null;
+  if (!cur && dir === "next") return null;
+  const filter = !cur ? base : dir === "prev"
+    ? { ...base, $or: [{ date: { $lt: cur.date } }, { date: cur.date, _id: { $lt: cur._id } }] }
+    : { ...base, $or: [{ date: { $gt: cur.date } }, { date: cur.date, _id: { $gt: cur._id } }] };
+  const s = dir === "prev" ? -1 : 1;
+  const d = await Sale.findOne(filter, { _id: 1 }).sort({ date: s, _id: s }).lean();
+  return d ? String(d._id) : null;
+}
+
 /** Charge un bon validé (vente) dans la caisse pour le modifier. */
 export async function openSaleForEdit(id: string, withCost: boolean) {
   if (!Types.ObjectId.isValid(id)) return null;

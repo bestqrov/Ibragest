@@ -13,7 +13,7 @@ import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import { grossTotal, isValidQty, lineTotal, saleTotal } from "@/lib/saleCalc";
 import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
-  catalogAction, checkoutAction, quickEditAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, openSaleByNumberAction, searchAction,
+  catalogAction, checkoutAction, quickEditAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, openSaleByNumberAction, neighborSaleAction, searchAction,
 } from "./actions";
 import { NewProduct, useUnknownTerm } from "./NewProduct";
 import { ProductSheet } from "./ProductSheet";
@@ -405,6 +405,16 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
       }
     });
   };
+  /** « = bon passé avant celui affiché (sinon le dernier), » = bon suivant ; après le dernier, caisse vide. */
+  const browse = (dir: "prev" | "next") => start(() => needNet(async () => {
+    const r = await withTimeout(neighborSaleAction(edit0?.id ?? null, dir), 10000);
+    if ("error" in r) {
+      if (r.error === "forbidden") return setMsg({ kind: "err", text: "Vous n'avez pas le droit d'ouvrir les ventes validées." });
+      if (dir === "next" && edit0) { reset(); setMsg({ kind: "info", text: "Dernier bon atteint : nouveau bon." }); return focusScan(); }
+      return setMsg({ kind: "info", text: dir === "prev" ? "Aucun bon plus ancien." : "Aucun bon plus récent." });
+    }
+    if (lines.length && !edit0) setReplace(r); else loadSale(r);
+  }));
   const removeHeld = (id: string) => start(() => needNet(async () => setHeld(await withTimeout(deleteHeldAction(id), 10000))));
 
   // Montant versé : saisie du pavé numérique en priorité, sinon champ Versement, sinon le total exact.
@@ -680,9 +690,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
           <button type="button" onClick={quickValidate} disabled={!lines.length || pending} title={V.validate} aria-label={V.validate} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Check className="size-10" strokeWidth={3} aria-hidden /></button>
           <Link href="/ventes/liste" target="_blank" title={V.salesList} aria-label={V.salesList} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><List className="size-9" aria-hidden /></Link>
           <Link href={clientId ? `/clients/${clientId}` : "/clients"} target="_blank" title={V.clientCard} aria-label={V.clientCard} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Contact className="size-9" aria-hidden /></Link>
-          <button type="button" onClick={() => setSel((s) => Math.max(0, s - 1))} disabled={!lines.length} aria-label={c.up} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsLeft className="size-10 rtl:rotate-180" aria-hidden /></button>
+          <button type="button" onClick={() => browse("prev")} disabled={pending || !live} aria-label="Bon précédent" title="Bon précédent (dernier bon passé)" className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsLeft className="size-10 rtl:rotate-180" aria-hidden /></button>
           <button type="button" onClick={pause} disabled={!lines.length || pending || isReturn || !live} aria-label={c.pause} title={live ? c.pause : OFF_MSG} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Pause className="size-10" fill="currentColor" aria-hidden /></button>
-          <button type="button" onClick={() => setSel((s) => Math.min(lines.length - 1, s + 1))} disabled={!lines.length} aria-label={c.down} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsRight className="size-10 rtl:rotate-180" aria-hidden /></button>
+          <button type="button" onClick={() => browse("next")} disabled={pending || !live || !edit0} aria-label="Bon suivant" title="Bon suivant" className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsRight className="size-10 rtl:rotate-180" aria-hidden /></button>
           <button type="button" onClick={() => { if (sel >= 0 && lines[sel]) setLineDel({ i: sel, name: lines[sel].name }); }} disabled={sel < 0} aria-label={c.del} title={c.del} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Trash2 className="size-8" aria-hidden /></button>
           <button type="button" onClick={() => applyDiscount()} disabled={!canDiscount || sel < 0} title={V.remiseHint} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-sm font-bold ${PAD}`}>{V.remise}</button>
           <button type="button" onClick={() => { reset(); setMsg(null); }} disabled={!lines.length && !heldId} aria-label={V.clearCart} title={V.clearCart}
