@@ -65,9 +65,9 @@ export async function searchPos(q: string): Promise<{ exact: PosProduct | null; 
   await connectDB();
   const term = q.trim().slice(0, 100);
   if (!term) return { exact: null, exactQty: 1, results: [] };
-  const byCode = await Product.findOne({ $or: [{ barcodes: term }, { packBarcode: term }] }, FIELDS).lean<ProductLean>();
+  const byCode = await Product.findOne({ $or: [{ barcodes: term }, { packBarcode: term }] }, FIELDS).collation({ locale: "fr", strength: 2 }).lean<ProductLean>();
   if (byCode) {
-    const qty = byCode.packBarcode === term ? Math.max(1, byCode.packQuantity ?? 1) : 1;
+    const qty = byCode.packBarcode?.toLowerCase() === term.toLowerCase() ? Math.max(1, byCode.packQuantity ?? 1) : 1;
     return { exact: toPos(byCode), exactQty: qty, results: [toPos(byCode)] };
   }
   const re = new RegExp(escapeRe(term), "i");

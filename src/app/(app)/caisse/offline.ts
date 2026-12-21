@@ -79,10 +79,11 @@ const has = (p: SnapProduct, t: string) => p.name.toLowerCase().includes(t) || p
 export function localSearch(snap: Snapshot, q: string, withCost: boolean) {
   const term = q.trim().slice(0, 100);
   if (!term) return { exact: null, exactQty: 1, results: [] as PosProduct[] };
-  const code = snap.products.find((p) => p.barcodes.includes(term) || (p.packBarcode && p.packBarcode === term));
+  const lc = term.toLowerCase();
+  const code = snap.products.find((p) => p.barcodes.some((b) => b.toLowerCase() === lc) || (p.packBarcode && p.packBarcode.toLowerCase() === lc));
   if (code) {
     const pos = toPos(code, withCost);
-    return { exact: pos, exactQty: code.packBarcode === term ? code.packQuantity : 1, results: [pos] };
+    return { exact: pos, exactQty: code.packBarcode?.toLowerCase() === lc ? code.packQuantity : 1, results: [pos] };
   }
   const t = term.toLowerCase();
   const results = snap.products.filter((p) => has(p, t)).sort((a, b) => a.name.localeCompare(b.name, "fr")).slice(0, 40).map((p) => toPos(p, withCost));
