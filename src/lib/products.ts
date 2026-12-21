@@ -1,4 +1,5 @@
 import "server-only";
+import { codeVariants } from "./barcode";
 import { Types } from "mongoose";
 import { connectDB } from "./db";
 import { parseMoney } from "./money";
@@ -37,9 +38,9 @@ export async function listProducts({ q = "", by = "name", fav = false, stock = "
   const term = q.trim().slice(0, 100);
   if (term) {
     const re = new RegExp(escapeRe(term), "i");
-    filter.$or = by === "barcode" ? [{ barcodes: term }, { packBarcode: term }]
+    filter.$or = by === "barcode" ? [{ barcodes: { $in: codeVariants(term) } }, { packBarcode: { $in: codeVariants(term) } }]
       : by === "reference" ? [{ reference: re }]
-      : [{ name: re }, { reference: re }, { barcodes: term }, { packBarcode: term }];
+      : [{ name: re }, { reference: re }, { barcodes: { $in: codeVariants(term) } }, { packBarcode: { $in: codeVariants(term) } }];
   }
   if (fav) filter.isFavorite = true;
   if (stock === "available") filter.quantity = { $gt: 0 };

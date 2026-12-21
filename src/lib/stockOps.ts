@@ -1,4 +1,5 @@
 import "server-only";
+import { codeVariants } from "./barcode";
 import mongoose, { Types } from "mongoose";
 import { connectDB } from "./db";
 import { nextNumber } from "./counter";
@@ -70,7 +71,7 @@ export async function stockOverview(f: { q?: string; filter?: string; page?: num
   const term = f.q?.trim();
   if (term) {
     const re = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    match.$or = [{ name: re }, { reference: re }, { barcodes: term }];
+    match.$or = [{ name: re }, { reference: re }, { barcodes: { $in: codeVariants(term) } }];
   }
   if (f.filter === "alert") match.$expr = { $lte: ["$quantity", "$alertQuantity"] };
   if (f.filter === "out") match.quantity = { $lte: 0 };

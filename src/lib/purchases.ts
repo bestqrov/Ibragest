@@ -1,4 +1,5 @@
 import "server-only";
+import { codeVariants } from "./barcode";
 import mongoose, { Types } from "mongoose";
 import { connectDB } from "./db";
 import { nextNumber } from "./counter";
@@ -203,7 +204,7 @@ export async function searchProductsLite(q: string) {
   await connectDB();
   const term = q.trim().slice(0, 100);
   if (!term) return [];
-  const byCode = await Product.findOne({ $or: [{ barcodes: term }, { packBarcode: term }] }, "reference name purchasePrice sellingPrice quantity stockManagementEnabled barcodes").lean();
+  const byCode = await Product.findOne({ $or: [{ barcodes: { $in: codeVariants(term) } }, { packBarcode: { $in: codeVariants(term) } }] }, "reference name purchasePrice sellingPrice quantity stockManagementEnabled barcodes").lean();
   const docs = byCode ? [byCode] : await Product.find({ $or: [{ name: new RegExp(escapeRe(term), "i") }, { reference: new RegExp(escapeRe(term), "i") }] },
     "reference name purchasePrice sellingPrice quantity stockManagementEnabled barcodes").sort({ name: 1 }).limit(20).lean();
   return docs.map((d) => ({
