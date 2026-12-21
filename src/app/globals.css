@@ -2,6 +2,12 @@
 @source not "../../public";
 @source not "../../tools";
 
+/* Familles des polices locales importées dans layout.tsx */
+:root {
+  --font-inter: "Inter Variable"; --font-roboto: "Roboto"; --font-opensans: "Open Sans Variable"; --font-cairo: "Cairo Variable";
+  --font-tajawal: "Tajawal"; --font-kufi: "Noto Kufi Arabic Variable"; --font-almarai: "Almarai";
+}
+
 @theme {
   --font-sans: var(--font-user), var(--font-inter), var(--font-kufi), system-ui, sans-serif;
   --color-brand-50: #eff6ff;
