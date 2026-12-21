@@ -56,7 +56,7 @@ export async function posCatalog(f: { q?: string; family?: string; fav?: boolean
     filter.familyId = fam?._id ?? null;
   }
   const sort: Record<string, 1 | -1> = f.sort === "reference" ? { reference: 1 } : f.sort === "price" ? { sellingPrice: 1 } : f.sort === "stock" ? { quantity: -1 } : { name: 1 };
-  const docs = await Product.find(filter, FIELDS).sort(sort).limit(300).lean<ProductLean[]>();
+  const docs = await Product.find(filter, FIELDS).sort(sort).collation({ locale: "fr", strength: 1 }).limit(300).lean<ProductLean[]>();
   return docs.map((p) => ({ ...toPos(p), ...(withCost ? { purchasePrice: p.purchasePrice } : {}) }));
 }
 
@@ -71,7 +71,7 @@ export async function searchPos(q: string): Promise<{ exact: PosProduct | null; 
     return { exact: toPos(byCode), exactQty: qty, results: [toPos(byCode)] };
   }
   const re = new RegExp(escapeRe(term), "i");
-  const list = await Product.find({ $or: [{ name: re }, { reference: re }] }, FIELDS).sort({ name: 1 }).limit(40).lean<ProductLean[]>();
+  const list = await Product.find({ $or: [{ name: re }, { reference: re }] }, FIELDS).sort({ name: 1 }).collation({ locale: "fr", strength: 1 }).limit(40).lean<ProductLean[]>();
   return { exact: null, exactQty: 1, results: list.map(toPos) };
 }
 
@@ -97,7 +97,7 @@ export async function posProduct(id: string, withCost: boolean): Promise<PosProd
 
 export async function favoritesPos(): Promise<PosProduct[]> {
   await connectDB();
-  return (await Product.find({ isFavorite: true }, FIELDS).sort({ name: 1 }).limit(80).lean<ProductLean[]>()).map(toPos);
+  return (await Product.find({ isFavorite: true }, FIELDS).sort({ name: 1 }).collation({ locale: "fr", strength: 1 }).limit(80).lean<ProductLean[]>()).map(toPos);
 }
 
 /**

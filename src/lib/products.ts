@@ -55,7 +55,7 @@ export async function listProducts({ q = "", by = "name", fav = false, stock = "
   const pages = Math.max(1, Math.ceil(total / size));
   const p = Math.min(Math.max(1, page), pages);
   const docs = await Product.find(filter, images ? undefined : "-image")
-    .sort({ name: 1 })
+    .sort({ name: 1 }).collation({ locale: "fr", strength: 1 })
     .skip((p - 1) * size)
     .limit(size)
     .populate<{ familyId: { name: string } | null }>("familyId", "name")
