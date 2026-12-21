@@ -13,9 +13,10 @@ function ErrorBox({ state, t }: { state: FormState; t: Dict }) {
 
 function Field({ label, ...p }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700 max-lg:gap-0 max-lg:text-xs max-lg:font-normal max-lg:text-blue-200/70">
-      {label}
-      <input className="input h-12 rounded-xl text-base max-lg:h-10 max-lg:rounded-none max-lg:border-0 max-lg:border-b max-lg:border-white/25 max-lg:bg-transparent max-lg:px-0 max-lg:text-white max-lg:focus:border-amber-400 max-lg:focus:ring-0" {...p} />
+    <label className="relative flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+      {/* Téléphone : étiquette posée sur le cadre du champ */}
+      <span className="max-lg:absolute max-lg:-top-2 max-lg:start-3 max-lg:z-10 max-lg:bg-white max-lg:px-1.5 max-lg:text-[0.65rem] max-lg:font-semibold max-lg:uppercase max-lg:tracking-wide max-lg:text-slate-500">{label}</span>
+      <input className="input h-12 rounded-xl text-base max-lg:border-slate-300 max-lg:focus:border-[#4f5bff] max-lg:focus:ring-[#4f5bff]/15" {...p} />
     </label>
   );
 }
@@ -23,21 +24,19 @@ function Field({ label, ...p }: { label: string } & React.InputHTMLAttributes<HT
 export function LoginForm({ t }: { t: Dict }) {
   const [state, action, pending] = useActionState(login, undefined);
   return (
-    <form action={action} className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-2xl font-bold max-lg:text-4xl max-lg:font-extrabold max-lg:tracking-tight">{t.login.title}</h1>
-        <p className="mt-1 text-slate-500 max-lg:text-sm max-lg:italic max-lg:text-blue-200/80">{t.login.subtitle}</p>
+    <form action={action} className="flex flex-col gap-5 max-lg:gap-6">
+      {/* Titre : blanc dans la forme bleue sur téléphone */}
+      <div className="max-lg:mb-24 max-lg:text-white">
+        <p className="hidden text-lg font-medium text-white/90 max-lg:block">Bienvenue,</p>
+        <h1 className="text-2xl font-bold max-lg:text-[2.6rem] max-lg:leading-tight max-lg:font-extrabold">{t.login.title}</h1>
+        <p className="mt-1 text-slate-500 max-lg:hidden">{t.login.subtitle}</p>
       </div>
       <ErrorBox state={state} t={t} />
       <Field label={t.login.username} name="username" autoComplete="username" required autoFocus />
       <Field label={t.login.password} name="password" type="password" autoComplete="current-password" required />
-      {/* PC : bouton classique. Téléphone : bouton rond jaune posé dans une encoche blanche en bas du panneau */}
-      <button className="btn btn-primary mt-2 h-12 rounded-full text-base shadow-md max-lg:hidden" disabled={pending}>{pending ? t.login.pending : t.login.submit}</button>
-      <button aria-label={t.login.submit} disabled={pending}
-        className="absolute -bottom-9 end-8 grid size-[4.5rem] place-items-center rounded-full bg-amber-400 text-[#0b2257] shadow-lg ring-[10px] ring-white transition active:scale-95 disabled:opacity-60 lg:hidden">
-        {pending
-          ? <span className="size-6 animate-spin rounded-full border-[3px] border-[#0b2257] border-t-transparent" />
-          : <svg viewBox="0 0 24 24" className="size-8 rtl:-scale-x-100" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14M13 6l6 6-6 6" /></svg>}
+      <button disabled={pending}
+        className="btn btn-primary mt-2 h-12 rounded-full text-base shadow-md max-lg:mx-auto max-lg:w-48 max-lg:border-0 max-lg:bg-gradient-to-r max-lg:from-[#4f7bff] max-lg:to-[#3a2ee8] max-lg:shadow-[0_8px_20px_rgba(58,46,232,0.35)]">
+        {pending ? t.login.pending : t.login.submit}
       </button>
     </form>
   );
