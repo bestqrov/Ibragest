@@ -1,6 +1,18 @@
 # IbraGest — avancement (comparé à DOCUMENTATION.md de Gesfots)
 
-Dernière mise à jour : 2026-12-19
+Dernière mise à jour : 2026-12-21
+
+## Fait le 2026-12-21
+### Caisse : bouton Impression ON / OFF
+- À côté d'Encaisser. ON : la page du ticket / de la facture / du BL s'ouvre après la validation. OFF : rien ne s'ouvre, la vente est enregistrée normalement et le lien d'impression reste dans le message. Choix gardé sur chaque PC (comme « Ajout auto »).
+
+### Remise à zéro des ventes et statistiques (base en ligne, à la demande du propriétaire)
+- Sauvegarde avant suppression (JSON, sur le Mac, hors dépôt) : `../sauvegarde-avant-remise-a-zero-2026-12-21/` — ventes, règlements, dépenses, devis, mouvements de stock, compteurs, tiers, quantités des produits.
+- Supprimés : 1849 ventes (1824 reprises de Gesfots G-…, 25 d'essai T- / R-), 2 règlements, 4 dépenses, 1 devis, 47 mouvements de stock.
+- Compteurs remis à zéro : ventes (prochaine T-000001), règlements, devis, factures.
+- Stock : quantités retirées par les ventes d'essai rendues (20 articles), aucun stock négatif.
+- Soldes clients d'essai remis à 0 (MAITRE AMAL, TEMA SOL). Gardé : « مجموعة مدارس ايت بلا اوسعيد » −614 DH (venu de Gesfots, sans vente ni règlement).
+- Non touchés : produits, clients, fournisseurs, paramètres, utilisateurs, clé IA.
 
 ## Fait du 2026-12-13 au 2026-12-19
 ### Achats
