@@ -24,7 +24,7 @@ export const MODULE_ACCESS: Partial<Record<ModuleKey, Permission | "admin">> = {
 const PATH_ACCESS: [string, Permission | "admin"][] = [
   ["/caisse", "accessCaisse"], ["/ventes", "viewSales"], ["/factures", "viewSales"], ["/reglements", "viewSales"], ["/clients", "manageClients"],
   ["/articles", "viewProducts"], ["/etiquettes", "viewProducts"], ["/stock", "viewStock"], ["/inventaire", "viewStock"],
-  ["/journal", "viewJournal"],
+  ["/journal", "viewJournal"], ["/recette", "viewSales"],
 ];
 export function pathAllowed(path: string, role: "admin" | "user", perms: Record<Permission, boolean>) {
   if (role === "admin") return true;

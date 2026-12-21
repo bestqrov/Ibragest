@@ -1,13 +1,16 @@
-import { Barcode, CreditCard, Download, Landmark, LineChart, MonitorSmartphone, Settings, ShoppingCart, Store, Truck, Upload, Users, type LucideIcon } from "lucide-react";
+import { Boxes, Coins, Barcode, CreditCard, Download, Landmark, LineChart, MonitorSmartphone, Settings, ShoppingCart, Store, Truck, Upload, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth";
 import { dashboardData } from "@/lib/dashboard";
 import { getDict } from "@/i18n/server";
 import { InstallBanner } from "@/components/InstallBanner";
 import { activeInstall, isLocalServer } from "@/lib/installs";
+import { headers } from "next/headers";
+import { isPhone } from "@/lib/phone";
 
 export default async function Dashboard() {
   const user = await requireSession();
+  if (isPhone((await headers()).get("user-agent"))) return <PhoneHome />;
   const [{ t }, d] = await Promise.all([getDict(), dashboardData()]);
   const D = t.dash;
 
@@ -85,3 +88,29 @@ export default async function Dashboard() {
   );
 }
 
+
+/** Accueil sur téléphone : uniquement les écrans demandés par le client. */
+async function PhoneHome() {
+  const user = await requireSession();
+  const { t } = await getDict();
+  const P = user.permissions;
+  const items = [
+    { href: "/entree-stock", label: t.modules["entree-stock"], icon: Download, bg: "from-teal-400 to-teal-600", show: P.manageStock },
+    { href: "/stock", label: t.modules.stock, icon: Boxes, bg: "from-sky-500 to-blue-700", show: P.viewStock },
+    { href: "/articles", label: t.modules.articles, icon: Barcode, bg: "from-violet-500 to-purple-700", show: P.viewProducts },
+    { href: "/recette", label: "Recette du jour", icon: Coins, bg: "from-emerald-500 to-green-700", show: P.viewSales },
+    { href: "/clients", label: t.modules.clients, icon: Users, bg: "from-rose-500 to-red-600", show: P.manageClients },
+    { href: "/fournisseurs", label: t.modules.fournisseurs, icon: Truck, bg: "from-orange-400 to-orange-600", show: P.managePurchases },
+    { href: "/depenses", label: t.modules.depenses, icon: Landmark, bg: "from-fuchsia-700 to-purple-900", show: P.manageExpenses },
+  ].filter((x) => x.show || user.role === "admin");
+  return (
+    <main className="grid flex-1 grid-cols-2 content-start gap-3 p-4">
+      {items.map((x) => (
+        <Link key={x.href} href={x.href} className={`flex flex-col items-center justify-center gap-2 rounded-2xl bg-gradient-to-br p-5 text-center text-white shadow-md ${x.bg}`}>
+          <x.icon className="size-10" strokeWidth={1.6} aria-hidden />
+          <span className="text-sm font-semibold">{x.label}</span>
+        </Link>
+      ))}
+    </main>
+  );
+}
