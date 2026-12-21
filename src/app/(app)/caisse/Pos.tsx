@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Check, ChevronDown, ChevronsLeft, ChevronsRight, Contact, Delete, FilePlus2, List, LogOut, Pause, Recycle, Search, Trash2, Wallet,
+  Check, ChevronDown, ChevronsLeft, ChevronsRight, Contact, Delete, FilePlus2, List, LogOut, Pause, Printer, Recycle, Search, Trash2, Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -79,6 +79,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const [unknown, setUnknown] = useState<{ term: string; typing: boolean } | null>(null);
   useUnknownTerm(scan, canAddProduct && live && !unknown, (term) => { setScan(""); setMsg(null); setUnknown({ term, typing: true }); });
   const [autoAdd, setAutoAdd] = useState(true);
+  /** Impression après validation (ce PC) : ON = page du document ouverte, OFF = rien n'est ouvert (réimpression possible depuis le message). */
+  const [printOn, setPrintOn] = useState(true);
   const [pad, setPad] = useState("");
   const [edit, setEdit] = useState<null | "qty" | "price" | "remise">(null);
   // Double-clic sur une case du bon : le curseur s'ouvre dans la case elle-même
@@ -130,6 +132,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
 
   useEffect(() => {
     setAutoAdd(localStorage.getItem("ibragest.autoAdd") !== "0");
+    setPrintOn(localStorage.getItem("ibragest.print") !== "0");
     setNow(new Date());
     const h = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(h);
@@ -441,7 +444,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     setPay(null); reset();
     const n = saved.body.no;
     setMsg({ kind: "ok", local: saved.ticket, text: `${n} ✓ gardée sur ce PC, envoi au retour d'internet${isReturn ? "" : ` · ${c.pay.rendu} : ${money(rendu)}`}${doc !== "ticket" ? " · Facture / BL : à faire après le retour d'internet" : ""}` });
-    if ((autoPrint || doc !== "ticket") && off.snap) setPrinting(saved.ticket);
+    if (printOn && (autoPrint || doc !== "ticket") && off.snap) setPrinting(saved.ticket);
     focusScan();
   };
 
@@ -449,7 +452,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     if (off.offline) return start(() => saveOffline(key, amount));
     // Document de la vente ouvert dans un onglet, sur sa page d'aperçu (choix 80 / 58 / 50 mm, A5, A4) :
     // l'impression part du bouton Imprimer, jamais toute seule.
-    const win = window.open("", "_blank");
+    const win = printOn ? window.open("", "_blank") : null;
     start(async () => {
       let r: Awaited<ReturnType<typeof checkoutAction>>;
       try {
@@ -661,8 +664,13 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         {/* Colonne centrale : pavé d'actions */}
         <section className="grid content-start grid-cols-3 gap-1.5 lg:min-h-0 lg:overflow-y-auto rounded-xl bg-[#1f2436] p-2">
           <button type="button" onClick={openEncaisser} disabled={!lines.length}
-            className={`col-span-3 flex h-[clamp(2.75rem,7vh,4rem)] flex-col items-center justify-center gap-0.5 rounded-lg font-semibold ${PAD}`}>
+            className={`col-span-2 flex h-[clamp(2.75rem,7vh,4rem)] flex-col items-center justify-center gap-0.5 rounded-lg font-semibold ${PAD}`}>
             <span>{c.encaisser}</span><Wallet className="size-5 text-amber-300" aria-hidden />
+          </button>
+          <button type="button" aria-pressed={printOn} title={printOn ? "Impression ON : le ticket / la facture s'ouvre après la validation" : "Impression OFF : rien ne s'ouvre après la validation"}
+            onClick={() => setPrintOn((v) => { localStorage.setItem("ibragest.print", v ? "0" : "1"); return !v; })}
+            className={`flex h-[clamp(2.75rem,7vh,4rem)] flex-col items-center justify-center gap-0.5 rounded-lg text-sm font-bold ${printOn ? "bg-green-600 text-white hover:bg-green-700" : "bg-white/10 text-slate-400 hover:bg-white/15"}`}>
+            <Printer className="size-5" aria-hidden /><span>{printOn ? "ON" : "OFF"}</span>
           </button>
           <button type="button" onClick={() => applyQty()} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.qty}</button>
           <button type="button" onClick={() => applyPrice()} disabled={!canEditPrice} title={canEditPrice ? undefined : c.priceNoPerm} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-lg font-bold ${PAD}`}>{c.price}</button>
