@@ -4,6 +4,7 @@ import { dirOf } from "@/i18n/dictionaries";
 import { getSettings } from "@/lib/settings";
 import { DEFAULT_SETTINGS } from "@/models/Settings";
 import { RegisterSW } from "@/components/RegisterSW";
+import { InstallPrompt } from "@/components/InstallPrompt";
 // Polices installées avec npm (fontsource) : le build ne dépend plus de Google Fonts, qui échouait parfois sur le serveur.
 import "@fontsource-variable/inter";
 import "@fontsource/roboto/400.css";
@@ -29,7 +30,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const style = { "--font-user": `var(--font-${fontFamily})`, fontSize: `${fontSize}%` } as React.CSSProperties;
   return (
     <html lang={lang} dir={dirOf(lang)} style={style}>
-      <body className="antialiased"><RegisterSW />{children}</body>
+      <body className="antialiased"><RegisterSW /><InstallPrompt />{children}</body>
     </html>
   );
 }
