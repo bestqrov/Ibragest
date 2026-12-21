@@ -1,4 +1,5 @@
 import { TopNav } from "@/components/TopNav";
+import { PhoneNav } from "@/components/PhoneNav";
 import { Footer } from "@/components/Footer";
 import { pathAllowed, TOP_BAR, visibleModules } from "@/components/nav";
 import { requireSession } from "@/lib/auth";
@@ -27,14 +28,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const modules = TOP_BAR.filter((m) => allowed.has(m) && (!phone || phonePathAllowed(`/${m}`)));
   return (
     <div id="app-root" className={`flex min-h-screen flex-col ${theme === "dark" ? "dark" : ""}`}>
-      <TopNav t={t} lang={lang} user={user.fullName || user.username} role={user.role} modules={modules} today={today} logo={settings.logo} city={settings.prayerCity} theme={theme} />
+      {phone ? <PhoneNav t={t} user={user.fullName || user.username} logo={settings.logo} /> : <TopNav t={t} lang={lang} user={user.fullName || user.username} role={user.role} modules={modules} today={today} logo={settings.logo} city={settings.prayerCity} theme={theme} />}
       {installed && (
         <p role="alert" className="theme-fixed bg-red-600 px-4 py-1.5 text-center text-sm font-semibold text-white print:hidden">
           Ce magasin travaille sur le PC « {installed.device} » (version hors ligne). Ne saisissez rien ici : ce serait effacé par sa synchronisation.
         </p>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
-      <Footer t={t} />
+      <div className={`flex min-w-0 flex-1 flex-col ${phone ? "pb-20" : ""}`}>{children}</div>
+      {!phone && <Footer t={t} />}
     </div>
   );
 }

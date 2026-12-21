@@ -7,6 +7,8 @@ import { InstallBanner } from "@/components/InstallBanner";
 import { activeInstall, isLocalServer } from "@/lib/installs";
 import { headers } from "next/headers";
 import { isPhone } from "@/lib/phone";
+import { todaySummary } from "@/lib/stats";
+import { formatMoney } from "@/lib/money";
 
 export default async function Dashboard() {
   const user = await requireSession();
@@ -89,28 +91,47 @@ export default async function Dashboard() {
 }
 
 
-/** Accueil sur téléphone : uniquement les écrans demandés par le client. */
+/** Accueil sur téléphone, façon application mobile : en-tête avec la recette du jour, puis cartes. */
 async function PhoneHome() {
   const user = await requireSession();
-  const { t } = await getDict();
-  const P = user.permissions;
+  const [{ t, lang }, today] = await Promise.all([getDict(), todaySummary()]);
+  const P = user.permissions, admin = user.role === "admin";
   const items = [
-    { href: "/entree-stock", label: t.modules["entree-stock"], icon: Download, bg: "from-teal-400 to-teal-600", show: P.manageStock },
-    { href: "/stock", label: t.modules.stock, icon: Boxes, bg: "from-sky-500 to-blue-700", show: P.viewStock },
-    { href: "/articles", label: t.modules.articles, icon: Barcode, bg: "from-violet-500 to-purple-700", show: P.viewProducts },
-    { href: "/recette", label: "Recette du jour", icon: Coins, bg: "from-emerald-500 to-green-700", show: P.viewSales },
-    { href: "/clients", label: t.modules.clients, icon: Users, bg: "from-rose-500 to-red-600", show: P.manageClients },
-    { href: "/fournisseurs", label: t.modules.fournisseurs, icon: Truck, bg: "from-orange-400 to-orange-600", show: P.managePurchases },
-    { href: "/depenses", label: t.modules.depenses, icon: Landmark, bg: "from-fuchsia-700 to-purple-900", show: P.manageExpenses },
-  ].filter((x) => x.show || user.role === "admin");
+    { href: "/entree-stock", label: t.modules["entree-stock"], sub: "Ajouter du stock", icon: Download, c: "bg-teal-100 text-teal-700", show: P.manageStock },
+    { href: "/stock", label: t.modules.stock, sub: "Vérifier les quantités", icon: Boxes, c: "bg-amber-100 text-amber-700", show: P.viewStock },
+    { href: "/articles", label: t.modules.articles, sub: "Modifier un article", icon: Barcode, c: "bg-violet-100 text-violet-700", show: P.viewProducts },
+    { href: "/recette", label: "Recette", sub: "Par date", icon: Coins, c: "bg-emerald-100 text-emerald-700", show: P.viewSales },
+    { href: "/clients", label: t.modules.clients, sub: "Liste et soldes", icon: Users, c: "bg-rose-100 text-rose-700", show: P.manageClients },
+    { href: "/fournisseurs", label: t.modules.fournisseurs, sub: "Liste et soldes", icon: Truck, c: "bg-orange-100 text-orange-700", show: P.managePurchases },
+    { href: "/depenses", label: t.modules.depenses, sub: "Saisir une dépense", icon: Landmark, c: "bg-fuchsia-100 text-fuchsia-700", show: P.manageExpenses },
+  ].filter((x) => x.show || admin);
+  const name = user.fullName || user.username;
   return (
-    <main className="grid flex-1 grid-cols-2 content-start gap-3 p-4">
-      {items.map((x) => (
-        <Link key={x.href} href={x.href} className={`flex flex-col items-center justify-center gap-2 rounded-2xl bg-gradient-to-br p-5 text-center text-white shadow-md ${x.bg}`}>
-          <x.icon className="size-10" strokeWidth={1.6} aria-hidden />
-          <span className="text-sm font-semibold">{x.label}</span>
-        </Link>
-      ))}
+    <main className="flex flex-1 flex-col bg-slate-100">
+      <section className="theme-fixed rounded-b-[2rem] bg-gradient-to-br from-[#0f2a5c] to-[#2447a8] px-5 pb-8 pt-5 text-white">
+        <p className="text-sm text-blue-100">Bonjour,</p>
+        <p className="text-xl font-bold">{name}</p>
+        {(P.viewSales || admin) && (
+          <Link href="/recette" className="mt-4 flex items-center justify-between rounded-2xl bg-white/12 p-4 ring-1 ring-white/20 backdrop-blur active:bg-white/20">
+            <span>
+              <span className="block text-xs text-blue-100">Recette d&apos;aujourd&apos;hui</span>
+              <span className="block text-2xl font-bold tabular-nums" dir="ltr">{formatMoney(today.total, lang)}</span>
+            </span>
+            <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold">{today.count} vente(s)</span>
+          </Link>
+        )}
+      </section>
+      <div className="-mt-4 grid grid-cols-2 gap-3 px-4 pb-4">
+        {items.map((x) => (
+          <Link key={x.href} href={x.href} className="flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.08)] transition active:scale-[0.98] active:bg-slate-50">
+            <span className={`grid size-12 place-items-center rounded-2xl ${x.c}`}><x.icon className="size-6" strokeWidth={2} aria-hidden /></span>
+            <span>
+              <span className="block font-semibold text-slate-900">{x.label}</span>
+              <span className="block text-xs text-slate-500">{x.sub}</span>
+            </span>
+          </Link>
+        ))}
+      </div>
     </main>
   );
 }

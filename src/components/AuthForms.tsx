@@ -15,7 +15,7 @@ function Field({ label, ...p }: { label: string } & React.InputHTMLAttributes<HT
   return (
     <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
       {label}
-      <input className="input" {...p} />
+      <input className="input h-12 rounded-xl text-base" {...p} />
     </label>
   );
 }
@@ -31,7 +31,7 @@ export function LoginForm({ t }: { t: Dict }) {
       <ErrorBox state={state} t={t} />
       <Field label={t.login.username} name="username" autoComplete="username" required autoFocus />
       <Field label={t.login.password} name="password" type="password" autoComplete="current-password" required />
-      <button className="btn btn-primary h-12" disabled={pending}>{pending ? t.login.pending : t.login.submit}</button>
+      <button className="btn btn-primary mt-2 h-12 rounded-full text-base shadow-md" disabled={pending}>{pending ? t.login.pending : t.login.submit}</button>
     </form>
   );
 }
