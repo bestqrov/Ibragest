@@ -93,6 +93,11 @@ export function CameraSearch() {
         const q = form.elements.namedItem("q"), by = form.elements.namedItem("by");
         if (q instanceof HTMLInputElement) q.value = code;
         if (by instanceof HTMLSelectElement) by.value = "barcode";
+        // Un article scanné doit apparaître même à 0 en stock ou dans une autre famille
+        const filter = form.elements.namedItem("filter"), family = form.elements.namedItem("family"), stock = form.elements.namedItem("stock");
+        if (filter instanceof HTMLSelectElement) filter.value = "all";
+        if (stock instanceof HTMLSelectElement) stock.value = "";
+        if (family instanceof HTMLSelectElement) family.value = "";
         form.requestSubmit();
       }} />
     </span>
