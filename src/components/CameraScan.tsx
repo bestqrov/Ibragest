@@ -27,21 +27,47 @@ function Viewer({ onClose, onCode }: { onClose: () => void; onCode: (code: strin
   done.current = onCode;
 
   useEffect(() => {
-    let stop: (() => void) | undefined, off = false;
+    let off = false, stream: MediaStream | null = null, stopZx: (() => void) | undefined;
+    const found = (code: string) => {
+      if (off || !code) return;
+      off = true; navigator.vibrate?.(80); stopZx?.(); stream?.getTracks().forEach((t) => t.stop());
+      done.current(code.trim());
+    };
     (async () => {
       try {
-        const { BrowserMultiFormatReader } = await import("@zxing/browser");
-        const reader = new BrowserMultiFormatReader();
-        const ctl = await reader.decodeFromConstraints({ video: { facingMode: "environment" } }, video.current!, (res) => {
-          if (res && !off) { off = true; navigator.vibrate?.(80); ctl.stop(); done.current(res.getText().trim()); }
+        // Haute résolution + mise au point continue : indispensable pour les codes-barres (1D)
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] },
         });
-        stop = () => ctl.stop();
+        if (off) { stream.getTracks().forEach((t) => t.stop()); return; }
+        const v = video.current!;
+        v.srcObject = stream;
+        await v.play();
+        // 1) Détecteur natif du téléphone (Chrome Android, iPhone récent) : rapide et fiable
+        const BD = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => { detect: (s: HTMLVideoElement) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
+        if (BD) {
+          const det = new BD({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "code_93", "itf", "codabar", "qr_code"] });
+          const tick = async () => {
+            if (off) return;
+            try { const r = await det.detect(v); if (r[0]?.rawValue) return found(r[0].rawValue); } catch { /* image pas prête */ }
+            setTimeout(tick, 120);
+          };
+          return void tick();
+        }
+        // 2) Sinon ZXing en mode « essayer plus fort » sur les formats des produits
+        const [{ BrowserMultiFormatReader }, { DecodeHintType, BarcodeFormat }] = await Promise.all([import("@zxing/browser"), import("@zxing/library")]);
+        const hints = new Map();
+        hints.set(DecodeHintType.TRY_HARDER, true);
+        hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.ITF, BarcodeFormat.CODABAR, BarcodeFormat.QR_CODE]);
+        const reader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 100 });
+        const ctl = await reader.decodeFromVideoElement(v, (res) => { if (res) found(res.getText()); });
+        stopZx = () => ctl.stop();
         if (off) ctl.stop();
       } catch {
         setErr("Caméra indisponible : autorisez la caméra pour ce site (HTTPS requis).");
       }
     })();
-    return () => { off = true; stop?.(); };
+    return () => { off = true; stopZx?.(); stream?.getTracks().forEach((t) => t.stop()); };
   }, []);
 
   return (
