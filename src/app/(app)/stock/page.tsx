@@ -1,13 +1,16 @@
-import { AlertTriangle, ClipboardCheck, ArrowDownToLine, ArrowUpFromLine, History, PackageX, Search, Tag, Warehouse, type LucideIcon } from "lucide-react";
+import { ClipboardCheck, ArrowDownToLine, ArrowUpFromLine, History, Search, Warehouse } from "lucide-react";
 import Link from "next/link";
 import { Pager, qsBuilder } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { can, requireSession } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import { listMovements, stockOverview } from "@/lib/stockOps";
+import { listFamilies, listProducts } from "@/lib/products";
+import { TablePrintStyle } from "@/components/TablePrintStyle";
+import { PrintButton } from "../articles/_list/RowActions";
 import { MovementsTable } from "../_stock/views";
 
-type SP = { q?: string; filter?: string; view?: string; type?: string; page?: string };
+type SP = { q?: string; by?: string; filter?: string; family?: string; view?: string; type?: string; page?: string; print?: string };
 
 export default async function StockPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireSession();
@@ -18,11 +21,14 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   const showCost = can(user, "viewPurchasePrices");
   const manage = can(user, "manageStock");
   const moves = sp.view === "moves";
+  const a = t.articles;
+  const editProducts = user.permissions.manageProducts || user.role === "admin";
 
   return (
-    <main className="flex flex-col gap-6 p-5 lg:p-8">
+    <main className="flex flex-col gap-4 p-3 lg:p-5 print:gap-1 print:p-0">
+      <TablePrintStyle />
       {/* En-tête */}
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4 print:hidden">
         <div className="flex items-start gap-4">
           <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-b from-amber-400 to-amber-600 text-white shadow-md"><Warehouse className="size-8" aria-hidden /></span>
           <div>
@@ -45,9 +51,9 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
         )}
       </header>
 
-      <section className="card overflow-hidden">
+      <section className="card overflow-hidden print:border-0 print:shadow-none">
         {/* Onglets */}
-        <nav className="grid grid-cols-2 border-b border-slate-200">
+        <nav className="grid grid-cols-2 border-b border-slate-200 print:hidden">
           {[{ on: !moves, href: "/stock", icon: Warehouse, label: s.title }, { on: moves, href: "/stock?view=moves", icon: History, label: s.movements }].map((x) => (
             <Link key={x.href} href={x.href} aria-current={x.on ? "page" : undefined}
               className={`flex items-center justify-center gap-2 border-b-[3px] px-3 py-4 font-semibold transition ${x.on ? "border-brand-600 bg-brand-50/70 text-brand-700" : "border-transparent text-slate-600 hover:bg-slate-50"}`}>
@@ -56,7 +62,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           ))}
         </nav>
 
-        <div className="flex flex-col gap-5 p-4 sm:p-6">
+        <div className="flex flex-col gap-3 p-3 sm:p-4 print:p-0">
           {moves ? await (async () => {
             const r = await listMovements({ type: sp.type, page: Number(sp.page) || 1 });
             const types = [["", s.allTypes], ...(["sale", "purchase", "entry", "exit"] as const).map((k) => [k, s.types[k]])];
@@ -75,79 +81,85 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
               </>
             );
           })() : await (async () => {
-            const r = await stockOverview({ q: sp.q, filter: sp.filter, page: Number(sp.page) || 1 });
-            const filters = [["", s.filterAll, null], ["alert", s.filterAlert, r.alertCount], ["out", s.filterOut, r.outCount]] as const;
+            // Comme la liste de stock de Gesfots : filtres en haut, tableau simple, valeurs d'achat et de vente par ligne.
+            const q = sp.q ?? "";
+            const by = sp.by === "barcode" || sp.by === "reference" ? sp.by : "name";
+            // Par défaut « Stock disponible », comme Gesfots (filter=all pour tout voir).
+            const f0 = sp.filter ?? "available";
+            const stock = f0 === "available" || f0 === "out" || f0 === "alert" ? f0 : "";
+            const family = sp.family ?? "";
+            const printing = sp.print === "1";
+            const [r, sum, families] = await Promise.all([
+              listProducts({ q, by, stock, family, page: Number(sp.page) || 1, all: printing }), stockOverview({ page: 1 }), listFamilies(),
+            ]);
+            const keep = { q, by: by === "name" ? "" : by, filter: stock || "all", family };
+            const qs = (p: Record<string, string>) => `/stock?${new URLSearchParams(Object.entries({ ...keep, ...p }).filter(([, v]) => v))}`;
+            const val = (qty: number, price: number) => m(Math.round(Math.max(0, qty) * price));
+            const th = "whitespace-nowrap px-3 py-2.5 font-bold";
             return (
               <>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {showCost && <Tile icon={Warehouse} grad="from-cyan-500 to-sky-700" label={s.valueCost} value={m(r.valueCost)} />}
-                  <Tile icon={Tag} grad="from-blue-500 to-indigo-700" label={s.valueRetail} value={m(r.valueRetail)} />
-                  <Tile icon={AlertTriangle} grad="from-amber-400 to-orange-600" label={s.alertCount} value={String(r.alertCount)} href="/stock?filter=alert" />
-                  <Tile icon={PackageX} grad="from-rose-500 to-red-700" label={s.outCount} value={String(r.outCount)} href="/stock?filter=out" />
+                {printing && <PrintButton label={a.print} auto />}
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm print:hidden">
+                  {showCost && <span>{s.valueCost} : <b className="tabular-nums">{m(sum.valueCost)}</b></span>}
+                  <span>{s.valueRetail} : <b className="tabular-nums">{m(sum.valueRetail)}</b></span>
+                  <Link href={qs({ filter: "alert", page: "" })} className="text-amber-700 hover:underline">{s.alertCount} : <b>{sum.alertCount}</b></Link>
+                  <Link href={qs({ filter: "out", page: "" })} className="text-red-700 hover:underline">{s.outCount} : <b>{sum.outCount}</b></Link>
                 </div>
-
-                <form className="flex flex-wrap items-center gap-3" role="search">
-                  <div className="relative min-w-0 flex-[1_1_280px]">
+                <form className="flex flex-wrap items-center gap-2 print:hidden" role="search">
+                  <select name="filter" defaultValue={stock || "all"} aria-label={a.stockAvailable} className="input h-10 w-auto text-sm">
+                    <option value="all">{s.filterAll}</option><option value="available">{a.stockAvailable}</option>
+                    <option value="alert">{s.filterAlert}</option><option value="out">{s.filterOut}</option>
+                  </select>
+                  <select name="family" defaultValue={family} aria-label={a.col.family} className="input h-10 w-auto max-w-48 text-sm">
+                    <option value="">{a.noFamily}</option>{families.map((f) => <option key={f} value={f}>{f}</option>)}
+                  </select>
+                  <div className="relative min-w-48 flex-1">
                     <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
-                    <input name="q" defaultValue={sp.q} placeholder={s.searchPh} aria-label={t.common.search} className="input h-9 ps-8 text-sm" />
+                    <input name="q" defaultValue={q} placeholder={a.search} aria-label={a.search} autoFocus className="input h-10 ps-8 text-sm" />
                   </div>
-                  {sp.filter && <input type="hidden" name="filter" value={sp.filter} />}
-                  <button className="btn btn-primary h-9 px-4">{t.common.search}</button>
-                  <div className="flex flex-wrap gap-2">
-                    {filters.map(([k, label, n]) => (
-                      <Link key={k} href={`/stock?${new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(k ? { filter: k } : {}) })}`}
-                        className={`inline-flex h-8 items-center gap-2 rounded-full border px-3.5 text-[0.8125rem] font-semibold transition ${(sp.filter ?? "") === k ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>
-                        {label}{n !== null && <span className={`rounded-full px-1.5 text-xs ${(sp.filter ?? "") === k ? "bg-white/25" : k === "out" ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>{n}</span>}
-                      </Link>
-                    ))}
-                  </div>
+                  <select name="by" defaultValue={by} aria-label={a.searchBtn} className="input h-10 w-auto text-sm">
+                    {(["name", "barcode", "reference"] as const).map((k) => <option key={k} value={k}>{a.by[k]}</option>)}
+                  </select>
+                  <button className="btn btn-primary h-10 px-4">{a.searchBtn}</button>
+                  <PrintButton label={a.print} href={qs({ print: "1" })} />
                 </form>
-
-                <div className="overflow-hidden rounded-xl border border-slate-200">
-                  <div className="overflow-x-auto">
+                <div className="overflow-hidden rounded-lg border border-slate-300">
+                  <div className="max-h-[calc(100dvh-20rem)] min-h-64 overflow-auto print:max-h-none">
                     <table className="w-full text-sm">
-                      <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                      <thead className="sticky top-0 z-10 bg-[#1fb5c9] text-white">
                         <tr>
-                          <th className="px-4 py-3 text-start font-semibold">{t.common.product}</th>
-                          <th className="px-4 py-3 text-start font-semibold">{t.common.status}</th>
-                          <th className="w-56 px-4 py-3 text-start font-semibold">{t.common.quantity} / {s.alertQty}</th>
-                          {showCost && <th className="px-4 py-3 text-end font-semibold">{s.value}</th>}
+                          <th className={`${th} text-start`}>{a.col.reference}</th><th className={`${th} text-start`}>{a.col.barcode}</th>
+                          <th className={`${th} text-start`}>{a.col.name}</th><th className={`${th} text-start`}>{a.col.location}</th>
+                          <th className={`${th} text-end`}>{a.col.stock}</th>
+                          {showCost && <><th className={`${th} text-end`}>{a.col.purchasePrice}</th><th className={`${th} text-end`}>{a.col.valueBuy}</th></>}
+                          <th className={`${th} text-end`}>{a.col.sellingPrice}</th><th className={`${th} text-end`}>{a.col.valueSell}</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {r.rows.length === 0 && <tr><td colSpan={4} className="px-4 py-14 text-center text-slate-500">{t.common.noResult}</td></tr>}
-                        {r.rows.map((x) => {
-                          const st = x.quantity <= 0 ? "out" : x.quantity <= x.alertQuantity ? "alert" : "ok";
-                          const color = { out: "bg-red-500", alert: "bg-amber-500", ok: "bg-emerald-500" }[st];
-                          const pill = { out: "bg-red-100 text-red-800", alert: "bg-amber-100 text-amber-900", ok: "bg-emerald-100 text-emerald-800" }[st];
-                          const pct = Math.max(4, Math.min(100, (x.quantity / Math.max(1, x.alertQuantity * 3)) * 100));
+                      <tbody>
+                        {r.items.length === 0 && <tr><td colSpan={9} className="px-4 py-14 text-center text-slate-500">{t.common.noResult}</td></tr>}
+                        {r.items.map((p) => {
+                          const tracked = p.stockManagementEnabled;
+                          const tone = !tracked ? "text-slate-400" : p.quantity <= 0 ? "text-red-700" : p.quantity <= p.alertQuantity ? "text-amber-700" : "";
                           return (
-                            <tr key={x.id} className="transition hover:bg-slate-50">
-                              <td className="px-4 py-3">
-                                <Link href={`/articles/${x.id}`} className="flex items-center gap-3">
-                                  <span className={`grid size-10 shrink-0 place-items-center rounded-lg text-sm font-bold text-white ${color}`}>{x.name.trim().charAt(0).toUpperCase() || "?"}</span>
-                                  <span className="min-w-0">
-                                    <span className="block truncate font-semibold hover:text-brand-700">{x.name}</span>
-                                    {x.reference && <span className="block text-xs text-slate-500">{x.reference}</span>}
-                                  </span>
-                                </Link>
-                              </td>
-                              <td className="px-4 py-3"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${pill}`}><span className={`size-1.5 rounded-full ${color}`} />{s.st[st]}</span></td>
-                              <td className="px-4 py-3">
-                                <div className="flex items-baseline justify-between gap-2 text-sm">
-                                  <span className="text-lg font-bold tabular-nums">{x.quantity}</span>
-                                  <span className="text-xs text-slate-500">{s.alertQty} {x.alertQuantity}</span>
-                                </div>
-                                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} /></div>
-                              </td>
-                              {showCost && <td className="whitespace-nowrap px-4 py-3 text-end font-semibold tabular-nums">{m(x.value)}</td>}
+                            <tr key={p.id} className="border-b border-slate-200 hover:bg-cyan-50">
+                              <td className="px-3 py-1.5" dir="ltr">{p.reference}</td>
+                              <td className="px-3 py-1.5" dir="ltr">{p.barcode}</td>
+                              <td className="px-3 py-1.5">{editProducts ? <Link href={`/articles/${p.id}`} className="hover:text-cyan-700 hover:underline">{p.name}</Link> : p.name}</td>
+                              <td className="px-3 py-1.5">{p.location}</td>
+                              <td className={`whitespace-nowrap px-3 py-1.5 text-end font-semibold tabular-nums ${tone}`}>{tracked ? p.quantity.toFixed(2) : "—"}</td>
+                              {showCost && <>
+                                <td className="whitespace-nowrap px-3 py-1.5 text-end tabular-nums">{m(p.purchasePrice)}</td>
+                                <td className="whitespace-nowrap px-3 py-1.5 text-end tabular-nums">{tracked ? val(p.quantity, p.purchasePrice) : "—"}</td>
+                              </>}
+                              <td className="whitespace-nowrap px-3 py-1.5 text-end tabular-nums">{m(p.sellingPrice)}</td>
+                              <td className="whitespace-nowrap px-3 py-1.5 text-end tabular-nums">{tracked ? val(p.quantity, p.sellingPrice) : "—"}</td>
                             </tr>
                           );
                         })}
                       </tbody>
                     </table>
                   </div>
-                  <Pager t={t} page={r.page} pages={r.pages} total={r.total} href={qsBuilder({ q: sp.q, filter: sp.filter })} />
+                  {!printing && <Pager t={t} page={r.page} pages={r.pages} total={r.total} href={qsBuilder({ ...keep })} />}
                 </div>
               </>
             );
@@ -158,15 +170,3 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   );
 }
 
-function Tile({ icon: Icon, grad, label, value, href }: { icon: LucideIcon; grad: string; label: string; value: string; href?: string }) {
-  const body = (
-    <div className={`flex items-center gap-4 rounded-xl bg-gradient-to-br ${grad} p-4 text-white shadow-md transition ${href ? "hover:-translate-y-0.5 hover:shadow-lg" : ""}`}>
-      <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white/20"><Icon className="size-6" aria-hidden /></span>
-      <span className="min-w-0">
-        <span className="block text-sm font-medium text-white/85">{label}</span>
-        <span className="block truncate text-2xl font-extrabold tabular-nums">{value}</span>
-      </span>
-    </div>
-  );
-  return href ? <Link href={href}>{body}</Link> : body;
-}

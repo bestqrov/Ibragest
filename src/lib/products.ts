@@ -28,7 +28,7 @@ export type ProductView = {
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export type ProductListFilter = {
-  q?: string; by?: "name" | "barcode" | "reference"; fav?: boolean; stock?: "available" | "out" | ""; family?: string; page?: number; all?: boolean; images?: boolean;
+  q?: string; by?: "name" | "barcode" | "reference"; fav?: boolean; stock?: "available" | "out" | "alert" | ""; family?: string; page?: number; all?: boolean; images?: boolean;
 };
 
 export async function listProducts({ q = "", by = "name", fav = false, stock = "", family = "", page = 1, all = false, images = false }: ProductListFilter) {
@@ -44,6 +44,8 @@ export async function listProducts({ q = "", by = "name", fav = false, stock = "
   if (fav) filter.isFavorite = true;
   if (stock === "available") filter.quantity = { $gt: 0 };
   if (stock === "out") filter.quantity = { $lte: 0 };
+  // En alerte : stock suivi et quantité au seuil d'alerte ou en dessous (ruptures comprises).
+  if (stock === "alert") { filter.stockManagementEnabled = true; filter.$expr = { $lte: ["$quantity", "$alertQuantity"] }; }
   if (family) {
     const f = await Family.findOne({ name: family }, "_id").lean();
     filter.familyId = f?._id ?? null;
