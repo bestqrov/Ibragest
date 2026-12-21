@@ -1,6 +1,7 @@
 import { TablePrintStyle } from "@/components/TablePrintStyle";
 import { Barcode, FileUp, LayoutGrid, List, Package, Plus, Search, Star } from "lucide-react";
 import Link from "next/link";
+import { CameraSearch } from "@/components/CameraScan";
 import { Kpi, ListHead } from "@/components/PageHead";
 import { getDict } from "@/i18n/server";
 import { requireSession } from "@/lib/auth";
@@ -83,6 +84,7 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
               <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
               <input name="q" defaultValue={q} placeholder={a.search} aria-label={a.search} autoFocus className="input h-9 ps-8 text-sm" />
             </div>
+            <CameraSearch />
             <button className="btn btn-primary h-9 px-4">{a.searchBtn}</button>
           </form>
         </div>

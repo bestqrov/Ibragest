@@ -4,6 +4,7 @@ import { Barcode, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { lookupProductsAction } from "@/app/(app)/lookup";
 import { formatMoney } from "@/lib/money";
+import { CameraScan } from "./CameraScan";
 
 export type LiteProduct = Awaited<ReturnType<typeof lookupProductsAction>>[number];
 
@@ -39,6 +40,10 @@ export function ProductPicker({ placeholder, onPick, noResult, autoFocus }: { pl
     if (!term) return;
     // Liste déjà affichée pour ce texte : Entrée prend la ligne surlignée
     if (open && list.length && list[hi]) return pick(list[hi]);
+    await find(term);
+  };
+  /** Code-barres exact ou référence : ajout direct ; sinon liste des suggestions. */
+  const find = async (term: string) => {
     seq.current++;
     const r = await lookupProductsAction(term);
     const exact = r.find((p) => p.barcode === term || p.reference.toLowerCase() === term.toLowerCase());
@@ -46,7 +51,8 @@ export function ProductPicker({ placeholder, onPick, noResult, autoFocus }: { pl
   };
 
   return (
-    <div className="relative">
+    <div className="flex gap-2"><CameraScan className="size-12" onCode={(c) => { setQ(c); void find(c); }} />
+    <div className="relative flex-1">
       <Search className="pointer-events-none absolute start-3 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
       <Barcode className="pointer-events-none absolute end-3 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden />
       <input ref={ref} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} onFocus={() => list.length && setOpen(true)} autoFocus={autoFocus}
@@ -69,6 +75,7 @@ export function ProductPicker({ placeholder, onPick, noResult, autoFocus }: { pl
           ))}
         </ul>
       )}
+    </div>
     </div>
   );
 }

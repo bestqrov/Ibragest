@@ -1,5 +1,6 @@
 import { ClipboardCheck, ArrowDownToLine, ArrowUpFromLine, History, Search, Warehouse } from "lucide-react";
 import Link from "next/link";
+import { CameraSearch } from "@/components/CameraScan";
 import { Pager, qsBuilder } from "@/components/ui";
 import { getDict } from "@/i18n/server";
 import { can, requireSession } from "@/lib/auth";
@@ -120,7 +121,8 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                   <select name="by" defaultValue={by} aria-label={a.searchBtn} className="input h-10 w-auto text-sm">
                     {(["name", "barcode", "reference"] as const).map((k) => <option key={k} value={k}>{a.by[k]}</option>)}
                   </select>
-                  <button className="btn btn-primary h-10 px-4">{a.searchBtn}</button>
+                  <CameraSearch />
+            <button className="btn btn-primary h-10 px-4">{a.searchBtn}</button>
                   <PrintButton label={a.print} href={qs({ print: "1" })} />
                 </form>
                 <div className="overflow-hidden rounded-lg border border-slate-300">
