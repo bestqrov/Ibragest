@@ -1,14 +1,12 @@
 import { Boxes, Coins, Barcode, CreditCard, Download, Landmark, LineChart, MonitorSmartphone, Settings, ShoppingCart, Store, Truck, Upload, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { can, requireSession } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { dashboardData } from "@/lib/dashboard";
 import { getDict } from "@/i18n/server";
 import { InstallBanner } from "@/components/InstallBanner";
 import { activeInstall, isLocalServer } from "@/lib/installs";
 import { headers } from "next/headers";
 import { isPhone } from "@/lib/phone";
-import { todaySummary } from "@/lib/stats";
-import { formatMoney } from "@/lib/money";
 
 export default async function Dashboard() {
   const user = await requireSession();
@@ -94,13 +92,13 @@ export default async function Dashboard() {
 /** Accueil sur téléphone, façon application mobile : en-tête avec la recette du jour, puis cartes. */
 async function PhoneHome() {
   const user = await requireSession();
-  const [{ t, lang }, today] = await Promise.all([getDict(), todaySummary()]);
+  const { t } = await getDict();
   const P = user.permissions, admin = user.role === "admin";
   const items = [
     { href: "/entree-stock", label: t.modules["entree-stock"], sub: "Ajouter du stock", icon: Download, c: "bg-teal-100 text-teal-700", show: P.manageStock },
     { href: "/stock", label: t.modules.stock, sub: "Vérifier les quantités", icon: Boxes, c: "bg-amber-100 text-amber-700", show: P.viewStock },
     { href: "/articles", label: t.modules.articles, sub: "Modifier un article", icon: Barcode, c: "bg-violet-100 text-violet-700", show: P.viewProducts },
-    { href: "/recette", label: "Recette", sub: "Par date", icon: Coins, c: "bg-emerald-100 text-emerald-700", show: P.viewSales },
+    { href: "/recette", label: "Recette", sub: "Recette et bénéfices", icon: Coins, c: "bg-emerald-100 text-emerald-700", show: P.viewSales },
     { href: "/clients", label: t.modules.clients, sub: "Liste et soldes", icon: Users, c: "bg-rose-100 text-rose-700", show: P.manageClients },
     { href: "/fournisseurs", label: t.modules.fournisseurs, sub: "Liste et soldes", icon: Truck, c: "bg-orange-100 text-orange-700", show: P.managePurchases },
     { href: "/depenses", label: t.modules.depenses, sub: "Saisir une dépense", icon: Landmark, c: "bg-fuchsia-100 text-fuchsia-700", show: P.manageExpenses },
@@ -111,25 +109,6 @@ async function PhoneHome() {
       <section className="theme-fixed rounded-b-[2rem] bg-gradient-to-br from-[#0f2a5c] to-[#2447a8] px-5 pb-8 pt-5 text-white">
         <p className="text-sm text-blue-100">Bonjour,</p>
         <p className="text-xl font-bold">{name}</p>
-        {(P.viewSales || admin) && (
-          <Link href="/recette" className="mt-4 flex items-center justify-between rounded-2xl bg-white/12 p-4 ring-1 ring-white/20 backdrop-blur active:bg-white/20">
-            <span>
-              <span className="block text-xs text-blue-100">Recette d&apos;aujourd&apos;hui</span>
-              <span className="block text-2xl font-bold tabular-nums" dir="ltr">{formatMoney(today.total, lang)}</span>
-            </span>
-            <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold">{today.count} vente(s)</span>
-          </Link>
-        )}
-        {/* Bénéfice : réservé à ceux qui voient les prix d'achat */}
-        {can(user, "viewPurchasePrices") && (
-          <Link href="/statistiques" className="mt-3 flex items-center justify-between rounded-2xl bg-emerald-500/25 p-4 ring-1 ring-emerald-300/40 backdrop-blur active:bg-emerald-500/35">
-            <span>
-              <span className="block text-xs text-emerald-100">Bénéfice d&apos;aujourd&apos;hui</span>
-              <span className={`block text-2xl font-bold tabular-nums ${today.profit < 0 ? "text-red-200" : ""}`} dir="ltr">{formatMoney(today.profit, lang)}</span>
-            </span>
-            <LineChart className="size-7 text-emerald-100" aria-hidden />
-          </Link>
-        )}
       </section>
       <div className="-mt-4 grid grid-cols-2 gap-3 px-4 pb-4">
         {items.map((x) => (

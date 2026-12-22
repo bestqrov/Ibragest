@@ -47,17 +47,26 @@ export async function statistics(fromStr: string, toStr: string) {
 }
 
 /** Indicateurs de l'accueil (aujourd'hui). */
-export async function todaySummary() {
+/** Ventes depuis « from » : total, nombre et bénéfice (ventes − prix d'achat des articles vendus, même calcul que Statistiques). */
+export async function salesSummary(from: Date) {
   await connectDB();
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const match = { $match: { status: "completed", date: { $gte: start } } };
+  const match = { $match: { status: "completed", date: { $gte: from } } };
   const [agg, costAgg] = await Promise.all([
     Sale.aggregate([match, { $group: { _id: null, total: { $sum: "$total" }, count: { $sum: 1 } } }]),
     Sale.aggregate([match, { $unwind: "$items" }, { $group: { _id: null, c: { $sum: { $multiply: ["$items.quantity", { $ifNull: ["$items.unitCost", 0] }] } } } }]),
   ]);
   const total: number = agg[0]?.total ?? 0;
-  // Bénéfice du jour = ventes − prix d'achat des articles vendus (même calcul que Statistiques)
-  return { total, count: agg[0]?.count ?? 0, profit: Math.round(total - (costAgg[0]?.c ?? 0)) };
+  return { total, count: (agg[0]?.count ?? 0) as number, profit: Math.round(total - (costAgg[0]?.c ?? 0)) };
+}
+
+/** Aujourd'hui, cette semaine (depuis lundi), ce mois, cette année. */
+export async function periodSummaries() {
+  const day = new Date(); day.setHours(0, 0, 0, 0);
+  const week = new Date(day); week.setDate(week.getDate() - ((week.getDay() + 6) % 7));
+  const month = new Date(day.getFullYear(), day.getMonth(), 1);
+  const year = new Date(day.getFullYear(), 0, 1);
+  const [today, w, m, y] = await Promise.all([salesSummary(day), salesSummary(week), salesSummary(month), salesSummary(year)]);
+  return { today, week: w, month: m, year: y };
 }
 
 export type StatTab = "bons" | "retours" | "sorties" | "achats" | "retours-achat" | "entrees" | "generale";
