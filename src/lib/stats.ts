@@ -50,8 +50,14 @@ export async function statistics(fromStr: string, toStr: string) {
 export async function todaySummary() {
   await connectDB();
   const start = new Date(); start.setHours(0, 0, 0, 0);
-  const agg = await Sale.aggregate([{ $match: { status: "completed", date: { $gte: start } } }, { $group: { _id: null, total: { $sum: "$total" }, count: { $sum: 1 } } }]);
-  return { total: agg[0]?.total ?? 0, count: agg[0]?.count ?? 0 };
+  const match = { $match: { status: "completed", date: { $gte: start } } };
+  const [agg, costAgg] = await Promise.all([
+    Sale.aggregate([match, { $group: { _id: null, total: { $sum: "$total" }, count: { $sum: 1 } } }]),
+    Sale.aggregate([match, { $unwind: "$items" }, { $group: { _id: null, c: { $sum: { $multiply: ["$items.quantity", { $ifNull: ["$items.unitCost", 0] }] } } } }]),
+  ]);
+  const total: number = agg[0]?.total ?? 0;
+  // Bénéfice du jour = ventes − prix d'achat des articles vendus (même calcul que Statistiques)
+  return { total, count: agg[0]?.count ?? 0, profit: Math.round(total - (costAgg[0]?.c ?? 0)) };
 }
 
 export type StatTab = "bons" | "retours" | "sorties" | "achats" | "retours-achat" | "entrees" | "generale";

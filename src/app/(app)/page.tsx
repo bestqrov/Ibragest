@@ -1,6 +1,6 @@
 import { Boxes, Coins, Barcode, CreditCard, Download, Landmark, LineChart, MonitorSmartphone, Settings, ShoppingCart, Store, Truck, Upload, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { requireSession } from "@/lib/auth";
+import { can, requireSession } from "@/lib/auth";
 import { dashboardData } from "@/lib/dashboard";
 import { getDict } from "@/i18n/server";
 import { InstallBanner } from "@/components/InstallBanner";
@@ -118,6 +118,16 @@ async function PhoneHome() {
               <span className="block text-2xl font-bold tabular-nums" dir="ltr">{formatMoney(today.total, lang)}</span>
             </span>
             <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold">{today.count} vente(s)</span>
+          </Link>
+        )}
+        {/* Bénéfice : réservé à ceux qui voient les prix d'achat */}
+        {can(user, "viewPurchasePrices") && (
+          <Link href="/statistiques" className="mt-3 flex items-center justify-between rounded-2xl bg-emerald-500/25 p-4 ring-1 ring-emerald-300/40 backdrop-blur active:bg-emerald-500/35">
+            <span>
+              <span className="block text-xs text-emerald-100">Bénéfice d&apos;aujourd&apos;hui</span>
+              <span className={`block text-2xl font-bold tabular-nums ${today.profit < 0 ? "text-red-200" : ""}`} dir="ltr">{formatMoney(today.profit, lang)}</span>
+            </span>
+            <LineChart className="size-7 text-emerald-100" aria-hidden />
           </Link>
         )}
       </section>
