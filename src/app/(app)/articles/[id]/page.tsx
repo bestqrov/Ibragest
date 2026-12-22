@@ -19,7 +19,7 @@ export default async function EditProductPage({ params, searchParams }: {
   if (!product) notFound();
   return (
     <main className="flex flex-col gap-5 p-5 lg:p-8">
-      <PageHead icon={Package} grad="from-violet-500 to-purple-700" title={product.name} sub={`${t.articles.editProduct} · ${product.reference}`}>
+      <PageHead icon={Package} grad="from-[#0b1324] to-[#16456b]" title={product.name} sub={`${t.articles.editProduct} · ${product.reference}`}>
         <Link href="/articles" className="btn h-12"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{t.articles.back}</Link>
       </PageHead>
       <ProductForm key={id + (saved ?? "")} t={t} product={product} families={families} suppliers={suppliers} priceTypes={priceTypes} saved={saved === "1"} />
