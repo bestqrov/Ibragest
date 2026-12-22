@@ -71,7 +71,7 @@ async function getJson(url: string, ms: number, init?: RequestInit) {
 // ── Recherche dans la copie locale (mêmes règles que le serveur) ──
 const toPos = (p: SnapProduct, withCost: boolean): PosProduct => ({
   productId: p.productId, reference: p.reference, name: p.name, unitPrice: p.unitPrice, stockTracked: p.stockTracked,
-  available: p.available, packQuantity: p.packQuantity, ...(p.tariffs ? { tariffs: p.tariffs } : {}),
+  available: p.available, packQuantity: p.packQuantity, ...(p.tariffs ? { tariffs: p.tariffs } : {}), ...(p.img ? { img: p.img } : {}),
   ...(withCost && p.purchasePrice !== undefined ? { purchasePrice: p.purchasePrice } : {}),
 });
 const has = (p: SnapProduct, t: string) => p.name.toLowerCase().includes(t) || p.reference.toLowerCase().includes(t);

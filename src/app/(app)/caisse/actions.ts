@@ -88,7 +88,7 @@ export async function createProductAction(input: NewProductInput) {
       reference: s(input.reference), name: s(input.name), family: s(input.family), purchasePrice: withCost ? s(input.purchasePrice) : "", sellingPrice: s(input.sellingPrice),
       stockManagementEnabled: true, quantity: s(input.quantity), alertQuantity: s(input.alertQuantity), isFavorite: false, soldByWeight: false, location: s(input.location),
       barcodes: [s(input.barcode)], packBarcode: s(input.packBarcode), packQuantity: s(input.packQuantity), tariffPrices: {}, supplierId: s(input.supplierId), unit: "", vatRate: s(input.vatRate),
-      packPrice: s(input.packPrice), cartonQuantity: "", signalDays: "", image: "", components: [],
+      packPrice: s(input.packPrice), cartonQuantity: "", signalDays: "", image: typeof input.image === "string" ? input.image : "", components: [],
     });
     if ("errors" in r) return { errors: r.errors };
     const product = await sales.posProduct(r.id, withCost);

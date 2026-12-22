@@ -660,7 +660,14 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
                 {catalog.map((p) => (
                   <tr key={p.productId} onClick={() => { add(p); focusScan(); }}
                     onContextMenu={(e) => { if (!live || (!canEditProduct && !canEditStock)) return; e.preventDefault(); setCtx({ p, x: e.clientX, y: e.clientY }); }} className="cursor-pointer border-b border-slate-200 hover:bg-blue-100">
-                    <td className="px-2 py-1.5">{p.name}</td>
+                    <td className="px-2 py-1">
+                      <span className="flex items-center gap-2">
+                        {p.img
+                          ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={`/api/products/${p.productId}/image?v=${p.img}`} alt="" loading="lazy" className="size-9 shrink-0 rounded bg-white object-contain" />
+                          : <span className="size-9 shrink-0 rounded bg-slate-200" aria-hidden />}
+                        <span className="min-w-0">{p.name}</span>
+                      </span>
+                    </td>
                     <td className={`px-2 py-1.5 text-end tabular-nums ${p.stockTracked && p.available <= 0 ? "text-red-600" : ""}`}>{p.stockTracked ? p.available : "—"}</td>
                     {showCost && <td className="whitespace-nowrap px-2 py-1.5 text-end tabular-nums text-slate-500">{money(p.purchasePrice ?? 0)}</td>}
                     <td className="whitespace-nowrap px-2 py-1.5 text-end font-semibold tabular-nums">{money(p.unitPrice)}</td>

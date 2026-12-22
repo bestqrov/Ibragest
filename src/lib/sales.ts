@@ -19,6 +19,8 @@ export type PosProduct = {
   packQuantity: number; purchasePrice?: number;
   /** Prix par type de tarif (id du type → centimes). */
   tariffs?: Record<string, number>;
+  /** Présent si l'article a une photo : version (date de modification) pour /api/products/[id]/image?v=… */
+  img?: string;
 };
 /** productId vide = produit additionnel : il n'existe que dans la vente ou le bon en attente (ni catalogue, ni stock). */
 export type CartLineInput = { productId: string; quantity: number; unitPrice: number; discount?: number; name?: string; unitCost?: number };
@@ -32,12 +34,18 @@ type ProductLean = {
   _id: Types.ObjectId; reference: string; name: string; sellingPrice: number; purchasePrice: number;
   stockManagementEnabled: boolean; quantity: number; packQuantity?: number; packBarcode?: string;
   tariffPrices?: { priceTypeId: Types.ObjectId; price: number }[];
+  hasImg?: boolean; updatedAt?: Date;
 };
-const FIELDS = "reference name sellingPrice purchasePrice stockManagementEnabled quantity packQuantity packBarcode tariffPrices";
+/** La photo elle-même n'est jamais chargée ici (lourde) : seulement « a une photo ? ». */
+const FIELDS = {
+  reference: 1, name: 1, sellingPrice: 1, purchasePrice: 1, stockManagementEnabled: 1, quantity: 1, packQuantity: 1, packBarcode: 1, tariffPrices: 1, updatedAt: 1,
+  hasImg: { $gt: [{ $strLenCP: { $ifNull: ["$image", ""] } }, 0] },
+};
 const toPos = (p: ProductLean): PosProduct => ({
   productId: String(p._id), reference: p.reference, name: p.name, unitPrice: p.sellingPrice,
   stockTracked: p.stockManagementEnabled, available: p.quantity, packQuantity: Math.max(1, p.packQuantity ?? 1),
   ...(p.tariffPrices?.length ? { tariffs: Object.fromEntries(p.tariffPrices.map((x) => [String(x.priceTypeId), x.price])) } : {}),
+  ...(p.hasImg ? { img: String(p.updatedAt?.getTime() ?? 0) } : {}),
 });
 
 /** Liste des articles de la caisse (colonne de gauche) : recherche, famille, favoris, tri. */

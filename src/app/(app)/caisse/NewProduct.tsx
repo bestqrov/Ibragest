@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, X } from "lucide-react";
+import { Check, ImagePlus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fmt, type Dict } from "@/i18n/dictionaries";
 import { isValidQty } from "@/lib/saleCalc";
@@ -25,7 +25,7 @@ export function useUnknownTerm(text: string, enabled: boolean, open: (term: stri
 
 const EMPTY = {
   barcode: "", name: "", family: "", purchasePrice: "", sellingPrice: "", quantity: "", alertQuantity: "", packBarcode: "",
-  packPrice: "", packQuantity: "", location: "", reference: "", supplierId: "", vatRate: "",
+  packPrice: "", packQuantity: "", location: "", reference: "", supplierId: "", vatRate: "", image: "",
 };
 export type NewProductInput = typeof EMPTY;
 /** Entrée passe au champ suivant ; après le prix de vente, Entrée enregistre. */
@@ -80,6 +80,20 @@ export function NewProduct({ t, term, typing = false, families, suppliers, showC
     } catch { setErrs({ form: A.serverError }); }
     setBusy(false);
   };
+  /** Photo réduite à 400 px (JPEG), comme la fiche article. */
+  const pickImage = (file: File | undefined) => {
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 400 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      setV((x) => ({ ...x, image: c.toDataURL("image/jpeg", 0.8) }));
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(file);
+  };
   const onEnter = (e: React.KeyboardEvent<HTMLFormElement>) => {
     const name = (e.target as HTMLInputElement).name;
     if (e.key !== "Enter" || !ENTER_ORDER.includes(name)) return;
@@ -126,6 +140,14 @@ export function NewProduct({ t, term, typing = false, families, suppliers, showC
               ))}
               {field("vatRate", F.vatRate, num)}
             </div>
+            <div className="relative mt-3 grid h-32 w-32 place-items-center overflow-hidden rounded-lg border-2 border-dashed border-slate-300 bg-slate-50">
+              {v.image
+                ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={v.image} alt={F.image} className="size-full object-contain" />
+                    <button type="button" onClick={() => setV({ ...v, image: "" })} aria-label={F.removeImage} className="absolute end-1 top-1 rounded-full bg-red-600 p-1 text-white"><X className="size-3.5" aria-hidden /></button></>
+                : <label className="flex cursor-pointer flex-col items-center gap-1 text-xs text-slate-500"><ImagePlus className="size-7" aria-hidden />{F.image}
+                    <input type="file" accept="image/*" className="sr-only" onChange={(e) => pickImage(e.target.files?.[0])} /></label>}
+            </div>
+            {errs.image && <p role="alert" className="mt-1 text-xs text-red-700">{errs.image}</p>}
             <datalist id="new-product-families">{families.map((f) => <option key={f} value={f} />)}</datalist>
             {errs.form && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{errs.form}</p>}
           </div>
