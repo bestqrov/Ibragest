@@ -13,7 +13,7 @@ import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import { grossTotal, isValidQty, lineTotal, saleTotal } from "@/lib/saleCalc";
 import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
-  catalogAction, checkoutAction, quickEditAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, openSaleByNumberAction, neighborSaleAction, searchAction,
+  catalogAction, checkoutAction, deleteProductAction, quickEditAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, openSaleByNumberAction, neighborSaleAction, searchAction,
 } from "./actions";
 import { NewProduct, useUnknownTerm } from "./NewProduct";
 import { ProductSheet } from "./ProductSheet";
@@ -110,6 +110,24 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         ? `Impossible de supprimer « ${delAsk.name} » : ce client a des ventes, des versements ou un solde. Vous pouvez le rendre « Inactif » depuis Modifier.`
         : "Client introuvable." });
     });
+  };
+  // Clic droit sur un article : « Supprimer » avec confirmation
+  const [delProd, setDelProd] = useState<{ p: PosProduct; err?: string } | null>(null);
+  const [delProdBusy, setDelProdBusy] = useState(false);
+  const confirmDeleteProduct = () => {
+    if (!delProd) return;
+    const { p } = delProd;
+    setDelProdBusy(true);
+    deleteProductAction(p.productId).then((r) => {
+      setDelProdBusy(false);
+      if (r === "ok") {
+        setDelProd(null);
+        setCatalog((cs) => cs.filter((x) => x.productId !== p.productId));
+        setMsg({ kind: "ok", text: "Article supprimé." });
+        focusScan();
+      } else setDelProd({ p, err: r === "usedAsComponent" ? `Impossible de supprimer « ${p.name} » : cet article est composant d'un autre article.`
+        : r === "forbidden" ? "Vous n'avez pas le droit de supprimer des articles." : "Article introuvable." });
+    }).catch(() => { setDelProdBusy(false); setDelProd({ p, err: "Erreur du serveur, réessayez." }); });
   };
   const addingClient = useRef<Set<string> | null>(null);
   const [versement, setVersement] = useState(initialEdit ? centsToInput(initialEdit.versement) : "");
@@ -861,7 +879,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         <>
           <div className="fixed inset-0 z-40" onClick={() => setCtx(null)} onContextMenu={(e) => { e.preventDefault(); setCtx(null); }} />
           <div role="menu" className="fixed z-50 flex min-w-52 flex-col gap-0.5 rounded-lg border border-white/10 bg-[#2a3047] p-1 text-sm text-slate-100 shadow-2xl"
-            style={{ left: Math.min(ctx.x, window.innerWidth - 220), top: Math.min(ctx.y, window.innerHeight - 150) }}>
+            style={{ left: Math.min(ctx.x, window.innerWidth - 220), top: Math.min(ctx.y, window.innerHeight - 190) }}>
             <div className="truncate px-3 py-1.5 text-xs text-slate-400">{ctx.p.name}</div>
             {canEditProduct && <button type="button" role="menuitem" autoFocus className="rounded-md px-3 py-2 text-start hover:bg-blue-600"
               onClick={() => { setFix({ p: ctx.p, field: "price", value: centsToInput(ctx.p.unitPrice) }); setCtx(null); }}>{V.fixPrice}</button>}
@@ -869,6 +887,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
               onClick={() => { setFix({ p: ctx.p, field: "stock", value: String(ctx.p.available).replace(".", ",") }); setCtx(null); }}>{V.fixStock}</button>}
             {canEditProduct && <button type="button" role="menuitem" className="rounded-md px-3 py-2 text-start hover:bg-blue-600"
               onClick={() => { setSheet({ id: ctx.p.productId, name: ctx.p.name, price: ctx.p.unitPrice }); setCtx(null); }}>{V.editSheet}</button>}
+            {canEditProduct && <button type="button" role="menuitem" className="rounded-md px-3 py-2 text-start text-red-300 hover:bg-red-600 hover:text-white"
+              onClick={() => { setDelProd({ p: ctx.p }); setCtx(null); }}>Supprimer</button>}
           </div>
         </>
       )}
@@ -967,6 +987,12 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         : <AppDialog title="Supprimer le client" busy={delBusy} confirmLabel="Supprimer"
             message={<>Voulez-vous vraiment supprimer <b>« {delAsk.name} »</b> ? Cette action est définitive.</>}
             onConfirm={confirmDelete} onClose={() => { setDelAsk(null); focusScan(); }} />)}
+
+      {delProd && (delProd.err
+        ? <AppDialog title="Suppression impossible" message={delProd.err} onClose={() => { setDelProd(null); focusScan(); }} />
+        : <AppDialog title="Supprimer l'article" busy={delProdBusy} confirmLabel="Supprimer"
+            message={<>Voulez-vous vraiment supprimer <b>« {delProd.p.name} »</b> ? Cette action est définitive.</>}
+            onConfirm={confirmDeleteProduct} onClose={() => { setDelProd(null); focusScan(); }} />)}
 
       {pay && (
         <Modal title={c.pay.title} onClose={() => setPay(null)} closeLabel={c.close}>

@@ -3,7 +3,7 @@
 import { can, requireSession } from "@/lib/auth";
 import { partyOptions } from "@/lib/parties";
 import { listPriceTypes } from "@/lib/priceTypes";
-import { getProduct, listFamilies, saveProduct } from "@/lib/products";
+import { deleteProduct, getProduct, listFamilies, saveProduct } from "@/lib/products";
 import * as sales from "@/lib/sales";
 import type { CartLineInput, CheckoutInput } from "@/lib/sales";
 import type { NewProductInput } from "./NewProduct";
@@ -118,4 +118,11 @@ export async function quickEditAction(id: string, input: { sellingPrice?: number
     sellingPrice: input.sellingPrice === undefined ? undefined : Number(input.sellingPrice),
     quantity: input.quantity === undefined ? undefined : Number(input.quantity),
   });
+}
+
+/** Clic droit sur un article de la caisse : « Supprimer » (après confirmation), droit « Créer / modifier les articles ». */
+export async function deleteProductAction(id: string) {
+  const u = await requireSession();
+  if (!can(u, "manageProducts")) return "forbidden" as const;
+  return deleteProduct(String(id));
 }
