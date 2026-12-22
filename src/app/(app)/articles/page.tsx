@@ -114,6 +114,9 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
                   const low = p.stockManagementEnabled && !out && p.quantity <= p.alertQuantity;
                   const name = (
                     <span className="flex items-center gap-1.5 font-semibold">
+                      {!gallery && (p.img
+                        ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={`/api/products/${p.id}/image?v=${p.img}`} alt="" loading="lazy" className="size-9 shrink-0 rounded-md bg-white object-contain ring-1 ring-slate-200" />
+                        : <span className="size-9 shrink-0 rounded-md bg-slate-100" aria-hidden />)}
                       {p.isFavorite && <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" aria-label={a.col.fav} />}
                       {manage ? <Link href={`/articles/${p.id}`} className="hover:text-violet-700">{p.name}</Link> : p.name}
                     </span>

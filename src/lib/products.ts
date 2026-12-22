@@ -61,11 +61,15 @@ export async function listProducts({ q = "", by = "name", fav = false, stock = "
     .limit(size)
     .populate<{ familyId: { name: string } | null }>("familyId", "name")
     .lean();
+  // Quels articles de la page ont une photo ? (sans charger les photos : servies par /api/products/[id]/image)
+  const withImg = new Map((await Product.find({ _id: { $in: docs.map((d) => d._id) }, image: { $nin: ["", null] } }, "_id updatedAt").lean())
+    .map((x) => [String(x._id), String((x as { updatedAt?: Date }).updatedAt?.getTime() ?? 0)]));
   const items = docs.map((d) => ({
     id: String(d._id), reference: d.reference, name: d.name, family: d.familyId?.name ?? "",
     purchasePrice: d.purchasePrice, sellingPrice: d.sellingPrice, stockManagementEnabled: d.stockManagementEnabled,
     quantity: d.quantity, alertQuantity: d.alertQuantity, isFavorite: d.isFavorite,
     barcode: d.barcodes?.[0] ?? "", location: d.location ?? "", image: images ? d.image ?? "" : "",
+    img: withImg.get(String(d._id)) ?? "",
   }));
   return { items, total, page: p, pages };
 }
