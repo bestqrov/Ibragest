@@ -1,6 +1,6 @@
 "use client";
 
-import { Barcode, Boxes, Calculator, Check as CheckIcon, ImagePlus, Info, Layers, Settings2, Tag, X } from "lucide-react";
+import { Barcode, Boxes, Calculator, ImagePlus, Info, Layers, Save, Tag, X } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { Dict } from "@/i18n/dictionaries";
@@ -93,7 +93,7 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
           {tabs.map((k) => (
             <button
               key={k} type="button" role="tab" aria-selected={active === k} onClick={() => { setTab(k); }}
-              className={`flex h-11 shrink-0 items-center gap-2.5 rounded-lg px-3 text-start text-sm font-semibold transition ${active === k ? "bg-gradient-to-r from-[#0b1324] to-[#16456b] text-white shadow" : "text-slate-600 hover:bg-blue-50 hover:text-[#16456b]"}`}
+              className={`flex h-11 shrink-0 items-center gap-2.5 rounded-lg px-3 text-start text-sm font-semibold transition ${active === k ? "bg-gradient-to-b from-violet-500 to-purple-700 text-white shadow" : "text-slate-600 hover:bg-violet-50"}`}
             >
               {(() => { const I = TAB_ICON[k]; return <I className="size-4.5 shrink-0" aria-hidden />; })()}
               {a.tabs[k]}
@@ -102,16 +102,17 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
           ))}
         </div>
 
-        <div className={`min-w-0 flex-1 rounded-xl bg-slate-100/70 ring-1 ring-slate-200 ${inline ? "p-3" : "p-4"}`}>
-          <div role="tabpanel" hidden={active !== "info"} className="flex flex-col gap-4">
-            <Section icon={Info} title="Informations" cols={inline ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-2 xl:grid-cols-3"}>
-            <L label={a.f.name} className="sm:col-span-2">
-              <input name="name" defaultValue={product?.name} className="input" required aria-invalid={!!errs.name} />{err("name")}
-            </L>
+        <div className={`card min-w-0 flex-1 ${inline ? "p-4" : "p-5"}`}>
+          <div role="tabpanel" hidden={active !== "info"} className={`grid sm:grid-cols-2 ${inline ? "gap-x-4 gap-y-2 lg:grid-cols-4" : "gap-4 xl:grid-cols-3"}`}>
             <L label={a.f.reference}>
               <input name="reference" defaultValue={product?.reference} className="input" dir="ltr" aria-invalid={!!errs.reference} />
               {err("reference") ?? <Hint>{a.f.referenceHint}</Hint>}
             </L>
+            <L label={a.f.name} className="sm:col-span-1 xl:col-span-2">
+              <input name="name" defaultValue={product?.name} className="input" required aria-invalid={!!errs.name} />{err("name")}
+            </L>
+            <L label={a.f.unit}><input name="unit" defaultValue={product?.unit} maxLength={30} className="input" /></L>
+            <L label={a.f.vatRate}><input name="vatRate" inputMode="decimal" defaultValue={product?.vatRate ?? 0} dir="ltr" className="input" />{err("vatRate")}</L>
             <L label={a.f.family}>
               <input type="hidden" name="family" value={family} />
               {newFamily
@@ -126,15 +127,7 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
                     <button type="button" className="btn shrink-0 text-red-700" onClick={() => setFamily("")} aria-label={a.f.clearFamily} title={a.f.clearFamily}><X className="size-4" aria-hidden /></button>
                   </span>}
             </L>
-            <L label={a.f.supplier}>
-              <select name="supplierId" defaultValue={product?.supplierId ?? ""} className="input">
-                <option value="">—</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-              </select>
-            </L>
             <L label={a.f.location}><input name="location" defaultValue={product?.location} className="input" /></L>
-            <L label={a.f.unit}><input name="unit" defaultValue={product?.unit} maxLength={30} className="input" /></L>
-            </Section>
-            <Section icon={Tag} title="Prix" cols="sm:grid-cols-2 xl:grid-cols-4">
             <L label={a.f.purchasePrice}><input name="purchasePrice" inputMode="decimal" value={buy} onChange={(e) => setBuy(e.target.value)} placeholder="0,00" className="input bg-yellow-50 font-semibold" dir="ltr" />{err("purchasePrice")}</L>
             <L label={a.f.sellingPrice}><input name="sellingPrice" inputMode="decimal" value={sell} onChange={(e) => setSell(e.target.value)} placeholder="0,00" className="input bg-green-50 font-semibold" dir="ltr" />{err("sellingPrice")}</L>
             <L label={`${a.f.margin} %`}>
@@ -142,10 +135,11 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
                 <span>{pct}</span><span className="text-xs font-normal text-slate-500">{margin}</span>
               </span>
             </L>
-            <L label={a.f.vatRate}><input name="vatRate" inputMode="decimal" defaultValue={product?.vatRate ?? 0} dir="ltr" className="input" />{err("vatRate")}</L>
-            <L label={a.f.packPrice}><input name="packPrice" inputMode="decimal" defaultValue={product ? centsToInput(product.packPrice) : ""} placeholder="0,00" dir="ltr" className="input" />{err("packPrice")}</L>
-            </Section>
-            <Section icon={Boxes} title="Stock & colis" cols={inline ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-2 xl:grid-cols-3"}>
+            <L label={a.f.supplier}>
+              <select name="supplierId" defaultValue={product?.supplierId ?? ""} className="input">
+                <option value="">—</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </L>
             <Check name="stockManagementEnabled" checked={stockOn} onChange={setStockOn} label={a.f.stockManagement} hint={a.f.stockManagementHint} />
             {stockOn && (
               <>
@@ -154,6 +148,7 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
               </>
             )}
             {!stockOn && <input type="hidden" name="alertQuantity" value={product?.alertQuantity ?? 0} />}
+            <L label={a.f.packPrice}><input name="packPrice" inputMode="decimal" defaultValue={product ? centsToInput(product.packPrice) : ""} placeholder="0,00" dir="ltr" className="input" />{err("packPrice")}</L>
             <L label={a.f.packQuantity}><input name="packQuantity" inputMode="numeric" defaultValue={product?.packQuantity ?? 1} dir="ltr" className="input" />{err("packQuantity") ?? <Hint>{a.f.packQuantityHint}</Hint>}</L>
             <L label={a.f.cartonQuantity}>
               <span className="flex gap-2">
@@ -163,11 +158,8 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
               {err("cartonQuantity")}
             </L>
             <L label={a.f.signalDays}><input name="signalDays" inputMode="numeric" defaultValue={product?.signalDays ?? 0} dir="ltr" className="input" />{err("signalDays")}</L>
-            </Section>
-            <Section icon={Settings2} title="Options" cols="sm:grid-cols-2">
             <Check name="isFavorite" defaultChecked={product?.isFavorite} label={a.f.favorite} hint={a.f.favoriteHint} />
             <Check name="soldByWeight" defaultChecked={product?.soldByWeight} label={a.f.weight} hint={a.f.weightHint} />
-            </Section>
           </div>
 
           <div role="tabpanel" hidden={active !== "tarif"} className="flex flex-col gap-3">
@@ -225,27 +217,26 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
         </div>
 
         <aside className={`card flex flex-col gap-3 lg:shrink-0 ${inline ? "p-4 lg:w-56" : "p-5 lg:w-72"}`}>
-          <div className={`relative flex ${inline ? "h-32" : "aspect-square"} items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-white transition hover:border-[#16456b]`}>
+          <div className={`relative flex ${inline ? "h-32" : "aspect-square"} items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-50`}>
             {image
               ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={image} alt={a.f.image} className="size-full object-contain" />
                   <button type="button" onClick={() => setImage("")} aria-label={a.f.removeImage} className="absolute end-2 top-2 rounded-full bg-red-600 p-1 text-white"><X className="size-4" aria-hidden /></button></>
-              : <label className="flex size-full cursor-pointer flex-col items-center justify-center gap-2 text-sm text-slate-500 hover:text-[#16456b]"><span className="grid size-14 place-items-center rounded-full bg-blue-50 text-[#16456b]"><ImagePlus className="size-7" aria-hidden /></span>{a.f.image}
+              : <label className="flex cursor-pointer flex-col items-center gap-2 text-sm text-slate-500"><ImagePlus className="size-8" aria-hidden />{a.f.image}
                   <input type="file" accept="image/*" className="sr-only" onChange={(e) => pickImage(e.target.files?.[0])} /></label>}
           </div>
           {err("image")}
-          <h2 className="flex items-center gap-2 font-bold"><Boxes className="size-5 text-[#16456b]" aria-hidden />{a.summary}</h2>
+          <h2 className="flex items-center gap-2 font-bold"><Boxes className="size-5 text-violet-600" aria-hidden />{a.summary}</h2>
           <Sum label={a.f.purchasePrice} value={buy || "—"} />
           <Sum label={a.f.sellingPrice} value={sell || "—"} strong />
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-lg bg-emerald-50 p-3 text-emerald-800"><span className="block text-xs">{a.f.margin}</span><strong dir="ltr" className="text-lg tabular-nums">{margin}</strong></div>
-            <div className="rounded-lg bg-blue-50 p-3 text-[#16456b]"><span className="block text-xs">{a.marginPct}</span><strong dir="ltr" className="text-lg tabular-nums">{pct}</strong></div>
+            <div className="rounded-lg bg-violet-50 p-3 text-violet-800"><span className="block text-xs">{a.marginPct}</span><strong dir="ltr" className="text-lg tabular-nums">{pct}</strong></div>
           </div>
           <Sum label={a.stockState} value={stockOn ? String(product?.quantity ?? 0) : a.untracked} />
           <div className={`mt-auto flex gap-2 pt-2 ${inline ? "flex-col-reverse [&>*]:w-full [&>*]:flex-none" : ""}`}>
-            {onCancel ? <button type="button" onClick={onCancel} className="btn h-12 flex-1 font-semibold text-red-700 hover:bg-red-50"><X className="size-5" strokeWidth={3} aria-hidden />{a.cancel}</button>
-              : <Link href="/articles" className="btn h-12 flex-1 font-semibold text-red-700 hover:bg-red-50"><X className="size-5" strokeWidth={3} aria-hidden />{a.cancel}</Link>}
-            <button className="inline-flex h-12 flex-[2] items-center justify-center gap-2 rounded-xl border border-emerald-700 bg-gradient-to-b from-emerald-500 to-emerald-700 font-semibold text-white shadow-md hover:from-emerald-600 hover:to-emerald-800 disabled:opacity-60" disabled={pending}>
-              <CheckIcon className="size-5" strokeWidth={3} aria-hidden />{pending ? a.saving : a.save}
+            {onCancel ? <button type="button" onClick={onCancel} className="btn h-12 flex-1">{a.cancel}</button> : <Link href="/articles" className="btn h-12 flex-1">{a.cancel}</Link>}
+            <button className="inline-flex h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-violet-500 to-purple-700 font-semibold text-white shadow-md disabled:opacity-60" disabled={pending}>
+              <Save className="size-5" aria-hidden />{pending ? a.saving : a.save}
             </button>
           </div>
         </aside>
@@ -254,15 +245,6 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
   );
 }
 
-/** Bloc titré de la fiche (même style que « Nouveau produit » de la caisse). */
-function Section({ icon: Icon, title, cols, children }: { icon: typeof Info; title: string; cols: string; children: React.ReactNode }) {
-  return (
-    <fieldset className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-      <legend className="flex items-center gap-1.5 px-1 text-xs font-bold uppercase tracking-wide text-[#16456b]"><Icon className="size-3.5" aria-hidden />{title}</legend>
-      <div className={`grid gap-3 ${cols}`}>{children}</div>
-    </fieldset>
-  );
-}
 function L({ label, className = "", children }: { label: string; className?: string; children: React.ReactNode }) {
   return <label className={`flex flex-col gap-1.5 text-sm font-medium text-slate-700 ${className}`}>{label}{children}</label>;
 }

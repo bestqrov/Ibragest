@@ -1,22 +1,16 @@
-import { ArrowLeft, PackagePlus } from "lucide-react";
-import Link from "next/link";
-import { PageHead } from "@/components/PageHead";
 import { getDict } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { partyOptions } from "@/lib/parties";
 import { listPriceTypes } from "@/lib/priceTypes";
 import { listFamilies } from "@/lib/products";
-import { ProductForm } from "../ProductForm";
+import { NewProductForm } from "../NewProductForm";
 
 export default async function NewProductPage() {
   await requirePermission("manageProducts");
   const [{ t }, families, suppliers, priceTypes] = await Promise.all([getDict(), listFamilies(), partyOptions("supplier"), listPriceTypes()]);
   return (
-    <main className="flex flex-col gap-5 p-5 lg:p-8">
-      <PageHead icon={PackagePlus} grad="from-[#0b1324] to-[#16456b]" title={t.articles.newProduct} sub={t.articles.newSub}>
-        <Link href="/articles" className="btn h-12"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{t.articles.back}</Link>
-      </PageHead>
-      <ProductForm t={t} product={null} families={families} suppliers={suppliers} priceTypes={priceTypes} saved={false} />
+    <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-3 sm:p-5 lg:p-8">
+      <NewProductForm t={t} product={null} families={families} suppliers={suppliers} priceTypes={priceTypes} saved={false} />
     </main>
   );
 }
