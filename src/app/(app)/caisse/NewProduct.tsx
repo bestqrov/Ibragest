@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ImagePlus, X } from "lucide-react";
+import { Check, ImagePlus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fmt, type Dict } from "@/i18n/dictionaries";
 import { isValidQty } from "@/lib/saleCalc";
@@ -47,6 +47,8 @@ export function NewProduct({ t, term, typing = false, families, suppliers, showC
   const isCode = /\d/.test(term) && !/\s/.test(term);
   const [v, setV] = useState<NewProductInput>({ ...EMPTY, [isCode ? "barcode" : "name"]: term, quantity: purchase ? "1" : "", ...preset });
   const [errs, setErrs] = useState<Record<string, string>>({});
+  /** Codes-barres en plus du premier (un par couleur / variante). */
+  const [more, setMore] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const input = (k: string) => form.current?.querySelector<HTMLInputElement>(`[name="${k}"]`);
@@ -70,7 +72,7 @@ export function NewProduct({ t, term, typing = false, families, suppliers, showC
     if (purchase && !isValidQty(qty)) return setErrs({ quantity: A.err.invalidNumber });
     setBusy(true); setErrs({});
     try {
-      const r = await createProductAction(purchase ? { ...v, quantity: "" } : v);
+      const r = await createProductAction({ ...(purchase ? { ...v, quantity: "" } : v), moreBarcodes: more });
       if ("product" in r && r.product) return onCreated(r.product, qty);
       if ("errors" in r && r.errors) {
         const out: Record<string, string> = {};
@@ -127,7 +129,25 @@ export function NewProduct({ t, term, typing = false, families, suppliers, showC
               {field("sellingPrice", F.sellingPrice, { ...num, required: true })}
               {field("quantity", F.quantity, num)}
               {field("alertQuantity", F.alertQuantity, num)}
-              {field("barcode", t.caisse.barcode, { dir: "ltr" })}
+              {row("barcode", t.caisse.barcode, (
+                <div className="flex gap-1">
+                  <input name="barcode" value={v.barcode} onChange={(e) => setV({ ...v, barcode: e.target.value })} maxLength={200} autoComplete="off" dir="ltr" aria-invalid={Boolean(errs.barcode)} className="input h-9 min-w-0 flex-1" />
+                  <button type="button" onClick={() => setMore([...more, ""])} title={F.addBarcode} aria-label={F.addBarcode}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#16456b] text-white hover:bg-[#0b1324]"><Plus className="size-5" aria-hidden /></button>
+                </div>
+              ))}
+              {more.map((c, i) => (
+                <label key={`more-${i}`} className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-x-2 text-sm text-slate-800">
+                  <span>{t.caisse.barcode} {i + 2}</span>
+                  <div className="flex gap-1">
+                    <input value={c} autoFocus={c === ""} maxLength={200} autoComplete="off" dir="ltr" className="input h-9 min-w-0 flex-1"
+                      onChange={(e) => setMore(more.map((x, j) => (j === i ? e.target.value : x)))}
+                      onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
+                    <button type="button" onClick={() => setMore(more.filter((_, j) => j !== i))} title={F.remove} aria-label={F.remove}
+                      className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-red-600 text-white hover:bg-red-700"><X className="size-5" aria-hidden /></button>
+                  </div>
+                </label>
+              ))}
               {field("packBarcode", F.packBarcode, { dir: "ltr" })}
               {field("packPrice", F.packPrice, num)}
               {field("packQuantity", F.packQuantity, { ...num, placeholder: "1" })}

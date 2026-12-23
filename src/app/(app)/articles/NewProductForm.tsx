@@ -1,6 +1,6 @@
 "use client";
 
-import { Check as CheckIcon, ImagePlus, X } from "lucide-react";
+import { Check as CheckIcon, ImagePlus, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import type { Dict } from "@/i18n/dictionaries";
@@ -18,6 +18,8 @@ export function NewProductForm({ t, families, suppliers }: {
   const [state, action, pending] = useActionState(saveProductAction, undefined);
   const errs = state?.errors ?? {};
   const [image, setImage] = useState("");
+  /** Codes-barres en plus du premier (un par couleur / variante). */
+  const [more, setMore] = useState<string[]>([]);
   const pickImage = (file: File | undefined) => {
     if (!file) return;
     const img = new Image();
@@ -64,7 +66,22 @@ export function NewProductForm({ t, families, suppliers }: {
             {field("sellingPrice", F.sellingPrice, { ...num, required: true })}
             {field("quantity", F.quantity, num)}
             {field("alertQuantity", F.alertQuantity, num)}
-            {field("barcodes", t.caisse.barcode, { dir: "ltr" })}
+            {row("barcodes", t.caisse.barcode, (
+              <div className="flex gap-1">
+                <input name="barcodes" maxLength={200} autoComplete="off" dir="ltr" className="input h-9 min-w-0 flex-1" />
+                <button type="button" onClick={() => setMore([...more, ""])} title={F.addBarcode} aria-label={F.addBarcode}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#16456b] text-white hover:bg-[#0b1324]"><Plus className="size-5" aria-hidden /></button>
+              </div>
+            ))}
+            {more.map((v, i) => row(`barcodes-${i}`, `${t.caisse.barcode} ${i + 2}`, (
+              <div className="flex gap-1">
+                <input name="barcodes" value={v} autoFocus={v === ""} maxLength={200} autoComplete="off" dir="ltr" className="input h-9 min-w-0 flex-1"
+                  onChange={(e) => setMore(more.map((x, j) => (j === i ? e.target.value : x)))}
+                  onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
+                <button type="button" onClick={() => setMore(more.filter((_, j) => j !== i))} title={F.remove} aria-label={F.remove}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-red-600 text-white hover:bg-red-700"><X className="size-5" aria-hidden /></button>
+              </div>
+            ), "barcodes"))}
             {field("packBarcode", F.packBarcode, { dir: "ltr" })}
             {field("packPrice", F.packPrice, num)}
             {field("packQuantity", F.packQuantity, { ...num, placeholder: "1" })}

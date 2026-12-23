@@ -1,6 +1,30 @@
 # IbraGest — avancement (comparé à DOCUMENTATION.md de Gesfots)
 
-Dernière mise à jour : 2026-12-21
+Dernière mise à jour : 2026-12-23
+
+## Fait le 2026-12-23
+- **« Nouveau produit » (articles et caisse)** : bouton + à côté du code-barres pour ajouter d'autres codes-barres au même article (une couleur = un code ; même nom, prix et stock). ✕ pour en retirer un.
+- **iPhone** : icône d'écran d'accueil (apple-touch-icon, appleWebApp) ; la fenêtre d'installation explique Partager en haut à droite dans Chrome iOS, en bas dans Safari.
+- Vérifié : tsc, eslint. Pas vérifié sur un vrai téléphone.
+
+## Fait le 2026-12-22
+### Photos des articles
+- **Caisse** : petite photo devant chaque article de la liste (carré gris si pas de photo). Les photos ne sont plus chargées avec la liste : seulement « a une photo ? », l'image vient de `/api/products/[id]/image?v=…` (cache navigateur long, `v` change à chaque modification). Hors ligne : carré gris.
+- **Liste des articles** : photo aussi en vue Liste (avant : seulement en vue Fiches).
+- **« Nouveau produit » (code-barres inconnu, caisse / achat comptoir / scan)** : case photo, réduite à 400 px comme la fiche article.
+- Le test « a une photo ? » de la caisse utilise une projection avec expression : MongoDB 4.4 ou plus.
+
+### Caisse
+- **Clic droit sur un article › Supprimer**, avec confirmation (droit « Créer / modifier les articles », vérifié aussi côté serveur). Refusé si l'article est composant d'un autre ; les ventes passées gardent le nom.
+- **« Nouveau produit »** : ancienne mise en page gardée (le client a refusé le nouveau design), seul l'en-tête passe en bleu (couleurs de l'application `#0b1324` → `#16456b`).
+
+### Articles
+- **« Ajouter produit »** (`/articles/new`, composant `NewProductForm.tsx`) : mêmes champs et même mise en page que « Nouveau produit » de la caisse (libellés à gauche, ✕ / ✓ à droite, photo), en-tête bleu. Stock suivi d'office. Unité, cartons, jours de signal, favori, poids, tarifs, composants et codes-barres en plus : dans la fiche d'édition.
+- Fiche d'édition (`ProductForm.tsx`, aussi ouverte depuis la caisse) : ancienne mise en page, en-tête de page bleu.
+
+### Téléphone et Recette
+- **Recette** (`/recette`) : en haut, recette et bénéfice du jour ; puis bénéfices **semaine** (depuis lundi), **mois** et **année** avec ventes et nombre de ventes. Bénéfice = ventes − prix d'achat des articles vendus (comme Statistiques, dépenses non déduites), visible seulement avec le droit « voir les prix d'achat ».
+- Accueil téléphone : les cartes recette / bénéfice retirées (déplacées dans Recette).
 
 ## Fait le 2026-12-21
 ### Caisse : bouton Impression ON / OFF

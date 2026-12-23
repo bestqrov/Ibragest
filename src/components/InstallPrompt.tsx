@@ -12,6 +12,8 @@ const KEY = "ibg-install-later";
  */
 export function InstallPrompt() {
   const [mode, setMode] = useState<"android" | "ios" | null>(null);
+  /** iPhone : Chrome (CriOS), Firefox (FxiOS)… ont le bouton Partager en haut, pas en bas. */
+  const [iosBrowser, setIosBrowser] = useState<"safari" | "chrome" | "other">("safari");
   const [evt, setEvt] = useState<BIP | null>(null);
   // Bouton vert du haut : visible tant que l'application n'est pas installée (même après « Plus tard »)
   const [bar, setBar] = useState<"android" | "ios" | null>(null);
@@ -23,6 +25,7 @@ export function InstallPrompt() {
     const later = Number(localStorage.getItem(KEY) || 0) > Date.now();
     if (!phone || installed) return;
     const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (ios) setIosBrowser(/CriOS/i.test(navigator.userAgent) ? "chrome" : /FxiOS|EdgiOS|OPiOS/i.test(navigator.userAgent) ? "other" : "safari");
     setBar(ios ? "ios" : "android");
     setMode(ios ? "ios" : "android");
     if (!later && ios) setOpen(true);
@@ -70,8 +73,12 @@ export function InstallPrompt() {
         )}
         {mode === "ios" ? (
           <ol className="mt-5 space-y-3 rounded-2xl bg-slate-100 p-4 text-sm">
-            <li className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-lg bg-white text-blue-600 shadow-sm"><Share className="size-5" /></span><span>Touchez le bouton <b>Partager</b> en bas de Safari</span></li>
-            <li className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-lg bg-white text-slate-700 shadow-sm"><PlusSquare className="size-5" /></span><span>Choisissez <b>Sur l&apos;écran d&apos;accueil</b></span></li>
+            <li className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-lg bg-white text-blue-600 shadow-sm"><Share className="size-5" /></span><span>{iosBrowser === "chrome"
+              ? <>Touchez le bouton <b>Partager</b> <Share className="inline size-4" /> en haut à droite, dans la barre d&apos;adresse de Chrome</>
+              : iosBrowser === "other" ? <>Ouvrez le menu du navigateur et touchez <b>Partager</b></>
+              : <>Touchez le bouton <b>Partager</b> <Share className="inline size-4" /> en bas de Safari (ou ••• puis Partager)</>}</span></li>
+            <li className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-lg bg-white text-slate-700 shadow-sm"><PlusSquare className="size-5" /></span><span>Faites défiler et choisissez <b>Sur l&apos;écran d&apos;accueil</b> (Add to Home Screen), puis <b>Ajouter</b></span></li>
+            {iosBrowser !== "safari" && <li className="text-xs text-slate-500">Si l&apos;option n&apos;apparaît pas, ouvrez ce site dans <b>Safari</b> et refaites ces étapes.</li>}
           </ol>
         ) : null}
         <div className="mt-5 flex gap-3">

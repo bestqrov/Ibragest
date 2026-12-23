@@ -21,7 +21,12 @@ import "@fontsource/almarai/700.css";
 import "./globals.css";
 
 
-export const metadata: Metadata = { title: "IbraGest", description: "Gestion commerciale" };
+export const metadata: Metadata = {
+  title: "IbraGest", description: "Gestion commerciale",
+  // iPhone : icône et plein écran quand on l'ajoute à l'écran d'accueil (Safari ou Chrome)
+  appleWebApp: { capable: true, title: "IbraGest", statusBarStyle: "black-translucent" },
+  icons: { icon: "/icons/icon-192.png", apple: [{ url: "/icons/icon-192.png", sizes: "180x180" }] },
+};
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const lang = await getLang();
