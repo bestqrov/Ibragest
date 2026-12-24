@@ -72,12 +72,19 @@ export function InstallPrompt() {
           </ol>
         )}
         {mode === "ios" ? (
-          <ol className="mt-5 space-y-3 rounded-2xl bg-slate-100 p-4 text-sm">
-            <li className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-lg bg-white text-blue-600 shadow-sm"><Share className="size-5" /></span><span>{iosBrowser === "chrome"
-              ? <>Touchez le bouton <b>Partager</b> <Share className="inline size-4" /> en haut à droite, dans la barre d&apos;adresse de Chrome</>
-              : iosBrowser === "other" ? <>Ouvrez le menu du navigateur et touchez <b>Partager</b></>
-              : <>Touchez le bouton <b>Partager</b> <Share className="inline size-4" /> en bas de Safari (ou ••• puis Partager)</>}</span></li>
-            <li className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-lg bg-white text-slate-700 shadow-sm"><PlusSquare className="size-5" /></span><span>Faites défiler et choisissez <b>Sur l&apos;écran d&apos;accueil</b> (Add to Home Screen), puis <b>Ajouter</b></span></li>
+          // Étapes en texte seulement (pas d'aspect bouton) : le site ne peut pas installer lui-même sur iPhone
+          <ol className="mt-5 space-y-3 text-sm text-slate-800">
+            <li className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">Sur iPhone, l&apos;installation se fait depuis le menu du navigateur (Apple ne permet pas de bouton direct).</li>
+            {(iosBrowser === "chrome"
+              ? [<>Touchez <Share className="mx-0.5 inline size-4 text-blue-600" /> <b>Partager</b> en haut à droite (dans la barre d&apos;adresse) — ou <b>•••</b> en bas, puis <b>Partager</b></>]
+              : iosBrowser === "other" ? [<>Ouvrez le menu du navigateur et touchez <b>Partager</b></>]
+              : [<>En bas de Safari, touchez <b>☰</b> ou <b>•••</b> à côté de l&apos;adresse</>, <>Touchez <Share className="mx-0.5 inline size-4 text-blue-600" /> <b>Partager</b></>]
+            ).concat([
+              <>Faites défiler et choisissez <PlusSquare className="mx-0.5 inline size-4" /> <b>Sur l&apos;écran d&apos;accueil</b></>,
+              <>Laissez <b>Ouvrir comme app web</b> activé, puis touchez <b>Ajouter</b></>,
+            ]).map((step, i) => (
+              <li key={i} className="flex items-start gap-3"><span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-[#0b2257] text-xs font-bold text-white">{i + 1}</span><span>{step}</span></li>
+            ))}
             {iosBrowser !== "safari" && <li className="text-xs text-slate-500">Si l&apos;option n&apos;apparaît pas, ouvrez ce site dans <b>Safari</b> et refaites ces étapes.</li>}
           </ol>
         ) : null}
