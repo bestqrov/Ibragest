@@ -3,6 +3,7 @@
 import { Check, ImagePlus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fmt, type Dict } from "@/i18n/dictionaries";
+import { useProductImage } from "@/lib/productImage";
 import { isValidQty } from "@/lib/saleCalc";
 import type { PosProduct } from "@/lib/sales";
 import { createProductAction, productExistsAction } from "./actions";
@@ -67,7 +68,7 @@ export function NewProduct({ t, term, typing = false, families, suppliers, showC
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || photo.busy) return;
     const qty = Number(v.quantity.trim().replace(",", "."));
     if (purchase && !isValidQty(qty)) return setErrs({ quantity: A.err.invalidNumber });
     setBusy(true); setErrs({});
@@ -83,19 +84,7 @@ export function NewProduct({ t, term, typing = false, families, suppliers, showC
     setBusy(false);
   };
   /** Photo réduite à 400 px (JPEG), comme la fiche article. */
-  const pickImage = (file: File | undefined) => {
-    if (!file) return;
-    const img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, 400 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-      setV((x) => ({ ...x, image: c.toDataURL("image/jpeg", 0.8) }));
-      URL.revokeObjectURL(img.src);
-    };
-    img.src = URL.createObjectURL(file);
-  };
+  const photo = useProductImage((image) => setV((x) => ({ ...x, image })));
   const onEnter = (e: React.KeyboardEvent<HTMLFormElement>) => {
     const name = (e.target as HTMLInputElement).name;
     if (e.key !== "Enter" || !ENTER_ORDER.includes(name)) return;
@@ -164,9 +153,10 @@ export function NewProduct({ t, term, typing = false, families, suppliers, showC
               {v.image
                 ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={v.image} alt={F.image} className="size-full object-contain" />
                     <button type="button" onClick={() => setV({ ...v, image: "" })} aria-label={F.removeImage} className="absolute end-1 top-1 rounded-full bg-red-600 p-1 text-white"><X className="size-3.5" aria-hidden /></button></>
-                : <label className="flex cursor-pointer flex-col items-center gap-1 text-xs text-slate-500"><ImagePlus className="size-7" aria-hidden />{F.image}
-                    <input type="file" accept="image/*" className="sr-only" onChange={(e) => pickImage(e.target.files?.[0])} /></label>}
+                : <label className="flex cursor-pointer flex-col items-center gap-1 text-xs text-slate-500"><ImagePlus className="size-7" aria-hidden />{photo.busy ? F.imageBusy : F.image}
+                    <input type="file" accept="image/*,.heic,.heif" disabled={photo.busy} className="sr-only" onChange={(e) => void photo.pick(e.target)} /></label>}
             </div>
+            {photo.failed && <p role="alert" className="mt-1 text-xs text-red-700">{F.imageFailed}</p>}
             {errs.image && <p role="alert" className="mt-1 text-xs text-red-700">{errs.image}</p>}
             <datalist id="new-product-families">{families.map((f) => <option key={f} value={f} />)}</datalist>
             {errs.form && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{errs.form}</p>}
@@ -176,7 +166,7 @@ export function NewProduct({ t, term, typing = false, families, suppliers, showC
             <button type="button" onClick={onClose} disabled={busy} className="grid w-24 place-items-center rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700 hover:bg-red-50">
               <X className="size-10 text-red-600" strokeWidth={4} aria-hidden />{A.cancel}
             </button>
-            <button type="submit" disabled={busy} className="grid w-24 place-items-center rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700 hover:bg-green-50 disabled:opacity-50">
+            <button type="submit" disabled={busy || photo.busy} className="grid w-24 place-items-center rounded-lg border border-slate-200 py-2 text-xs font-semibold text-slate-700 hover:bg-green-50 disabled:opacity-50">
               <Check className="size-10 text-green-600" strokeWidth={4} aria-hidden />{busy ? A.saving : A.save}
             </button>
           </div>

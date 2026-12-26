@@ -4,6 +4,7 @@ import { Barcode, Boxes, Calculator, ImagePlus, Info, Layers, Save, Tag, X } fro
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { Dict } from "@/i18n/dictionaries";
+import { useProductImage } from "@/lib/productImage";
 import type { ProductView } from "@/lib/products";
 import { centsToInput, parseMoney } from "@/lib/money";
 import { createPriceTypeAction, saveProductAction } from "./actions";
@@ -57,19 +58,7 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
     const per = Number((f.elements.namedItem("packQuantity") as HTMLInputElement | null)?.value || 1);
     if (Number.isFinite(q) && per >= 1) setCartons(String(Math.floor(q / per)));
   };
-  const pickImage = (file: File | undefined) => {
-    if (!file) return;
-    const img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, 400 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-      setImage(c.toDataURL("image/jpeg", 0.8));
-      URL.revokeObjectURL(img.src);
-    };
-    img.src = URL.createObjectURL(file);
-  };
+  const photo = useProductImage(setImage);
   const b = parseMoney(buy), s = parseMoney(sell);
   const margin = b !== null && s !== null ? centsToInput(s - b) : "—";
 
@@ -221,9 +210,10 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
             {image
               ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={image} alt={a.f.image} className="size-full object-contain" />
                   <button type="button" onClick={() => setImage("")} aria-label={a.f.removeImage} className="absolute end-2 top-2 rounded-full bg-red-600 p-1 text-white"><X className="size-4" aria-hidden /></button></>
-              : <label className="flex cursor-pointer flex-col items-center gap-2 text-sm text-slate-500"><ImagePlus className="size-8" aria-hidden />{a.f.image}
-                  <input type="file" accept="image/*" className="sr-only" onChange={(e) => pickImage(e.target.files?.[0])} /></label>}
+              : <label className="flex cursor-pointer flex-col items-center gap-2 text-sm text-slate-500"><ImagePlus className="size-8" aria-hidden />{photo.busy ? a.f.imageBusy : a.f.image}
+                  <input type="file" accept="image/*,.heic,.heif" disabled={photo.busy} className="sr-only" onChange={(e) => void photo.pick(e.target)} /></label>}
           </div>
+          {photo.failed && <p role="alert" className="text-xs text-red-700">{a.f.imageFailed}</p>}
           {err("image")}
           <h2 className="flex items-center gap-2 font-bold"><Boxes className="size-5 text-violet-600" aria-hidden />{a.summary}</h2>
           <Sum label={a.f.purchasePrice} value={buy || "—"} />
@@ -235,7 +225,7 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
           <Sum label={a.stockState} value={stockOn ? String(product?.quantity ?? 0) : a.untracked} />
           <div className={`mt-auto flex gap-2 pt-2 ${inline ? "flex-col-reverse [&>*]:w-full [&>*]:flex-none" : ""}`}>
             {onCancel ? <button type="button" onClick={onCancel} className="btn h-12 flex-1">{a.cancel}</button> : <Link href="/articles" className="btn h-12 flex-1">{a.cancel}</Link>}
-            <button className="inline-flex h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-violet-500 to-purple-700 font-semibold text-white shadow-md disabled:opacity-60" disabled={pending}>
+            <button className="inline-flex h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-violet-500 to-purple-700 font-semibold text-white shadow-md disabled:opacity-60" disabled={pending || photo.busy}>
               <Save className="size-5" aria-hidden />{pending ? a.saving : a.save}
             </button>
           </div>
