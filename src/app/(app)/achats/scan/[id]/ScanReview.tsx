@@ -13,7 +13,8 @@ import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import { PAY_METHODS } from "@/lib/payMethods";
 import { VAT_RATES, purchaseTotals } from "@/lib/purchaseCalc";
 import { lineTotal } from "@/lib/saleCalc";
-import { AI_CENTS_PER_PAGE, scanLine, type ScanLineState } from "@/lib/scanCalc";
+import { aiPerPage, type AiId } from "@/lib/aiProviders";
+import { scanLine, type ScanLineState } from "@/lib/scanCalc";
 import type { ScanDraft, ScanView } from "@/lib/scans";
 import { NewProduct } from "../../../caisse/NewProduct";
 import { aiReadAction, confirmScanAction, duplicateInvoiceAction, rematchAction, saveScanAction } from "../actions";
@@ -24,11 +25,14 @@ const toRows = (ls: ScanView["lines"]): Row[] => ls.map((l) => ({ ...l, id: ++ro
 const BAR: Record<ScanLineState, string> = { ok: "border-s-green-500", check: "border-s-amber-500 bg-amber-50/60", new: "border-s-red-500 bg-red-50/60" };
 const TAG: Record<ScanLineState, string> = { ok: "bg-green-100 text-green-800", check: "bg-amber-100 text-amber-900", new: "bg-red-100 text-red-800" };
 
-export function ScanReview({ t, lang, scan, today, suppliers, families, isAdmin, canAddProduct, showCost, aiReady }: {
+type ActiveAi = { id: AiId; name: string; model: string };
+
+export function ScanReview({ t, lang, scan, today, suppliers, families, isAdmin, canAddProduct, showCost, ai }: {
   t: Dict; lang: Lang; scan: ScanView; today: string; suppliers: { id: string; name: string; code: string }[]; families: string[];
-  isAdmin: boolean; canAddProduct: boolean; showCost: boolean; aiReady: boolean;
+  isAdmin: boolean; canAddProduct: boolean; showCost: boolean; ai: ActiveAi | null;
 }) {
   const s = t.purchases.scan, a = t.purchases;
+  const free = ai !== null && aiPerPage(ai.id, ai.model) === 0;
   const router = useRouter();
   const [rows, setRows] = useState<Row[]>(() => toRows(scan.lines));
   const [h, setH] = useState({ supplierId: scan.supplierId, invoice: scan.invoice, date: scan.date || today, vatRate: scan.vatRate, priceMode: scan.priceMode });
@@ -108,7 +112,8 @@ export function ScanReview({ t, lang, scan, today, suppliers, families, isAdmin,
     setRows(toRows(n.lines)); setEdit(null);
     setH({ supplierId: n.supplierId || h.supplierId, invoice: n.invoice || h.invoice, date: n.date || h.date, vatRate: n.vatRate, priceMode: n.priceMode });
     setDoc({ ht: n.docHT, ttc: n.docTTC, aiCost: n.aiCost });
-    setMsg({ kind: "ok", text: fmt(s.ai.done, { p: m(r.cost) }) });
+    const done = !r.cost ? s.ai.doneFree : fmt(s.ai.done, { p: m(r.cost) });
+    setMsg(r.missing ? { kind: "err", text: `${done} ${fmt(s.ai.missing, { n: String(r.missing) })}` } : { kind: "ok", text: done });
   };
 
   const src = (n: number) => `/achats/scan/image/${scan.id}/${n}`;
@@ -137,7 +142,7 @@ export function ScanReview({ t, lang, scan, today, suppliers, families, isAdmin,
           <button key={n} type="button" onClick={() => setPage(n)} aria-pressed={n === page} className={`btn h-9 px-3 ${n === page ? "border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-600" : ""}`}>{fmt(s.page, { n: String(n + 1) })}</button>))}
         </div>}
         <button type="button" onClick={() => setDlg("ai")} disabled={busy} className="btn h-10 border-violet-300 bg-violet-50 font-semibold text-violet-800 hover:bg-violet-100">
-          <Sparkles className={`size-4 ${aiBusy ? "animate-pulse" : ""}`} aria-hidden />{s.ai.button}<span className="rounded-full bg-violet-200 px-2 py-0.5 text-xs">{s.ai.paidTag}</span>
+          <Sparkles className={`size-4 ${aiBusy ? "animate-pulse" : ""}`} aria-hidden />{s.ai.button}<span className="rounded-full bg-violet-200 px-2 py-0.5 text-xs">{free ? s.ai.freeTag : s.ai.paidTag}</span>
         </button>
         {doc.aiCost > 0 && <p className="text-center text-xs text-slate-500">{fmt(s.ai.spent, { p: m(doc.aiCost) })}</p>}
       </section>
@@ -242,25 +247,25 @@ export function ScanReview({ t, lang, scan, today, suppliers, families, isAdmin,
         }} />}
       {dlg === "confirm" && <AppDialog tone="info" title={s.confirmTitle} confirmLabel={s.confirm} cancelLabel={t.common.cancel} busy={pending} onClose={() => setDlg(null)} onConfirm={confirm}
         message={<>{fmt(s.confirmBody, { n: String(rows.length), t: m(tt.total) })}{dup && <p className="mt-2 font-semibold text-red-700">{fmt(s.duplicateWarn, { n: dup.number })}</p>}{bad && <p className="mt-2 font-semibold text-red-700">{s.diffWarn}</p>}</>} />}
-      {dlg === "ai" && (aiReady
-        ? <AppDialog tone="info" title={s.ai.title} confirmLabel={s.ai.run} cancelLabel={t.common.cancel} onClose={() => setDlg(null)} onConfirm={runAi} message={<AiCost t={t} pages={scan.pages} m={m} />} />
-        : <AppDialog tone="info" title={s.ai.offTitle} cancelLabel={t.common.cancel} confirmLabel={s.ai.settings} onConfirm={isAdmin ? () => router.push("/parametres?tab=ai") : undefined} onClose={() => setDlg(null)} message={<><p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{s.ai.off}</p><AiCost t={t} pages={scan.pages} m={m} /></>} />)}
+      {dlg === "ai" && (ai
+        ? <AppDialog tone="info" title={free ? s.ai.titleFree : s.ai.title} confirmLabel={s.ai.run} cancelLabel={t.common.cancel} onClose={() => setDlg(null)} onConfirm={runAi} message={<AiCost t={t} ai={ai} pages={scan.pages} m={m} />} />
+        : <AppDialog tone="info" title={s.ai.offTitle} cancelLabel={t.common.cancel} confirmLabel={s.ai.settings} onConfirm={isAdmin ? () => router.push("/parametres?tab=ai") : undefined} onClose={() => setDlg(null)} message={<><p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{s.ai.off}</p></>} />)}
     </div>
   );
 }
 
 /** Explication et prix estimé, avant toute dépense. */
-function AiCost({ t, pages, m }: { t: Dict; pages: number; m: (v: number) => string }) {
-  const s = t.purchases.scan.ai;
+function AiCost({ t, ai, pages, m }: { t: Dict; ai: ActiveAi; pages: number; m: (v: number) => string }) {
+  const s = t.purchases.scan.ai, cents = aiPerPage(ai.id, ai.model);
   const line = (label: string, n: number, strong = false) => (
-    <tr className={strong ? "bg-violet-100 font-bold text-violet-900" : "border-t border-slate-200"}><td className="px-3 py-1.5">{label}</td><td className="px-3 py-1.5 text-end tabular-nums">{fmt(s.about, { p: m(n * AI_CENTS_PER_PAGE) })}</td></tr>
+    <tr className={strong ? "bg-violet-100 font-bold text-violet-900" : "border-t border-slate-200"}><td className="px-3 py-1.5">{label}</td><td className="px-3 py-1.5 text-end tabular-nums">{fmt(s.about, { p: m(n * (cents ?? 0)) })}</td></tr>
   );
   return (
     <div className="flex flex-col gap-2.5 text-sm">
       <p>{s.intro}</p>
-      <div className="overflow-hidden rounded-lg border border-slate-200"><table className="w-full" aria-label={s.priceTitle}><tbody>{line(fmt(s.thisDoc, { n: String(pages) }), pages, true)}{line(s.perPage, 1)}{line(s.tenPages, 10)}{line(s.hundredPages, 100)}</tbody></table></div>
-      <p className="text-slate-600">{s.how}</p>
-      <p className="text-slate-600">{s.privacy} {s.replace}</p>
+      {!cents ? <p className="rounded-lg bg-violet-100 px-3 py-2 font-semibold text-violet-900">{cents === 0 ? s.priceFree : s.priceUnknown}</p> : <div className="overflow-hidden rounded-lg border border-slate-200"><table className="w-full" aria-label={s.priceTitle}><tbody>{line(fmt(s.thisDoc, { n: String(pages) }), pages, true)}{line(s.perPage, 1)}{line(s.tenPages, 10)}{line(s.hundredPages, 100)}</tbody></table></div>}
+      <p className="text-slate-600">{!cents ? s.howUnknown : s.how}</p>
+      <p className="text-slate-600">{fmt(s.privacy, { s: ai.name })} {s.replace}</p>
     </div>
   );
 }

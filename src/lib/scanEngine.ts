@@ -6,7 +6,8 @@ import type { Box } from "./scanParse";
  */
 export type ScanPage = { canvas: HTMLCanvasElement; boxes: Box[] | null };
 
-const LONG = 2000; // côté long utilisé pour la lecture
+const LONG = 2400; // côté long gardé en mémoire et envoyé à l'IA : les petits caractères doivent rester lisibles
+const OCR = 2000; // côté long utilisé pour la lecture gratuite
 const canvasOf = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 function draw(src: CanvasImageSource, w: number, h: number, long: number) {
   const k = Math.min(1, long / Math.max(w, h)), c = canvasOf(w * k, h * k), g = c.getContext("2d")!;
@@ -86,10 +87,13 @@ const blobOf = (c: HTMLCanvasElement, q: number) => new Promise<Blob>((ok, ko) =
 
 /** Photo compressée conservée avec le document (base64, sans en-tête). */
 export async function pageJpeg(p: ScanPage): Promise<string> {
-  const small = draw(p.canvas, p.canvas.width, p.canvas.height, 1600);
-  let b = await blobOf(small, 0.7);
-  if (b.size > 700_000) b = await blobOf(small, 0.45);
-  const bytes = new Uint8Array(await b.arrayBuffer());
+  // 1,1 Mo au plus : 5 pages doivent passer dans un seul envoi (8 Mo en base64)
+  let b: Blob | null = null;
+  for (const [long, q] of [[LONG, 0.8], [LONG, 0.6], [2000, 0.6], [1600, 0.5]]) {
+    b = await blobOf(draw(p.canvas, p.canvas.width, p.canvas.height, long), q);
+    if (b.size <= 1_100_000) break;
+  }
+  const bytes = new Uint8Array(await b!.arrayBuffer());
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
@@ -99,7 +103,7 @@ let worker: Worker | null = null, seq = 0;
 /** Textes positionnés d'une page. */
 export async function readPage(p: ScanPage): Promise<Box[]> {
   if (p.boxes) return p.boxes;
-  const image = await (await blobOf(p.canvas, 0.92)).arrayBuffer();
+  const image = await (await blobOf(draw(p.canvas, p.canvas.width, p.canvas.height, OCR), 0.92)).arrayBuffer();
   const w = (worker ??= new Worker("/scan/ocr-worker.js", { type: "module" })), id = ++seq;
   return new Promise<Box[]>((ok, ko) => {
     const end = () => { w.removeEventListener("message", msg); w.removeEventListener("error", bad); };

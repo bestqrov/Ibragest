@@ -47,8 +47,8 @@ export async function aiReadAction(id: string) {
     if (!imgs.length) return { error: "notFound" as const };
     const r = await readWithAi(imgs);
     if ("failed" in r) return { error: r.failed };
-    await scans.applyAi(id, r.parsed, r.cost);
+    await scans.applyAi(id, r.parsed, r.cost ?? 0);
     if (r.error) return { error: r.error, cost: r.cost };
-    return { scan: await scans.getScan(id), cost: r.cost };
+    return { scan: await scans.getScan(id), cost: r.cost, missing: r.missing };
   } catch (e) { return fail("aiRead", e); }
 }

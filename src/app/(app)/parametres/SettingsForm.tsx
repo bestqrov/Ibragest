@@ -283,7 +283,7 @@ export function SettingsForm({ t, s, lang, backups, priceTypes, aiKey, startTab 
 
         <div className={panel("ai")}>
           <Head title={p.aiKey.tab} sub={p.aiKey.sub} />
-          <AiPanel t={t} initial={aiKey} />
+          <AiPanel t={t} lang={lang} initial={aiKey} />
         </div>
 
         {/* La clé IA a son propre bouton : elle n'est pas enregistrée par ce formulaire */}

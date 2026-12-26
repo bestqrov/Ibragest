@@ -18,7 +18,8 @@ export const scanFr = {
     intro: "La lecture normale est gratuite. Utilisez l'IA seulement si elle a mal lu : écriture à la main, photo difficile, tableau compliqué.",
     thisDoc: "Ce document : {n} page(s)", priceTitle: "Prix estimé", perPage: "1 page", tenPages: "10 pages", hundredPages: "100 pages par mois", about: "environ {p}",
     how: "Le prix dépend du nombre de pages et de lignes : une page courte coûte moins, une page très chargée peut coûter le double. Chaque nouvelle lecture est payée, même sur le même document. Le coût réel s'affiche après la lecture.",
-    privacy: "L'image du document est envoyée à Anthropic (service Claude), sur Internet.", replace: "Les lignes actuelles seront remplacées par le résultat de l'IA.",
+    privacy: "L'image du document est envoyée à {s}, sur Internet.", replace: "Les lignes actuelles seront remplacées par le résultat de l'IA.",
+    freeTag: "gratuit", titleFree: "Lecture par l'IA (gratuite)", priceFree: "Gratuit avec ce modèle, dans la limite du nombre de lectures par jour.", priceUnknown: "Prix : selon le tarif de votre service d'IA.", howUnknown: "Chaque nouvelle lecture compte, même sur le même document.", doneFree: "Lecture terminée.", missing: "L'IA a compté {n} ligne(s) de plus sur le document : comparez avec l'image et ajoutez ce qui manque.",
     done: "Lecture terminée. Coût réel : environ {p}.", spent: "Coût IA de ce document : environ {p}", off: "La lecture par l'IA n'est pas encore activée. L'administrateur ajoute la clé API dans Paramètres → Intelligence artificielle. La lecture gratuite fonctionne sans clé.", offTitle: "IA non activée", settings: "Ouvrir les paramètres",
   },
   err: {
@@ -47,7 +48,8 @@ export const scanAr: typeof scanFr = {
     intro: "القراءة العادية مجانية. استعمل الذكاء الاصطناعي فقط إذا أخطأت: كتابة باليد، صورة صعبة أو جدول معقد.",
     thisDoc: "هذه الوثيقة: {n} صفحة", priceTitle: "الثمن التقديري", perPage: "صفحة واحدة", tenPages: "10 صفحات", hundredPages: "100 صفحة في الشهر", about: "حوالي {p}",
     how: "الثمن حسب عدد الصفحات والأسطر: الصفحة القصيرة أرخص، والصفحة المليئة قد تكلف الضعف. كل قراءة جديدة مدفوعة، حتى لنفس الوثيقة. التكلفة الحقيقية تظهر بعد القراءة.",
-    privacy: "تُرسل صورة الوثيقة إلى Anthropic (خدمة Claude) عبر الإنترنت.", replace: "ستُعوَّض الأسطر الحالية بنتيجة الذكاء الاصطناعي.",
+    privacy: "تُرسل صورة الوثيقة إلى {s} عبر الإنترنت.", replace: "ستُعوَّض الأسطر الحالية بنتيجة الذكاء الاصطناعي.",
+    freeTag: "مجاني", titleFree: "القراءة بالذكاء الاصطناعي (مجانية)", priceFree: "مجاني مع هذا النموذج، في حدود عدد القراءات في اليوم.", priceUnknown: "الثمن: حسب تعريفة خدمة الذكاء الاصطناعي.", howUnknown: "كل قراءة جديدة محسوبة، حتى لنفس الوثيقة.", doneFree: "انتهت القراءة.", missing: "عدّ الذكاء الاصطناعي {n} سطراً إضافياً في الوثيقة: قارن مع الصورة وأضف ما ينقص.",
     done: "انتهت القراءة. التكلفة الحقيقية: حوالي {p}.", spent: "تكلفة الذكاء الاصطناعي لهذه الوثيقة: حوالي {p}", off: "القراءة بالذكاء الاصطناعي غير مفعّلة بعد. يضيف المدير مفتاح API في الإعدادات ← الذكاء الاصطناعي. القراءة المجانية تعمل بدون مفتاح.", offTitle: "الذكاء الاصطناعي غير مفعّل", settings: "فتح الإعدادات",
   },
   err: {
