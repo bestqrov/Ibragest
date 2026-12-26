@@ -99,7 +99,8 @@ export async function getProduct(id: string): Promise<ProductView | null> {
   return {
     id: String(d._id), reference: d.reference, name: d.name, family: d.familyId?.name ?? "",
     purchasePrice: d.purchasePrice, sellingPrice: d.sellingPrice, stockManagementEnabled: d.stockManagementEnabled,
-    quantity: d.quantity, alertQuantity: d.alertQuantity, isFavorite: d.isFavorite, soldByWeight: d.soldByWeight ?? false,
+    // 3 décimales : les ventes au poids laissent des restes comme -2.7e-17, refusés à l'enregistrement
+    quantity: Math.round(d.quantity * 1000) / 1000, alertQuantity: d.alertQuantity, isFavorite: d.isFavorite, soldByWeight: d.soldByWeight ?? false,
     location: d.location, barcodes: d.barcodes, packBarcode: d.packBarcode, packQuantity: d.packQuantity ?? 1,
     tariffPrices: Object.fromEntries((d.tariffPrices ?? []).map((x) => [String(x.priceTypeId), x.price])),
     supplierId: d.supplierId ? String(d.supplierId) : null, unit: d.unit ?? "", vatRate: d.vatRate ?? 0, packPrice: d.packPrice ?? 0, cartonQuantity: d.cartonQuantity ?? 0, signalDays: d.signalDays ?? 0, image: d.image ?? "",
@@ -179,11 +180,17 @@ export async function saveProduct(id: string | null, input: ProductInput): Promi
   const barcodes = [...new Set(input.barcodes.map((b) => b.trim()).filter(Boolean))];
   const packBarcode = input.packBarcode.trim();
   const all = packBarcode ? [...barcodes, packBarcode] : barcodes;
-  if (new Set(all).size !== all.length) errors.barcodes = "duplicateBarcode";
-  if (all.length) {
+  // Codes déjà sur la fiche : les articles repris de Gesfots peuvent partager un code-barres. Ils ne bloquent pas
+  // l'enregistrement (photo, prix…) ; seul un code ajouté est contrôlé.
+  const before = selfId ? await Product.findById(selfId, "barcodes packBarcode").lean() : null;
+  const had = new Set([...(before?.barcodes ?? []), before?.packBarcode ?? ""]);
+  const added = all.filter((x) => !had.has(x));
+  const packTwice = Boolean(packBarcode) && barcodes.includes(packBarcode) && !(before?.packBarcode === packBarcode && before.barcodes.includes(packBarcode));
+  if (packTwice) errors.barcodes = "duplicateBarcode";
+  if (added.length) {
     const clash = await Product.exists({
       _id: { $ne: selfId },
-      $or: [{ barcodes: { $in: all } }, { packBarcode: { $in: all } }],
+      $or: [{ barcodes: { $in: added } }, { packBarcode: { $in: added } }],
     });
     if (clash) errors.barcodes = "duplicateBarcode";
   }

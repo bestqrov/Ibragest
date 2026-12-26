@@ -23,7 +23,7 @@ export const articlesFr = {
     noComponents: "Aucun composant.", remove: "Supprimer",
   },
   save: "Enregistrer", saving: "Enregistrement…", cancel: "Annuler", saved: "Produit enregistré avec succès.",
-  formError: "Veuillez corriger les champs signalés.", serverError: "Erreur lors de l'enregistrement. Réessayez.",
+  notSaved: "Pas enregistré", formError: "Veuillez corriger les champs signalés.", serverError: "Erreur lors de l'enregistrement. Réessayez.",
   err: {
     required: "Champ obligatoire.", invalidNumber: "Nombre invalide.",
     duplicateBarcode: "Ce code-barres est déjà utilisé.", duplicateReference: "Cette référence existe déjà.",
@@ -56,7 +56,7 @@ export const articlesAr: typeof articlesFr = {
     noComponents: "لا توجد مكونات.", remove: "حذف",
   },
   save: "حفظ", saving: "جارٍ الحفظ…", cancel: "إلغاء", saved: "تم حفظ المنتج بنجاح.",
-  formError: "يرجى تصحيح الحقول المشار إليها.", serverError: "حدث خطأ أثناء الحفظ. حاول مرة أخرى.",
+  notSaved: "لم يتم الحفظ", formError: "يرجى تصحيح الحقول المشار إليها.", serverError: "حدث خطأ أثناء الحفظ. حاول مرة أخرى.",
   err: {
     required: "حقل إجباري.", invalidNumber: "رقم غير صالح.",
     duplicateBarcode: "هذا الباركود مستعمل من قبل.", duplicateReference: "هذا المرجع موجود من قبل.",

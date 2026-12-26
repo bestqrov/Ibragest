@@ -223,6 +223,13 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
             <div className="rounded-lg bg-violet-50 p-3 text-violet-800"><span className="block text-xs">{a.marginPct}</span><strong dir="ltr" className="text-lg tabular-nums">{pct}</strong></div>
           </div>
           <Sum label={a.stockState} value={stockOn ? String(product?.quantity ?? 0) : a.untracked} />
+          {/* Raison du refus à côté du bouton : le message du haut peut être hors de l'écran */}
+          {(state?.errors || state?.server) && (
+            <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+              <b>{a.notSaved}</b>
+              {state.server ? <p>{a.serverError}</p> : <ul>{[...new Set(Object.entries(errs).map(([k, v]) => `${a.tabs[TAB_OF[k]]} : ${a.err[v]}`))].map((x) => <li key={x}>{x}</li>)}</ul>}
+            </div>
+          )}
           <div className={`mt-auto flex gap-2 pt-2 ${inline ? "flex-col-reverse [&>*]:w-full [&>*]:flex-none" : ""}`}>
             {onCancel ? <button type="button" onClick={onCancel} className="btn h-12 flex-1">{a.cancel}</button> : <Link href="/articles" className="btn h-12 flex-1">{a.cancel}</Link>}
             <button className="inline-flex h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-violet-500 to-purple-700 font-semibold text-white shadow-md disabled:opacity-60" disabled={pending || photo.busy}>
