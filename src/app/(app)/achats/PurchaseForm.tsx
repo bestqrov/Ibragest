@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, FileText, PackageSearch, Wallet } from "lucide-react";
+import { CheckCircle2, FileText, ListChecks, PackageSearch, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ProductPicker, type LiteProduct } from "@/components/ProductPicker";
@@ -11,10 +11,13 @@ import { isValidQty, lineTotal } from "@/lib/saleCalc";
 import { PAY_METHODS } from "@/lib/payMethods";
 import { VAT_RATES, purchaseTotals, suggestedStamp } from "@/lib/purchaseCalc";
 import { createPurchaseAction } from "./actions";
-import { createSupplierOrderAction } from "./commandes/actions";
+import { LowStockDialog } from "./commandes/LowStockDialog";
+import { saveSupplierOrderAction } from "./commandes/actions";
 
 export type PurchaseInit = {
   orderId: string; orderNumber: string; supplierId: string; vatRate: number; lines: { p: LiteProduct; quantity: number }[];
+  /** Modification d'une commande en cours (orderId = commande modifiée). */
+  orderEdit?: { date: string; note: string };
   /** Modification d'un bon existant. */
   edit?: { id: string; number: string; supplierInvoice: string; date: string; note: string; paid: number; stamp: number; payMethod: string };
 };
@@ -28,14 +31,15 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "pu
   const [rows, setRows] = useState<Row[]>(() => (init?.lines ?? []).map((l) => ({ p: l.p, qty: String(l.quantity), cost: centsToInput(l.p.purchasePrice), sell: "" })));
   const [supplierId, setSupplierId] = useState(init?.supplierId ?? "");
   const [invoice, setInvoice] = useState(init?.edit?.supplierInvoice ?? "");
-  const [date, setDate] = useState(init?.edit?.date ?? today);
-  const [note, setNote] = useState(init?.edit?.note ?? "");
+  const [date, setDate] = useState(init?.edit?.date ?? init?.orderEdit?.date ?? today);
+  const [note, setNote] = useState(init?.edit?.note ?? init?.orderEdit?.note ?? "");
   const [paid, setPaid] = useState(init?.edit ? centsToInput(init.edit.paid) : "");
   const [vatRate, setVatRate] = useState(init?.vatRate ?? defaultVat);
   const [method, setMethod] = useState(init?.edit?.payMethod ?? "cash");
   const [stampIn, setStampIn] = useState(init?.edit ? centsToInput(init.edit.stamp) : "");
   const [err, setErr] = useState("");
   const [key] = useState(() => crypto.randomUUID());
+  const [lowOpen, setLowOpen] = useState(false);
   const [pending, start] = useTransition();
   const m = (v: number) => formatMoney(v, lang);
 
@@ -43,6 +47,11 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "pu
     const i = rs.findIndex((r) => r.p.productId === p.productId);
     if (i >= 0) return rs.map((r, j) => (j === i ? { ...r, qty: String(Number(r.qty.replace(",", ".")) + 1 || 1) } : r));
     return [...rs, { p, qty: "1", cost: centsToInput(p.purchasePrice), sell: "" }];
+  });
+  /** Articles à commander : ceux déjà dans la liste gardent leur quantité. */
+  const addMany = (list: { p: LiteProduct; quantity: number }[]) => setRows((rs) => {
+    const have = new Set(rs.map((r) => r.p.productId));
+    return [...rs, ...list.filter((l) => !have.has(l.p.productId)).map((l) => ({ p: l.p, qty: String(l.quantity), cost: centsToInput(l.p.purchasePrice), sell: "" }))];
   });
   const upd = (i: number, k: keyof Omit<Row, "p">, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const ht = rows.reduce((s, r) => {
@@ -68,9 +77,9 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "pu
     if (isOrder) {
       if (!supplierId) return setErr(a.err.supplierRequired);
       return start(async () => {
-        const res = await createSupplierOrderAction({ supplierId, date, note, vatRate, lines: lines.map(({ productId, quantity, unitCost }) => ({ productId, quantity, unitCost })), key });
+        const res = await saveSupplierOrderAction({ supplierId, date, note, vatRate, lines: lines.map(({ productId, quantity, unitCost }) => ({ productId, quantity, unitCost })), key, editId: init?.orderEdit ? init.orderId : null });
         if ("error" in res) return setErr((a.err as Record<string, string>)[res.error] ?? t.common.serverError);
-        router.push(`/achats/commandes/${res.id}?created=1`);
+        router.push(`/achats/commandes/${res.id}?${init?.orderEdit ? "saved" : "created"}=1`);
       });
     }
     start(async () => {
@@ -82,11 +91,14 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "pu
 
   return (
     <div className="flex flex-col gap-4">
+      {lowOpen && <LowStockDialog t={t} supplierId={supplierId} exceptId={init?.orderEdit ? init.orderId : ""} already={rows.map((r) => r.p.productId)} onAdd={addMany} onClose={() => setLowOpen(false)} />}
       {err && <Notice kind="err">{err}</Notice>}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section className="card flex min-h-[28rem] min-w-0 flex-col overflow-hidden">
-        <h2 className="flex items-center gap-2 border-b border-slate-100 px-4 pt-4 pb-3 font-bold"><PackageSearch className="size-5 text-indigo-600" aria-hidden />{a.lines}<span className="ms-auto rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">{rows.length}</span></h2>
-        <div className="border-b border-slate-100 p-4"><ProductPicker placeholder={a.addPh} onPick={add} noResult={t.common.noResult} /></div>
+        <h2 className="flex items-center gap-2 border-b border-slate-100 px-4 pt-4 pb-3 font-bold"><PackageSearch className="size-5 text-indigo-600" aria-hidden />{isOrder ? a.orderLines : a.lines}<span className="ms-auto rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">{rows.length}</span></h2>
+        <div className="border-b border-slate-100 p-4"><ProductPicker placeholder={a.addPh} onPick={add} noResult={t.common.noResult} />
+          {isOrder && <button type="button" onClick={() => setLowOpen(true)} className="btn mt-3 h-10"><ListChecks className="size-4 text-amber-600" aria-hidden />{a.low.open}</button>}
+        </div>
         {rows.length === 0 ? <p className="px-6 py-10 text-center text-slate-500">{a.empty}</p> : (
           <div className="min-h-0 flex-1 overflow-auto">
             <table className="w-full text-sm">
@@ -115,14 +127,14 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "pu
       </section>
         <aside className="flex flex-col gap-4">
           <section className="card flex flex-col gap-3 p-5">
-            <h2 className="flex items-center gap-2 font-bold"><FileText className="size-5 text-indigo-600" aria-hidden />{a.docInfo}</h2>
+            <h2 className="flex items-center gap-2 font-bold"><FileText className="size-5 text-indigo-600" aria-hidden />{isOrder ? a.orderInfo : a.docInfo}</h2>
             <Field label={a.supplier}>
               <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className="input">
                 {!isOrder && <option value="">{a.noSupplier}</option>}{isOrder && <option value="">—</option>}
                 {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
               </select>
             </Field>
-            {init && <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800">{init.edit ? `${a.editing} ${init.edit.number}` : `${a.fromOrder} ${init.orderNumber}`}</p>}
+            {init && <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800">{init.edit ? `${a.editing} ${init.edit.number}` : init.orderEdit ? `${a.editingOrder} ${init.orderNumber}` : `${a.fromOrder} ${init.orderNumber}`}</p>}
             <div className="grid grid-cols-2 gap-3">
               {!isOrder && <Field label={a.supplierInvoice} hint={t.common.optional}><input value={invoice} onChange={(e) => setInvoice(e.target.value)} className="input" /></Field>}
               <Field label={t.common.date}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input" /></Field>
