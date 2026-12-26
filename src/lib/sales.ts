@@ -23,7 +23,11 @@ export type PosProduct = {
   img?: string;
 };
 /** productId vide = produit additionnel : il n'existe que dans la vente ou le bon en attente (ni catalogue, ni stock). */
-export type CartLineInput = { productId: string; quantity: number; unitPrice: number; discount?: number; name?: string; unitCost?: number };
+export type CartLineInput = {
+  productId: string; quantity: number; unitPrice: number; discount?: number; name?: string; unitCost?: number;
+  /** Article repris au client (quantité toujours positive ici) : bon état = remis en stock, abîmé = non. Absent = article vendu. */
+  ret?: "good" | "damaged";
+};
 export type HeldSummary = { id: string; date: string; total: number; count: number; clientName: string; by: string };
 export type SaleError =
   | "empty" | "invalidLine" | "productNotFound" | "insufficientPayment" | "invalidPayment"
@@ -118,6 +122,7 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
   for (const l of lines) {
     if ((l.productId !== "" && !Types.ObjectId.isValid(l.productId)) || !isValidQty(l.quantity) || !Number.isInteger(l.unitPrice) || l.unitPrice < 0 || l.unitPrice > 1e10)
       return { error: "invalidLine" as const };
+    if (l.ret !== undefined && l.ret !== "good" && l.ret !== "damaged") return { error: "invalidLine" as const };
     const d = l.discount ?? 0;
     if (!Number.isInteger(d) || d < 0 || d > grossTotal(l)) return { error: "invalidLine" as const };
     if (!l.productId) {
@@ -131,7 +136,9 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
   // Sans la permission « articles », seuls les produits additionnels déjà présents dans le bon en attente sont acceptés.
   const heldDoc = !user.permissions.manageProducts && lines.some((l) => !l.productId) && heldId && Types.ObjectId.isValid(heldId)
     ? await Sale.findOne({ _id: heldId, status: "held" }, "items").session(session ?? null).lean() : null;
-  const items = [];
+  const items: SaleItem[] = [];
+  // Retour : quantité et montant négatifs (les statistiques et le stock se corrigent naturellement).
+  const push = (l: CartLineInput, i: Omit<SaleItem, "condition">) => items.push(l.ret ? { ...i, quantity: -i.quantity, lineTotal: -i.lineTotal, condition: l.ret } : { ...i, condition: "" });
   for (const l of lines) {
     const p = l.productId ? byId.get(l.productId) : undefined;
     if (!l.productId || (lenient && !p)) {
@@ -139,7 +146,7 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
       const known = heldDoc?.items.find((i) => !i.productId && i.name === name && i.unitPrice === l.unitPrice);
       if (!lenient && ((!user.permissions.manageProducts && !known) || (discount > 0 && !user.permissions.giveDiscount))) return { error: "priceLocked" as const };
       const cost = l.productId ? 0 : l.unitCost ?? 0;
-      items.push({
+      push(l, {
         productId: null, reference: "", name, quantity: l.quantity, unitPrice: l.unitPrice, discount,
         unitCost: known ? known.unitCost ?? 0 : cost, lineTotal: lineTotal({ ...l, discount }),
       });
@@ -152,13 +159,23 @@ async function buildItems(user: CurrentUser, lines: CartLineInput[], heldId: str
     if (!lenient && name !== p.name && !user.permissions.editPrice) return { error: "priceLocked" as const };
     // Prix autorisé sans permission : prix du type de tarif du client, sinon prix de vente.
     if (!lenient && ((l.unitPrice !== tariffPrice(p, priceTypeId) && !user.permissions.editPrice) || (discount > 0 && !user.permissions.giveDiscount))) return { error: "priceLocked" as const };
-    items.push({
+    push(l, {
       productId: p._id, reference: p.reference, name, quantity: l.quantity,
       unitPrice: l.unitPrice, discount, unitCost: p.purchasePrice ?? 0, lineTotal: lineTotal({ ...l, discount }),
     });
   }
   return { items };
 }
+
+type SaleItem = {
+  productId: Types.ObjectId | null; reference: string; name: string; quantity: number; unitPrice: number; discount: number;
+  unitCost: number; lineTotal: number; condition: "" | "good" | "damaged";
+};
+
+/** Mouvements inverses d'un bon (modification, annulation). Un retour abîmé n'était pas entré en stock : rien à reprendre. */
+const undoStock = (s: { _id: Types.ObjectId; saleNumber?: string | null; items: { productId?: Types.ObjectId | null; quantity: number; condition?: string | null }[] }, reason: string) =>
+  s.items.flatMap((i) => i.productId && i.condition !== "damaged"
+    ? [{ productId: i.productId, delta: i.quantity, type: "entry" as const, reason, saleId: s._id, docNumber: s.saleNumber ?? "" }] : []);
 
 async function resolveClient(clientId: string | null | undefined, session?: mongoose.ClientSession) {
   if (!clientId) return null;
@@ -248,7 +265,7 @@ export async function openSaleForEdit(id: string, withCost: boolean) {
   return { id, saleNumber: d.saleNumber ?? "", versement: d.payment?.versement ?? 0, ...(await toCartLines(d, withCost)) };
 }
 
-type SaleLean = { items: { productId?: Types.ObjectId | null; name: string; quantity: number; unitPrice: number; discount?: number | null; unitCost?: number | null }[]; clientId?: Types.ObjectId | null; clientName?: string | null };
+type SaleLean = { items: { productId?: Types.ObjectId | null; name: string; quantity: number; unitPrice: number; discount?: number | null; unitCost?: number | null; condition?: string | null }[]; clientId?: Types.ObjectId | null; clientName?: string | null };
 async function toCartLines(d: SaleLean, withCost: boolean) {
   const prods = await Product.find({ _id: { $in: d.items.flatMap((i) => i.productId ?? []) } }, FIELDS).lean<ProductLean[]>();
   const byId = new Map(prods.map((p) => [String(p._id), p]));
@@ -259,7 +276,8 @@ async function toCartLines(d: SaleLean, withCost: boolean) {
         productId: "", reference: "", name: i.name, stockTracked: false, available: 0, packQuantity: 1,
         ...(withCost ? { purchasePrice: i.unitCost ?? 0 } : {}),
       }),
-      name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0,
+      name: i.name, quantity: Math.abs(i.quantity), unitPrice: i.unitPrice, discount: i.discount ?? 0,
+      ...(i.quantity < 0 ? { ret: true, damaged: i.condition === "damaged" } : {}),
     }));
   return { lines, client: d.clientId ? { id: String(d.clientId), name: d.clientName ?? "" } : null };
 }
@@ -281,7 +299,10 @@ export type CheckoutResult = { id: string; saleNumber: string; total: number; re
 export type OfflineSale = { date: Date; no: string };
 
 export async function checkout(user: CurrentUser, input: CheckoutInput, offline?: OfflineSale): Promise<CheckoutResult> {
-  const { lines, versement, method, clientId, heldId, key } = input;
+  const { versement, method, clientId, heldId, key } = input;
+  if (!Array.isArray(input.lines)) return { error: "empty" };
+  // Bon entièrement en retour : chaque ligne est un retour, en bon état sauf choix contraire.
+  const lines = input.mode === "return" ? input.lines.map((l) => ({ ...l, ret: l.ret ?? ("good" as const) })) : input.lines;
   if (!Number.isInteger(versement) || versement < 0 || versement > 1e11) return { error: "invalidPayment" };
   if (!PAY_METHODS.includes(method)) return { error: "invalidPayment" };
   if (!/^[\w-]{8,64}$/.test(key)) return { error: "invalidPayment" };
@@ -293,7 +314,7 @@ export async function checkout(user: CurrentUser, input: CheckoutInput, offline?
     rendu: existing.payment?.rendu ?? 0, reste: existing.payment?.reste ?? 0,
   };
 
-  if (!user.permissions.accessCaisse || (input.mode === "return" && !user.permissions.makeReturn)) return { error: "forbidden" };
+  if (!user.permissions.accessCaisse || (lines.some((l) => l.ret) && !user.permissions.makeReturn)) return { error: "forbidden" };
   const editId = input.editId && Types.ObjectId.isValid(input.editId) ? input.editId : null;
   if (input.editId && (!editId || input.mode === "return" || !user.permissions.cancelSales)) return { error: "forbidden" };
   const settings = await getSettings();
@@ -306,10 +327,7 @@ export async function checkout(user: CurrentUser, input: CheckoutInput, offline?
         const o = await Sale.findOne({ _id: editId, status: "completed", kind: "sale" }).session(session).lean();
         if (!o) { result = { error: "notFound" }; return; }
         orig = o;
-        await applyStock(
-          o.items.flatMap((i) => i.productId ? [{ productId: i.productId, delta: i.quantity, type: "entry" as const, reason: "Modification vente", saleId: o._id, docNumber: o.saleNumber ?? "" }] : []),
-          { session, allowNegative: true, userId: user.id },
-        );
+        await applyStock(undoStock(o, "Modification vente"), { session, allowNegative: true, userId: user.id });
         const r0 = o.payment?.reste ?? 0;
         if (r0 !== 0 && o.clientId) await Party.updateOne({ _id: o.clientId }, { $inc: { balance: -r0 } }, { session });
       }
@@ -321,13 +339,13 @@ export async function checkout(user: CurrentUser, input: CheckoutInput, offline?
       if ("error" in built) { result = { error: built.error! }; return; }
 
       const isReturn = input.mode === "return";
-      // Retour : quantités et montants négatifs (les statistiques et le stock se corrigent naturellement).
-      const items = isReturn ? built.items.map((i) => ({ ...i, quantity: -i.quantity, lineTotal: -i.lineTotal })) : built.items;
+      // Retour abîmé : la marchandise est perdue, son coût ne revient donc pas dans le bénéfice.
+      const items = built.items.map((i) => (i.condition === "damaged" ? { ...i, unitCost: 0 } : i));
       const total = saleTotal(items);
       let paid: number, rendu: number, reste: number, versed: number;
-      if (isReturn) {
-        // Avec client : le montant est déduit de son compte. Sans client : remboursement en caisse.
-        versed = 0; rendu = 0;
+      if (isReturn || total < 0) {
+        // Retours plus grands que la vente. Avec client : le montant est déduit de son compte. Sans client : remboursement en caisse.
+        versed = 0; rendu = isReturn || client ? 0 : -total;
         paid = client ? 0 : total;
         reste = client ? total : 0;
       } else {
@@ -352,14 +370,12 @@ export async function checkout(user: CurrentUser, input: CheckoutInput, offline?
         ? (await Sale.findOneAndUpdate({ _id: orig._id }, { $set: data }, { session, new: true }))!
         : (await Sale.create([{ ...data, date, createdBy: new Types.ObjectId(user.id), createdByName: user.fullName || user.username }], { session }))[0];
 
-      await applyStock(
-        items.flatMap((i) => i.productId ? [{
-          productId: i.productId, delta: -i.quantity, type: (isReturn ? "entry" : "sale") as "entry" | "sale",
-          reason: isReturn ? "Retour client" : "", saleId: sale._id, docNumber: saleNumber,
-        }] : []),
-        // Hors ligne, la marchandise est déjà sortie : le stock peut passer en négatif.
-        { session, allowNegative: isReturn || settings.allowNegativeStock || Boolean(offline), userId: user.id, date },
-      );
+      const move = (i: SaleItem, type: "entry" | "sale", reason: string) =>
+        (i.productId ? [{ productId: i.productId, delta: -i.quantity, type, reason, saleId: sale._id, docNumber: saleNumber }] : []);
+      // Les retours d'abord (deux mouvements distincts dans l'historique) : un article repris en bon état peut repartir dans le même bon.
+      await applyStock(items.filter((i) => i.quantity < 0 && i.condition !== "damaged").flatMap((i) => move(i, "entry", "Retour client")), { session, allowNegative: true, userId: user.id, date });
+      // Hors ligne, la marchandise est déjà sortie : le stock peut passer en négatif.
+      await applyStock(items.filter((i) => i.quantity > 0).flatMap((i) => move(i, "sale", "")), { session, allowNegative: settings.allowNegativeStock || Boolean(offline), userId: user.id, date });
       if (reste !== 0 && client) await Party.updateOne({ _id: client._id }, { $inc: { balance: reste } }, { session });
       if (!orig && client?.loyalty && !isReturn && total > 0 && settings.loyaltyThreshold > 0 && settings.loyaltyBonus > 0) {
         const cumul = (client.loyaltyProgress ?? 0) + total;
@@ -392,10 +408,7 @@ export async function cancelSale(user: CurrentUser, id: string): Promise<{ ok: t
       out = { error: exists ? "alreadyCancelled" : "notFound" };
       return;
     }
-    await applyStock(
-      s.items.flatMap((i) => i.productId ? [{ productId: i.productId, delta: i.quantity, type: "entry" as const, reason: "Annulation vente", saleId: s._id, docNumber: s.saleNumber ?? "" }] : []),
-      { session, allowNegative: true, userId: user.id },
-    );
+    await applyStock(undoStock(s, "Annulation vente"), { session, allowNegative: true, userId: user.id });
     const reste = s.payment?.reste ?? 0;
     if (reste !== 0 && s.clientId) await Party.updateOne({ _id: s.clientId }, { $inc: { balance: -reste } }, { session });
     out = { ok: true };
@@ -406,6 +419,8 @@ export async function cancelSale(user: CurrentUser, id: string): Promise<{ ok: t
 export type SaleRow = {
   id: string; saleNumber: string; date: string; clientName: string; total: number; paid: number; reste: number;
   method: string; status: string; by: string; count: number; isReturn: boolean;
+  /** Bon de vente contenant aussi des articles repris. */
+  withReturn: boolean;
 };
 
 export async function listSales(f: { q?: string; from?: string; to?: string; status?: string; clientId?: string; page?: number }) {
@@ -434,6 +449,7 @@ export async function listSales(f: { q?: string; from?: string; to?: string; sta
     id: String(d._id), saleNumber: d.saleNumber ?? "", date: d.date.toISOString(), clientName: d.clientName ?? "",
     total: d.total, paid: d.payment?.paid ?? 0, reste: d.payment?.reste ?? 0, method: d.payment?.method ?? "cash",
     status: d.status, by: d.createdByName ?? "", count: d.items.length, isReturn: d.kind === "return",
+    withReturn: d.kind !== "return" && d.items.some((i) => i.quantity < 0),
   }));
   return { rows, total, page, pages, sumTotal: sums[0]?.total ?? 0, sumReste: sums[0]?.reste ?? 0 };
 }
@@ -442,15 +458,18 @@ export async function listSales(f: { q?: string; from?: string; to?: string; sta
 export async function ensureInvoiceNumber(id: string) {
   if (!Types.ObjectId.isValid(id)) return null;
   await connectDB();
-  const s = await Sale.findOne({ _id: id, status: "completed" }, "invoiceNumber date kind").lean();
+  const s = await Sale.findOne({ _id: id, status: "completed" }, "invoiceNumber date kind total").lean();
   if (!s) return null;
   if (s.invoiceNumber) return s.invoiceNumber;
   const year = s.date.getFullYear();
-  const isReturn = s.kind === "return";
+  const isReturn = s.kind === "return" || s.total < 0; // en faveur du client : facture d'avoir
   const num = await nextNumber(`${isReturn ? "avoir" : "invoice"}-${year}`, `${isReturn ? "AV" : "F"}${year}-`, undefined, 4);
   const r = await Sale.findOneAndUpdate({ _id: id, invoiceNumber: { $exists: false } }, { $set: { invoiceNumber: num } }, { returnDocument: "after" }).lean();
   return r?.invoiceNumber ?? (await Sale.findById(id, "invoiceNumber").lean())?.invoiceNumber ?? null;
 }
+
+/** Ligne imprimée. quantity < 0 = article repris ; condition = son état (bon état / abîmé). */
+export type DocItem = { reference: string; name: string; quantity: number; unitPrice: number; discount: number; lineTotal: number; condition?: string };
 
 export async function getSale(id: string) {
   if (!Types.ObjectId.isValid(id)) return null;
@@ -460,7 +479,7 @@ export async function getSale(id: string) {
   return {
     id: String(d._id), saleNumber: d.saleNumber ?? "", date: d.date.toISOString(), status: d.status, isReturn: d.kind === "return",
     clientId: d.clientId ? String(d.clientId) : null, clientName: d.clientName ?? "", by: d.createdByName ?? "",
-    items: d.items.map((i) => ({ reference: i.reference, name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0, lineTotal: i.lineTotal })),
+    items: d.items.map((i): DocItem => ({ reference: i.reference, name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount ?? 0, lineTotal: i.lineTotal, condition: i.condition ?? "" })),
     total: d.total, payment: {
       versement: d.payment?.versement ?? 0, paid: d.payment?.paid ?? 0, rendu: d.payment?.rendu ?? 0,
       reste: d.payment?.reste ?? 0, method: d.payment?.method ?? "cash",

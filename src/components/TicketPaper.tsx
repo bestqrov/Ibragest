@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { Dict } from "@/i18n/dictionaries";
 import type { getSale } from "@/lib/sales";
 import type { SettingsData } from "@/models/Settings";
@@ -34,6 +35,11 @@ export function TicketPaper({ t, sale, s, width }: {
   );
   const stamp = (text: string) => <div className="mt-[0.8em] border-[1.5px] border-black py-[0.2em] text-center text-[1.25em] font-bold tracking-wide">{text}</div>;
   const line = "border-t-[1.5px] border-black";
+  // Articles repris dans un bon de vente : après les articles livrés, sous un titre « RETOUR »
+  const back = sale.isReturn ? [] : sale.items.filter((i) => i.quantity < 0);
+  const out = back.length ? sale.items.filter((i) => i.quantity >= 0) : sale.items;
+  const refund = back.length > 0 && sale.total < 0;
+  const label = (i: (typeof sale.items)[number]) => cleanName(i.name) + (i.condition === "damaged" ? " (abîmé)" : "");
   return (
     <article style={{ width, fontFamily: "Arial, Helvetica, sans-serif", fontSize: narrow ? "8pt" : "9.5pt" }}
       className="break-after-page bg-white px-[4mm] py-[4mm] font-medium leading-snug text-black shadow last:break-after-auto print:shadow-none">
@@ -78,23 +84,30 @@ export function TicketPaper({ t, sale, s, width }: {
             <th className={`${th} ps-[0.6em] text-end`}>{T.cols.total}</th>
           </tr>
         </thead>
-        {sale.items.map((i, k) => (
-          <tbody key={k} className="break-inside-avoid">
-            {narrow && <tr><td colSpan={4} className="pt-[0.35em] [overflow-wrap:anywhere]">{cleanName(i.name)}</td></tr>}
+        {[...out, ...back].map((i, k) => (
+          <Fragment key={k}>
+          {back.length > 0 && k === out.length && <tbody className="break-after-avoid"><tr><td colSpan={narrow ? 4 : 5} className={`pt-[0.5em] font-bold ${line}`}>{T.returnStamp}</td></tr></tbody>}
+          <tbody className="break-inside-avoid">
+            {narrow && <tr><td colSpan={4} className="pt-[0.35em] [overflow-wrap:anywhere]">{label(i)}</td></tr>}
             <tr>
               <td className="whitespace-nowrap py-[0.35em] pe-[0.6em] align-top font-bold tabular-nums">{String(i.quantity).replace(".", ",")}</td>
-              {!narrow && <td className="py-[0.35em] align-top [overflow-wrap:anywhere]">{cleanName(i.name)}</td>}
+              {!narrow && <td className="py-[0.35em] align-top [overflow-wrap:anywhere]">{label(i)}</td>}
               <td className={numCell}>{n(i.unitPrice)}</td><td className={numCell}>{n(i.discount)}</td><td className={`${numCell} font-bold`}>{n(i.lineTotal)}</td>
             </tr>
           </tbody>
+          </Fragment>
         ))}
       </table>
 
       <section className={`mt-[0.3em] space-y-[0.2em] pt-[0.6em] ${line}`}>
+        {back.length > 0 && sum(t.caisse.v.delivered, out.reduce((a, i) => a + i.lineTotal, 0))}
+        {back.length > 0 && sum(t.caisse.v.returned, back.reduce((a, i) => a + i.lineTotal, 0))}
         {sum(t.common.total, sale.total, "pb-[0.2em] text-[1.45em] font-bold")}
         {sum(`${t.sales.versement}${sale.payment.method === "cash" ? "" : ` (${t.common.methods[sale.payment.method as keyof typeof t.common.methods] ?? ""})`}`, sale.payment.versement)}
         {sum(t.sales.rendu, sale.payment.rendu)}
-        {sum(t.common.remaining, sale.payment.reste, sale.payment.reste > 0 ? "font-bold" : "")}
+        {refund && sale.payment.reste < 0
+          ? sum("Déduit du compte", -sale.payment.reste, "font-bold")
+          : sum(t.common.remaining, sale.payment.reste, sale.payment.reste > 0 ? "font-bold" : "")}
       </section>
       {sale.payment.reste > 0 && !sale.isReturn && sale.status !== "cancelled" && stamp(T.credit)}
 

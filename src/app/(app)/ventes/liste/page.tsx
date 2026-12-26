@@ -71,6 +71,7 @@ export default async function VentesPage({ searchParams }: { searchParams: Promi
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2 font-semibold">{x.saleNumber}
                         {x.isReturn && <span className="rounded-md bg-amber-100 px-1.5 text-xs text-amber-900">{s.returnBadge}</span>}
+                        {x.withReturn && <span className="rounded-md bg-amber-100 px-1.5 text-xs text-amber-900">{s.withReturn}</span>}
                         {off && <span className="rounded-md bg-red-100 px-1.5 text-xs text-red-800">{s.cancelled}</span>}
                       </span>
                       <span className="block text-xs text-slate-500">{dateFmt(x.date, lang)} · {t.common.methods[x.method as keyof typeof t.common.methods]}{x.by && ` · ${x.by}`}</span>

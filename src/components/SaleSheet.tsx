@@ -25,7 +25,13 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
   const ttc = Math.abs(sale.total);
   const ht = s.vatRate ? Math.round(ttc / (1 + s.vatRate / 100)) : ttc;
   const anyDiscount = sale.items.some((i) => i.discount > 0);
-  const qtyTotal = sale.items.reduce((n, i) => n + Math.abs(i.quantity), 0);
+  // Bon de vente avec des articles repris : livrés d'abord, puis partie « RETOUR » en négatif, puis le net.
+  const back = sale.isReturn ? [] : sale.items.filter((i) => i.quantity < 0);
+  const out = back.length ? sale.items.filter((i) => i.quantity >= 0) : sale.items;
+  const mixed = back.length > 0;
+  const count = (l: typeof sale.items) => Math.round(l.reduce((n, i) => n + Math.abs(i.quantity), 0) * 1000) / 1000;
+  const sumOf = (l: typeof sale.items) => l.reduce((n, i) => n + i.lineTotal, 0);
+  const net = sale.total < 0 ? "En faveur du client" : vat ? "Net à payer TTC" : "Net à payer";
   const isBL = title.toUpperCase().includes("LIVRAISON");
   const sheet = SHEET[paper];
   const date = new Date(sale.date).toLocaleDateString("fr-MA", { timeZone: "Africa/Casablanca" });
@@ -35,6 +41,16 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
   const tl = "border border-black px-[0.7em] py-[0.5em] text-start font-normal whitespace-nowrap";
   const span = anyDiscount ? 4 : 3; // totaux alignés sous les colonnes P.U. (libellé) et Montant (valeur)
   const tv = "border border-black px-[0.8em] py-[0.5em] text-end tabular-nums whitespace-nowrap";
+  const row = (i: (typeof sale.items)[number], k: number) => (
+    <tr key={k} className="break-inside-avoid">
+      <td className={`${td} text-center text-slate-600`}>{String(k + 1).padStart(2, "0")}</td>
+      <td className={`${td} font-medium`}>{i.name}{!vat && i.condition === "damaged" && " (abîmé)"}</td>
+      <td className={`${td} text-center tabular-nums`}>{mixed ? i.quantity : Math.abs(i.quantity)}</td>
+      <td className={`${td} whitespace-nowrap text-end tabular-nums`}>{m(i.unitPrice)}</td>
+      {anyDiscount && <td className={`${td} whitespace-nowrap text-end tabular-nums`}>{i.discount ? m(i.discount) : ""}</td>}
+      <td className={`${td} whitespace-nowrap text-end font-semibold tabular-nums`}>{m(mixed ? i.lineTotal : Math.abs(i.lineTotal))}</td>
+    </tr>
+  );
   return (
     <>
       <style>{`@page { size: ${paper} portrait; margin: 0 } @media print { body { background: #fff } }`}</style>
@@ -80,7 +96,8 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
                 <dt className="text-slate-600">Date :</dt><dd className="font-semibold">{date}</dd>
                 <dt className="text-slate-600">ICE Client :</dt><dd className="font-semibold">{client?.ice || "—"}</dd>
                 {payment && sale.by && <><dt className="text-slate-600">Caissier :</dt><dd className="font-semibold">{sale.by}</dd></>}
-                {isBL && <><dt className="text-slate-600">Articles :</dt><dd className="font-semibold">{qtyTotal}</dd></>}
+                {isBL && <><dt className="text-slate-600">Articles :</dt><dd className="font-semibold">{count(out)}</dd></>}
+                {isBL && mixed && <><dt className="text-slate-600">Articles repris :</dt><dd className="font-semibold">{count(back)}</dd></>}
               </dl>
             </section>
 
@@ -97,26 +114,28 @@ export function SaleSheet({ t, sale, s, paper, copies, title, number, client, sh
                 </tr>
               </thead>
               <tbody>
-                {sale.items.map((i, k) => (
-                  <tr key={k} className="break-inside-avoid">
-                    <td className={`${td} text-center text-slate-600`}>{String(k + 1).padStart(2, "0")}</td>
-                    <td className={`${td} font-medium`}>{i.name}</td>
-                    <td className={`${td} text-center tabular-nums`}>{Math.abs(i.quantity)}</td>
-                    <td className={`${td} whitespace-nowrap text-end tabular-nums`}>{m(i.unitPrice)}</td>
-                    {anyDiscount && <td className={`${td} whitespace-nowrap text-end tabular-nums`}>{i.discount ? m(i.discount) : ""}</td>}
-                    <td className={`${td} whitespace-nowrap text-end font-semibold tabular-nums`}>{m(Math.abs(i.lineTotal))}</td>
-                  </tr>
-                ))}
+                {out.map(row)}
+                {mixed && <tr className="break-inside-avoid break-after-avoid"><th colSpan={anyDiscount ? 6 : 5} className={`${th} text-start`}>Retour (articles repris au client)</th></tr>}
+                {back.map((i, k) => row(i, out.length + k))}
               </tbody>
               <tfoot className="break-inside-avoid">
+                {mixed && (
+                  <>
+                    <tr><td colSpan={span} className="border-0" /><th className={tl}>Total livré</th><td className={tv}>{m(sumOf(out))}</td></tr>
+                    <tr><td colSpan={span} className="border-0" /><th className={tl}>Total retour</th><td className={tv}>{m(sumOf(back))}</td></tr>
+                  </>
+                )}
                 {vat && (
                   <>
                     <tr><td colSpan={span} className="border-0" /><th className={tl}>Total H.T</th><td className={tv}>{m(ht)}</td></tr>
                     <tr><td colSpan={span} className="border-0" /><th className={tl}>TVA {s.vatRate} %</th><td className={tv}>{m(ttc - ht)}</td></tr>
                   </>
                 )}
-                <tr><td colSpan={span} className="border-0" /><th className={`${tl} font-bold`}>{vat ? "Total TTC" : "Total"}</th><td className={`${tv} font-bold`}>{m(ttc)}</td></tr>
-                {payment && !sale.isReturn && (
+                <tr><td colSpan={span} className="border-0" /><th className={`${tl} font-bold`}>{mixed ? net : vat ? "Total TTC" : "Total"}</th><td className={`${tv} font-bold`}>{m(ttc)}</td></tr>
+                {payment && sale.total < 0 && !sale.isReturn && (
+                  <tr><td colSpan={span} className="border-0" /><th className={tl}>{sale.payment.reste < 0 ? "Déduit du compte" : "Rendu"}</th><td className={tv}>{m(ttc)}</td></tr>
+                )}
+                {payment && !sale.isReturn && sale.total >= 0 && (
                   <>
                     <tr><td colSpan={span} className="border-0" /><th className={tl}>Versement</th><td className={tv}>{m(sale.payment.versement)}</td></tr>
                     {sale.payment.rendu > 0 && <tr><td colSpan={span} className="border-0" /><th className={tl}>Rendu</th><td className={tv}>{m(sale.payment.rendu)}</td></tr>}

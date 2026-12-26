@@ -129,10 +129,12 @@ export async function partyLedger(kind: PartyKind, id: string): Promise<LedgerRo
   if (kind === "client") {
     const sales = await Sale.find({ clientId: pid, status: { $in: ["completed", "cancelled"] } }).sort({ date: 1 }).lean();
     for (const s of sales) {
-      const reste = s.payment?.reste ?? 0;
-      events.push({ date: s.date.toISOString(), type: "sale", number: s.saleNumber ?? "", id: String(s._id), debit: s.total, credit: s.payment?.paid ?? 0, note: "" });
-      if (s.status === "cancelled" && s.cancelledAt && reste > 0)
-        events.push({ date: s.cancelledAt.toISOString(), type: "cancel", number: s.saleNumber ?? "", id: String(s._id), debit: 0, credit: reste, note: "" });
+      const reste = s.payment?.reste ?? 0, paid = s.payment?.paid ?? 0;
+      events.push({ date: s.date.toISOString(), type: "sale", number: s.saleNumber ?? "", id: String(s._id), note: "",
+        // Total négatif (retour) : au crédit du client, pour qu'il solde aussi les échéances.
+        debit: Math.max(0, s.total) + Math.max(0, -paid), credit: Math.max(0, paid) + Math.max(0, -s.total) });
+      if (s.status === "cancelled" && s.cancelledAt && reste !== 0)
+        events.push({ date: s.cancelledAt.toISOString(), type: "cancel", number: s.saleNumber ?? "", id: String(s._id), debit: Math.max(0, -reste), credit: Math.max(0, reste), note: "" });
     }
   } else {
     const purchases = await Purchase.find({ supplierId: pid }).sort({ date: 1 }).lean();

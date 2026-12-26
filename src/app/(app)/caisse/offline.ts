@@ -9,7 +9,7 @@ import type { PosProduct } from "@/lib/sales";
 /** Vente prête à imprimer (même forme que getSale, utilisée par TicketPaper). */
 export type TicketSale = {
   id: string; saleNumber: string; date: string; status: "completed"; isReturn: boolean; clientId: string | null; clientName: string; by: string;
-  items: { reference: string; name: string; quantity: number; unitPrice: number; discount: number; lineTotal: number }[];
+  items: { reference: string; name: string; quantity: number; unitPrice: number; discount: number; lineTotal: number; condition?: string }[];
   total: number; payment: { versement: number; paid: number; rendu: number; reste: number; method: "cash" };
 };
 export type QueuedSale = { body: OfflineSaleBody; ticket: TicketSale; tries: number; error?: string };
@@ -218,7 +218,8 @@ export function useOffline() {
     const s = snapRef.current;
     if (s) {
       const delta = new Map<string, number>();
-      for (const l of body.lines) if (l.productId) delta.set(l.productId, (delta.get(l.productId) ?? 0) + (body.mode === "return" ? -l.quantity : l.quantity));
+      // Repris en bon état : remis en stock. Abîmé : le stock ne bouge pas.
+      for (const l of body.lines) if (l.productId && l.ret !== "damaged") delta.set(l.productId, (delta.get(l.productId) ?? 0) + (l.ret || body.mode === "return" ? -l.quantity : l.quantity));
       snapRef.current = { ...s, products: s.products.map((p) => (p.stockTracked && delta.has(p.productId) ? { ...p, available: p.available - delta.get(p.productId)! } : p)) };
       setSnap(snapRef.current);
       kvSet("snapshot", snapRef.current).catch(() => {});

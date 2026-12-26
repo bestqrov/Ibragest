@@ -36,7 +36,7 @@ export async function cashJournal(fromStr: string, toStr: string) {
     sumAll(), sumAll(from, to),
   ]);
   const rows: JournalRow[] = [];
-  for (const s of sales) if (s.payment?.paid) rows.push({ date: s.date.toISOString(), type: s.kind === "return" ? "return" : "sale", description: [s.saleNumber, s.clientName].filter(Boolean).join(" · "), amount: s.payment.paid, href: `/ventes/${s._id}` });
+  for (const s of sales) if (s.payment?.paid) rows.push({ date: s.date.toISOString(), type: s.kind === "return" || s.payment.paid < 0 ? "return" : "sale", description: [s.saleNumber, s.clientName].filter(Boolean).join(" · "), amount: s.payment.paid, href: `/ventes/${s._id}` });
   for (const p of pays) rows.push({ date: p.date.toISOString(), type: p.kind === "client" ? "clientPayment" : "supplierPayment", description: [p.number, p.partyId?.name].filter(Boolean).join(" · "), amount: p.kind === "client" ? p.amount : -p.amount });
   for (const p of purchases) if (p.paid) rows.push({ date: p.date.toISOString(), type: "purchase", description: [p.number, p.supplierName].filter(Boolean).join(" · "), amount: p.isReturn ? p.paid : -p.paid, href: `/achats/${p._id}` });
   for (const e of expenses) rows.push({ date: e.date.toISOString(), type: "expense", description: [e.category, e.label].filter(Boolean).join(" · "), amount: -e.amount });

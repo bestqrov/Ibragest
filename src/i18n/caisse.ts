@@ -36,6 +36,10 @@ export const caisseFr = {
     noName: "Sans désignation", cellHint: "Double-clic sur une case : modifier. Clic droit : menu", editSheet: "Modifier la fiche produit", fixPrice: "Modifier le prix de vente", fixStock: "Modifier la quantité en stock", current: "Valeur actuelle", fixPriceHint: "Enregistré dans la fiche de l'article : nouveau prix pour toutes les prochaines ventes.", fixStockHint: "Le stock est corrigé à cette valeur (mouvement « Correction caisse » dans l'historique).", fixedPrice: "Prix de vente enregistré.", fixedStock: "Stock corrigé.",
     retour: "Retour", retourHint: "Mode retour : les articles reviennent en stock et le client est remboursé.", returnCash: "Rembourser {a} au client (caisse).",
     returnClient: "{a} sera déduit du compte de {c}.", confirmReturn: "Valider le retour", doneReturn: "Retour {n} enregistré.",
+    allReturn: "Tout en retour", scanAs: "J'ajoute :", asSale: "Vente", asReturn: "Retour", asReturnHint: "Les articles ajoutés maintenant sont repris au client, dans le même bon.",
+    good: "Bon état", goodHint: "Repris et remis en stock", damaged: "Abîmé", damagedHint: "Crédité au client, pas remis en stock",
+    markReturn: "Mettre en retour", unmarkReturn: "Remettre en vente", delivered: "Livré", returned: "Retour",
+    invoiceReturn: "Ce bon contient un retour : validez-le d'abord, puis faites la facture à partir du bon.",
   },
 };
 
@@ -77,5 +81,9 @@ export const caisseAr: typeof caisseFr = {
     noName: "بدون اسم", cellHint: "نقر مزدوج على الخانة للتعديل، والزر الأيمن للقائمة", editSheet: "تعديل بطاقة المنتج", fixPrice: "تعديل ثمن البيع", fixStock: "تعديل الكمية في المخزون", current: "القيمة الحالية", fixPriceHint: "يُسجَّل في بطاقة المنتج: ثمن جديد لكل المبيعات القادمة.", fixStockHint: "يُصحَّح المخزون إلى هذه القيمة (حركة « تصحيح الصندوق » في السجل).", fixedPrice: "تم تسجيل ثمن البيع.", fixedStock: "تم تصحيح المخزون.",
     retour: "إرجاع", retourHint: "وضع الإرجاع: ترجع المنتجات للمخزون ويُرد المبلغ للزبون.", returnCash: "رد {a} للزبون (من الصندوق).",
     returnClient: "سيُخصم {a} من حساب {c}.", confirmReturn: "تأكيد الإرجاع", doneReturn: "تم تسجيل الإرجاع {n}.",
+    allReturn: "الكل إرجاع", scanAs: "أضيف كـ:", asSale: "بيع", asReturn: "إرجاع", asReturnHint: "المنتجات التي تضاف الآن مسترجعة من الزبون، في نفس البون.",
+    good: "حالة جيدة", goodHint: "يرجع إلى المخزون", damaged: "تالف", damagedHint: "يُخصم للزبون ولا يرجع إلى المخزون",
+    markReturn: "تحويل إلى إرجاع", unmarkReturn: "تحويل إلى بيع", delivered: "المسلَّم", returned: "الإرجاع",
+    invoiceReturn: "هذا البون فيه إرجاع: أكّده أولاً ثم أنشئ الفاتورة من البون.",
   },
 };

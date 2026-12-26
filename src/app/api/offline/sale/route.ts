@@ -30,6 +30,7 @@ export async function POST(req: NextRequest) {
       lines: b.lines.map((l) => ({
         productId: String(l?.productId ?? ""), quantity: Number(l?.quantity), unitPrice: Number(l?.unitPrice), discount: Number(l?.discount ?? 0),
         ...(typeof l?.name === "string" ? { name: l.name } : {}), ...(l?.unitCost !== undefined ? { unitCost: Number(l.unitCost) } : {}),
+        ...(l?.ret ? { ret: l.ret } : {}),
       })),
       versement: Number(b.versement), method: "cash", clientId: b.clientId ? String(b.clientId) : null, heldId: null,
       key: String(b.key), mode: b.mode === "return" ? "return" : "sale", editId: null,

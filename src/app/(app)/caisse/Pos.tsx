@@ -23,7 +23,11 @@ import { isNetError, localCatalog, localSearch, useOffline, withTimeout, type Ti
 import { LocalPrint, OfflineBadge } from "./OfflinePanel";
 
 /** pct = remise saisie en % : le montant (discount) suit la quantité et le prix. Seul le montant est enregistré. */
-type Line = PosProduct & { quantity: number; discount: number; pct?: number; basePrice?: number };
+type Line = PosProduct & {
+  quantity: number; discount: number; pct?: number; basePrice?: number;
+  /** Article repris au client dans ce bon (quantité gardée positive ici) ; damaged = abîmé, pas remis en stock. */
+  ret?: boolean; damaged?: boolean;
+};
 const follow = (l: Line): Line => (l.pct ? { ...l, discount: pctDiscount(l, l.pct) } : l);
 const pctText = (n: number) => String(n).replace(".", ",");
 type CellField = "qty" | "name" | "price" | "remise";
@@ -139,6 +143,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const [versement, setVersement] = useState(initialEdit ? centsToInput(initialEdit.versement) : "");
   const [held, setHeld] = useState(initialHeld);
   const [isReturn, setIsReturn] = useState(false);
+  /** Les prochains articles ajoutés sont des retours, dans le même bon que la vente. */
+  const [addRet, setAddRet] = useState(false);
   const [pay, setPay] = useState<{ key: string } | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   /** Pavé « N° » : recherche d'un bon validé ; replace = bon trouvé, en attente de confirmation (le bon en cours serait perdu). */
@@ -164,7 +170,12 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   }, []);
 
   // F7 = liste des articles, F9 = encaisser
-  const total = useMemo(() => saleTotal(lines), [lines]);
+  // whole = tout le bon est un retour (case cochée, ou uniquement des lignes reprises) : montants affichés en positif, bon « R- ».
+  // Sinon les lignes reprises se déduisent de la vente ; back = le net est en faveur du client.
+  const whole = isReturn || (!edit0 && lines.length > 0 && lines.every((l) => l.ret));
+  const total = useMemo(() => saleTotal(lines.map((l) => (l.ret && !whole ? { ...l, quantity: -l.quantity } : l))), [lines, whole]);
+  const returned = whole ? 0 : saleTotal(lines.filter((l) => l.ret));
+  const back = whole || total < 0;
   const openPay = useCallback(() => { if (lines.length) setPay({ key: crypto.randomUUID() }); }, [lines.length]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -221,10 +232,10 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     setMsg(null);
     const price = p.productId ? priceFor(p, typeOf(clientId)) : p.unitPrice;
     setLines((ls) => {
-      const i = ls.findIndex((l) => l.productId === p.productId && l.unitPrice === price && !l.discount);
+      const i = ls.findIndex((l) => l.productId === p.productId && l.unitPrice === price && !l.discount && Boolean(l.ret) === addRet && !l.damaged);
       if (i >= 0) { setSel(i); return ls.map((l, j) => (j === i ? { ...l, quantity: l.quantity + qty } : l)); }
       setSel(ls.length);
-      return [...ls, { ...p, basePrice: p.unitPrice, unitPrice: price, quantity: qty, discount: 0 }];
+      return [...ls, { ...p, basePrice: p.unitPrice, unitPrice: price, quantity: qty, discount: 0, ...(addRet ? { ret: true } : {}) }];
     });
   };
   /** Changer de client applique son type de tarif aux lignes encore au prix automatique. */
@@ -292,7 +303,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     setSel(lines.length);
     setLines([...lines, {
       productId: "", reference: "", name: draft.name.trim(), unitPrice: price, purchasePrice: cost,
-      stockTracked: false, available: 0, packQuantity: 1, quantity: qty, discount: 0,
+      stockTracked: false, available: 0, packQuantity: 1, quantity: qty, discount: 0, ...(addRet ? { ret: true } : {}),
     }]);
     setMsg(null);
     closeDraft();
@@ -401,9 +412,10 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     if (k === "," && pad.includes(",")) return;
     setPad((p) => (p + k).slice(0, 12));
   };
-  const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setDoc("ticket"); setVersement(""); setIsReturn(false); setEdit0(null); };
+  const reset = () => { setLines([]); setSel(-1); setPad(""); setHeldId(null); setClientId(""); setDoc("ticket"); setVersement(""); setIsReturn(false); setAddRet(false); setEdit0(null); };
   const payload = () => lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount,
     name: l.name, ...(l.productId ? {} : { unitCost: l.purchasePrice ?? 0 }),
+    ...(isReturn || l.ret ? { ret: l.damaged ? "damaged" as const : "good" as const } : {}),
   }));
 
   const pause = () => start(() => needNet(async () => {
@@ -419,7 +431,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
       if ("error" in r) return setMsg({ kind: "err", text: errText(r.error!) });
     }
     const h = await withTimeout(openHeldAction(id), 10000);
-    if (h) { setLines(h.lines); setSel(h.lines.length - 1); setHeldId(h.id); setClientId(h.client?.id ?? ""); setDoc("ticket"); setAskDoc(Boolean(h.client)); setMsg({ kind: "info", text: c.resumedHeld }); }
+    if (h) { setAddRet(false); setLines(h.lines); setSel(h.lines.length - 1); setHeldId(h.id); setClientId(h.client?.id ?? ""); setDoc("ticket"); setAskDoc(Boolean(h.client)); setMsg({ kind: "info", text: c.resumedHeld }); }
     setHeld(await listHeldAction()); focusScan();
   }));
   /** Bon validé chargé dans la caisse pour le voir ou le modifier (même chemin que « Modifier en caisse »). */
@@ -456,9 +468,10 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const removeHeld = (id: string) => start(() => needNet(async () => setHeld(await withTimeout(deleteHeldAction(id), 10000))));
 
   // Montant versé : saisie du pavé numérique en priorité, sinon champ Versement, sinon le total exact.
-  const versementCents = versement.trim() === "" ? total : parseMoney(versement);
-  const rendu = Math.max(0, (versementCents ?? 0) - total);
-  const reste = Math.max(0, total - (versementCents ?? 0));
+  // Net en faveur du client : rien à encaisser ; rendu en caisse, ou déduit de son compte.
+  const versementCents = back ? 0 : versement.trim() === "" ? total : parseMoney(versement);
+  const rendu = back ? (clientId ? 0 : Math.abs(total)) : Math.max(0, (versementCents ?? 0) - total);
+  const reste = back ? 0 : Math.max(0, total - (versementCents ?? 0));
 
   /**
    * Vente sans internet : mêmes calculs que le serveur (checkout), gardée sur ce PC avec un numéro provisoire HL-…,
@@ -466,12 +479,14 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
    */
   const saveOffline = async (key: string, amount: number) => {
     if (edit0) return setMsg({ kind: "err", text: "La modification d'un bon validé demande internet. Annulez la modification ou attendez le retour de la connexion." });
-    const sign = isReturn ? -1 : 1;
-    const items = lines.map((l) => ({ reference: l.reference, name: l.name, quantity: sign * l.quantity, unitPrice: l.unitPrice, discount: l.discount, lineTotal: sign * lineTotal(l) }));
+    const items = lines.map((l) => {
+      const taken = isReturn || l.ret, sign = taken ? -1 : 1;
+      return { reference: l.reference, name: l.name, quantity: sign * l.quantity, unitPrice: l.unitPrice, discount: l.discount, lineTotal: sign * lineTotal(l), condition: taken ? (l.damaged ? "damaged" : "good") : "" };
+    });
     const tot = items.reduce((s, i) => s + i.lineTotal, 0);
     const cl = clientId ? clients.find((x) => x.id === clientId) : undefined;
     let versed = 0, paid: number, rendu = 0, rest: number;
-    if (isReturn) { paid = cl ? 0 : tot; rest = cl ? tot : 0; }
+    if (back) { paid = cl ? 0 : tot; rest = cl ? tot : 0; rendu = whole || cl ? 0 : -tot; }
     else {
       versed = amount; paid = Math.min(amount, tot); rendu = Math.max(0, amount - tot); rest = tot - paid;
       if (rest > 0 && !cl) return setMsg({ kind: "err", text: errText("clientRequired") });
@@ -483,15 +498,15 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     let saved: Awaited<ReturnType<typeof off.saveSale>>;
     try {
       saved = await off.saveSale(
-        { key, lines: payload(), versement: isReturn ? 0 : amount, clientId: clientId || null, mode: isReturn ? "return" : "sale" },
-        { status: "completed", isReturn, clientId: clientId || null, clientName: cl?.name ?? "", by: userName, items, total: tot, payment: { versement: versed, paid, rendu, reste: rest, method: "cash" } },
+        { key, lines: payload(), versement: back ? 0 : amount, clientId: clientId || null, mode: whole ? "return" : "sale" },
+        { status: "completed", isReturn: whole, clientId: clientId || null, clientName: cl?.name ?? "", by: userName, items, total: tot, payment: { versement: versed, paid, rendu, reste: rest, method: "cash" } },
       );
     } catch {
       return setMsg({ kind: "err", text: "Impossible de garder la vente sur ce PC (stockage du navigateur indisponible). La vente n'est pas enregistrée." });
     }
     setPay(null); reset();
     const n = saved.body.no;
-    setMsg({ kind: "ok", local: saved.ticket, text: `${n} ✓ gardée sur ce PC, envoi au retour d'internet${isReturn ? "" : ` · ${c.pay.rendu} : ${money(rendu)}`}${doc !== "ticket" ? " · Facture / BL : à faire après le retour d'internet" : ""}` });
+    setMsg({ kind: "ok", local: saved.ticket, text: `${n} ✓ gardée sur ce PC, envoi au retour d'internet${whole ? "" : ` · ${c.pay.rendu} : ${money(rendu)}`}${doc !== "ticket" ? " · Facture / BL : à faire après le retour d'internet" : ""}` });
     if (printOn && (autoPrint || doc !== "ticket") && off.snap) setPrinting(saved.ticket);
     focusScan();
   };
@@ -504,7 +519,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     start(async () => {
       let r: Awaited<ReturnType<typeof checkoutAction>>;
       try {
-        r = await withTimeout(checkoutAction({ lines: payload(), versement: isReturn ? 0 : amount, clientId: clientId || null, heldId, key, mode: isReturn ? "return" : "sale", editId: edit0?.id ?? null }), 15000);
+        r = await withTimeout(checkoutAction({ lines: payload(), versement: back ? 0 : amount, clientId: clientId || null, heldId, key, mode: whole ? "return" : "sale", editId: edit0?.id ?? null }), 15000);
       } catch (e) {
         win?.close();
         if (!isNetError(e)) { setMsg({ kind: "err", text: t.common.serverError }); return; }
@@ -517,7 +532,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
       if ("error" in r) { win?.close(); setMsg({ kind: "err", text: errText(r.error, "products" in r ? r.products : undefined) }); return; }
       if (win) { const u = docUrl(doc, r.id); win.location.href = u; }
       setPay(null); reset();
-      setMsg({ kind: "ok", text: edit0 ? `${r.saleNumber} ✓ (modifié)` : r.saleNumber.startsWith("R-") ? fmt(V.doneReturn, { n: r.saleNumber }) : fmt(c.done, { n: r.saleNumber, r: money(r.rendu) }), ticketId: r.id, doc });
+      setMsg({ kind: "ok", text: r.total < 0 && client && !whole ? `${r.saleNumber} ✓ ${fmt(V.returnClient, { a: money(-r.total), c: client.name })}` : edit0 ? `${r.saleNumber} ✓ (modifié)` : r.saleNumber.startsWith("R-") ? fmt(V.doneReturn, { n: r.saleNumber }) : fmt(c.done, { n: r.saleNumber, r: money(r.rendu) }), ticketId: r.id, doc });
       try {
         setHeld(await listHeldAction());
         setCatalog(await catalogAction({ q, family, fav, sort }));
@@ -528,7 +543,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   /** ✓ : validation directe avec le versement saisi (ou le pavé, ou le montant exact). */
   const quickValidate = () => {
     if (!lines.length) return;
-    if (isReturn) return doCheckout(crypto.randomUUID(), 0);
+    if (back) { setPad(""); return doCheckout(crypto.randomUUID(), 0); }
     const amount = pad ? parseMoney(pad) : versementCents;
     if (amount === null) return setMsg({ kind: "err", text: c.err.invalidPayment });
     if (amount < total && !clientId) { setVersement(centsToInput(amount)); setPad(""); return openPay(); }
@@ -561,6 +576,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     { label: "Liste des bons", on: canSales, needClient: true, run: () => setShowDocs(true) },
     { label: "Versements", on: canClients, needClient: true, sep: true, run: () => window.open(`/clients/${clientId}`, "_blank") },
     { label: "Crée une facture", on: canSales, needClient: true, sep: true, run: () => {
+      if (isReturn || lines.some((l) => l.ret)) return setMsg({ kind: "err", text: V.invoiceReturn });
       // Les articles du panier passent dans la facture (lignes modifiables), puis le panier est vidé
       const cart = lines.filter((l) => l.productId).map((l) => ({ productId: l.productId, name: l.name, reference: l.reference, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount }));
       if (cart.length) localStorage.setItem("ibragest.invoiceCart", JSON.stringify({ clientId, at: Date.now(), lines: cart }));
@@ -589,16 +605,17 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
           </div>
           <div className="flex items-baseline gap-4">
             <span className="text-2xl font-bold text-slate-300 sm:text-3xl xl:text-4xl">{V.total} :</span>
-            <span className={`text-3xl font-extrabold tabular-nums sm:text-4xl xl:text-5xl ${isReturn ? "text-amber-400" : "text-green-400"}`}>{isReturn && total ? "− " : ""}{money(total)}</span>
+            <span className={`text-3xl font-extrabold tabular-nums sm:text-4xl xl:text-5xl ${back ? "text-amber-400" : "text-green-400"}`}>{back && total ? "− " : ""}{money(Math.abs(total))}</span>
+            {returned > 0 && <span className="text-sm text-slate-300 tabular-nums">{V.delivered} {money(total + returned)}<br /><span className="text-amber-300">{V.returned} − {money(returned)}</span></span>}
           </div>
         </div>
         <div className="ms-auto flex flex-col items-end gap-2">
           <div className="flex items-center gap-3">
             {/* Document retenu pour ce client : imprimé à la validation */}
             <OfflineBadge off={off} lang={lang} onPrint={(s) => (off.snap ? setPrinting(s) : setMsg({ kind: "err", text: NO_DATA }))} />
-            {client && doc !== "ticket" && !isReturn && <span role="status" className="max-w-80 truncate rounded-md bg-blue-600 px-3 py-1 text-base font-bold">{V.docs[doc]} — {client.name}</span>}
+            {client && doc !== "ticket" && !whole && <span role="status" className="max-w-80 truncate rounded-md bg-blue-600 px-3 py-1 text-base font-bold">{V.docs[doc]} — {client.name}</span>}
             <span className="font-mono text-lg font-semibold tabular-nums" dir="ltr">{clock}</span>
-            <span className={`rounded-md px-5 py-1 text-lg font-bold italic shadow ${isReturn ? "bg-gradient-to-b from-amber-400 to-orange-600" : "bg-gradient-to-b from-rose-500 to-red-600"}`}>{isReturn ? V.retour : V.vente}</span>
+            <span className={`rounded-md px-5 py-1 text-lg font-bold italic shadow ${whole ? "bg-gradient-to-b from-amber-400 to-orange-600" : "bg-gradient-to-b from-rose-500 to-red-600"}`}>{whole ? V.retour : V.vente}</span>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <label htmlFor="client" className="text-xs text-slate-400">{c.client}</label>
@@ -647,7 +664,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
               )}
             </div>}
             {canReturn && <label title={V.retourHint} className={`flex h-9 items-center gap-1.5 rounded-md px-2 text-sm ${isReturn ? "bg-amber-500/20 text-amber-300" : "text-slate-300"}`}>
-              <input type="checkbox" checked={isReturn} onChange={(e) => setIsReturn(e.target.checked)} className="size-4" />{V.retour}
+              <input type="checkbox" checked={isReturn} onChange={(e) => { setIsReturn(e.target.checked); setAddRet(false); }} className="size-4" />{V.allReturn}
             </label>}
           </div>
         </div>
@@ -755,6 +772,17 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         {/* Colonne droite : lignes de la vente, bons en attente, versement */}
         <section className="flex min-h-0 flex-col gap-2 md:col-span-2 lg:col-span-1 xl:gap-3">
           <form id="new-article" onSubmit={saveDraft} hidden />
+          {/* Vente et retour dans le même bon : ce que devient le prochain article ajouté */}
+          {canReturn && !isReturn && (
+            <div role="radiogroup" aria-label={V.scanAs} className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm ${addRet ? "bg-amber-500/25" : "bg-[#1f2436]"}`}>
+              <span className="text-slate-300">{V.scanAs}</span>
+              {[false, true].map((r) => (
+                <button key={String(r)} type="button" role="radio" aria-checked={addRet === r} onClick={() => { setAddRet(r); focusScan(); }}
+                  className={`h-8 rounded-md px-4 font-bold ${addRet === r ? (r ? "bg-amber-500 text-slate-900" : "bg-green-600 text-white") : "bg-white/10 text-slate-200 hover:bg-white/20"}`}>{r ? V.asReturn : V.asSale}</button>
+              ))}
+              {addRet && <span className="text-xs text-amber-200">{V.asReturnHint}</span>}
+            </div>
+          )}
           <div ref={listBoxRef} className="min-h-48 flex-1 overflow-auto rounded-xl bg-slate-50 text-slate-900 lg:min-h-0">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-[#2b2350] text-xs text-white">
@@ -796,17 +824,28 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
                 )}
                 {lines.length === 0 && !draft && <tr><td colSpan={6} className="px-3 py-12 text-center text-slate-500">{c.emptyCart}</td></tr>}
                 {lines.map((l, i) => {
-                  const low = l.stockTracked && l.quantity > l.available;
+                  const taken = isReturn || Boolean(l.ret);
+                  const low = l.stockTracked && !taken && l.quantity > l.available;
                   const colis = l.packQuantity > 1 ? Math.floor(l.quantity / l.packQuantity) : null;
                   return (
                     <tr key={i} title={V.cellHint} onMouseDown={(e) => { if (e.detail > 1 && (e.target as HTMLElement).tagName !== "INPUT") e.preventDefault(); }} onClick={(e) => { setSel(i); if (e.detail === 1) focusScan(); }} aria-selected={i === sel}
                       onContextMenu={(e) => { e.preventDefault(); setSel(i); setCtx(null); setLineMenu({ i, x: e.clientX, y: e.clientY }); }}
-                      className={`cursor-pointer border-b border-slate-200 ${i === sel ? "bg-blue-600 text-white" : "hover:bg-blue-50"}`}>
-                      <td className="px-3 py-2 text-end font-semibold tabular-nums" onDoubleClick={() => openCell(i, "qty")}>{cellBox(i, "qty", c.qty, l.quantity)}</td>
+                      className={`cursor-pointer border-b border-slate-200 ${i === sel ? "bg-blue-600 text-white" : l.ret ? "bg-amber-100 hover:bg-amber-200" : "hover:bg-blue-50"}`}>
+                      <td className="px-3 py-2 text-end font-semibold tabular-nums" onDoubleClick={() => openCell(i, "qty")}>{cellBox(i, "qty", c.qty, l.ret ? `−${l.quantity}` : l.quantity)}</td>
                       <td className="px-3 py-2 text-end tabular-nums" onDoubleClick={() => openCell(i, "qty")}>{colis ?? "—"}</td>
-                      <td className="px-3 py-2" onDoubleClick={() => openCell(i, "name")}>{cellBox(i, "name", V.designation, l.name.trim() || <span className="italic opacity-70">{V.noName}</span>)}{low && <span className={`block text-xs ${i === sel ? "text-amber-200" : "text-amber-700"}`}>{fmt(c.stockLow, { n: String(l.available) })}</span>}</td>
+                      <td className="px-3 py-2" onDoubleClick={() => openCell(i, "name")}>{cellBox(i, "name", V.designation, l.name.trim() || <span className="italic opacity-70">{V.noName}</span>)}{low && <span className={`block text-xs ${i === sel ? "text-amber-200" : "text-amber-700"}`}>{fmt(c.stockLow, { n: String(l.available) })}</span>}
+                        {taken && (
+                          <span className="mt-1 flex flex-wrap items-center gap-1 text-xs" onDoubleClick={(e) => e.stopPropagation()}>
+                            {l.ret && <b className="me-1 uppercase">{V.retour}</b>}
+                            {[false, true].map((d) => (
+                              <button key={String(d)} type="button" aria-pressed={Boolean(l.damaged) === d} title={d ? V.damagedHint : V.goodHint}
+                                onClick={() => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, damaged: d } : x)))}
+                                className={`rounded-md border px-2 py-1 font-semibold ${Boolean(l.damaged) === d ? (d ? "border-red-700 bg-red-700 text-white" : "border-green-700 bg-green-700 text-white") : "border-slate-300 bg-white text-slate-700"}`}>{d ? V.damaged : V.good}</button>
+                            ))}
+                          </span>
+                        )}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums" onDoubleClick={() => openCell(i, "price")}>{cellBox(i, "price", V.selling, money(l.unitPrice))}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-end font-semibold tabular-nums" onDoubleClick={() => openCell(i, "price")}>{money(lineTotal(l))}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-end font-semibold tabular-nums" onDoubleClick={() => openCell(i, "price")}>{l.ret ? "− " : ""}{money(lineTotal(l))}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums" onDoubleClick={() => openCell(i, "remise")}>{cell?.i === i && cell.k === "remise"
                         ? <span className="inline-flex items-center gap-1">{cellBox(i, "remise", V.remise, null)}<b>{remiseUnit === "pct" ? "%" : "DH"}</b></span>
                         : l.discount ? <>{l.pct ? <span className="block text-xs font-semibold">{pctText(l.pct)} %</span> : null}{money(l.discount)}</> : "—"}</td>
@@ -855,7 +894,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
             <dl className="grid w-full grid-cols-[auto_1fr] items-center gap-x-6 gap-y-1 text-lg sm:w-auto sm:min-w-64 xl:text-xl font-bold">
               <dt>{c.pay.versement} :</dt>
               <dd className="text-end">
-                <input value={versement} onChange={(e) => setVersement(e.target.value)} placeholder={centsToInput(total)} inputMode="decimal" dir="ltr"
+                <input value={back ? "" : versement} disabled={back} onChange={(e) => setVersement(e.target.value)} placeholder={centsToInput(back ? 0 : total)} inputMode="decimal" dir="ltr"
                   aria-label={c.pay.versement} className="w-32 xl:w-40 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-end text-xl font-bold text-green-400 placeholder:text-green-400/60" />
               </dd>
               <dt>{c.pay.rendu} :</dt><dd className="text-end tabular-nums text-green-400">{money(rendu)}</dd>
@@ -876,13 +915,14 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         return <>
           <div className="fixed inset-0 z-40" onClick={() => setLineMenu(null)} onContextMenu={(e) => { e.preventDefault(); setLineMenu(null); }} />
           <div role="menu" onKeyDown={(e) => { if (e.key === "Escape") { setLineMenu(null); focusScan(); } }}
-            style={{ top: Math.min(lineMenu.y, window.innerHeight - 300), left: Math.min(lineMenu.x, window.innerWidth - 230) }}
+            style={{ top: Math.min(lineMenu.y, window.innerHeight - 340), left: Math.min(lineMenu.x, window.innerWidth - 230) }}
             className="fixed z-50 flex w-56 flex-col rounded-lg border border-slate-200 bg-white p-1 text-sm text-slate-800 shadow-2xl">
             <div className="truncate border-b border-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-500">{l.name}</div>
             <button type="button" role="menuitem" autoFocus className={item} onClick={() => go("qty")}>Modifier la quantité</button>
             <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => go("price")}>Modifier le prix</button>
             <button type="button" role="menuitem" className={item} disabled={!canDiscount} onClick={() => go("remise")}>Remise</button>
             <button type="button" role="menuitem" className={item} disabled={!canEditPrice} onClick={() => { setLineMenu(null); openCell(lineMenu.i, "name"); }}>Modifier la désignation</button>
+            {canReturn && !isReturn && <button type="button" role="menuitem" className={item} onClick={() => { const i = lineMenu.i; setLineMenu(null); setLines((ls) => ls.map((x, j) => (j === i ? { ...x, ret: !x.ret, damaged: false } : x))); focusScan(); }}>{l.ret ? V.unmarkReturn : V.markReturn}</button>}
             {l.productId && canEditProduct && live && <button type="button" role="menuitem" className={item} onClick={() => { setLineMenu(null); setSheet({ id: l.productId, name: catalog.find((x) => x.productId === l.productId)?.name ?? l.name, price: l.basePrice ?? l.unitPrice }); }}>{V.editSheet}</button>}
             <button type="button" role="menuitem" className="mt-1 flex items-center gap-2 rounded-md border-t border-slate-100 px-3 py-2 text-start text-red-700 hover:bg-red-600 hover:text-white"
               onClick={() => { const i = lineMenu.i; setLineMenu(null); setLineDel({ i, name: l.name }); }}>Supprimer la ligne</button>
@@ -1027,17 +1067,18 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
       {pay && (
         <Modal title={c.pay.title} onClose={() => setPay(null)} closeLabel={c.close}>
           <div className="flex flex-col gap-4 text-slate-900">
-            <div className="flex items-baseline justify-between"><span className="text-slate-600">{c.total}</span><span className="text-3xl font-bold tabular-nums">{isReturn ? "− " : ""}{money(total)}</span></div>
-            {isReturn ? (
+            <div className="flex items-baseline justify-between"><span className="text-slate-600">{c.total}</span><span className="text-3xl font-bold tabular-nums">{back ? "− " : ""}{money(Math.abs(total))}</span></div>
+            {returned > 0 && <p className="-mt-2 text-sm text-slate-600 tabular-nums">{V.delivered} {money(total + returned)} · {V.returned} − {money(returned)}</p>}
+            {back ? (
               <>
                 <p className="rounded-lg bg-amber-50 px-3 py-3 text-sm text-amber-900">
-                  {client ? fmt(V.returnClient, { a: money(total), c: client.name }) : fmt(V.returnCash, { a: money(total) })}
+                  {client ? fmt(V.returnClient, { a: money(Math.abs(total)), c: client.name }) : fmt(V.returnCash, { a: money(Math.abs(total)) })}
                 </p>
                 {msg?.kind === "err" && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{msg.text}</p>}
                 <div className="flex justify-end gap-2">
                   <button type="button" className="btn" onClick={() => setPay(null)}>{c.pay.cancel}</button>
                   <button type="button" className="btn h-12 border-amber-500 bg-amber-500 px-6 font-semibold text-white hover:bg-amber-600" onClick={() => doCheckout(pay.key, 0)} disabled={pending}>
-                    {pending ? c.pay.confirming : V.confirmReturn}
+                    {pending ? c.pay.confirming : whole ? V.confirmReturn : c.pay.confirm}
                   </button>
                 </div>
               </>

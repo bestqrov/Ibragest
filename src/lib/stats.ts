@@ -84,7 +84,7 @@ export async function statsTab(tab: StatTab, fromStr: string, toStr: string) {
   if (tab === "bons" || tab === "retours") {
     const sales = await Sale.find({ status: "completed", kind: tab === "bons" ? "sale" : "return", ...range }).sort({ date: 1 }).lean();
     rows = sales.map((x) => {
-      const remise = x.items.reduce((a, i) => a + (i.discount ?? 0), 0);
+      const remise = x.items.reduce((a, i) => a + (x.kind !== "return" && i.quantity < 0 ? -1 : 1) * (i.discount ?? 0), 0);
       const cost = x.items.reduce((a, i) => a + i.quantity * (i.unitCost ?? 0), 0);
       return { id: String(x._id), numero: x.saleNumber ?? "", date: x.date.toISOString(),
         cells: [remise, x.total, x.payment?.versement ?? 0, x.payment?.rendu ?? 0, x.payment?.reste ?? 0, Math.round(x.total - cost)] };
@@ -102,8 +102,10 @@ export async function statsTab(tab: StatTab, fromStr: string, toStr: string) {
   } else {
     const day = (f: string) => ({ $dateToString: { format: "%Y-%m-%d", date: f, timezone: "Africa/Casablanca" } });
     const [s, p, e] = await Promise.all([
-      Sale.aggregate([{ $match: { status: "completed", ...range } }, { $group: { _id: day("$date"),
-        v: { $sum: { $cond: [{ $eq: ["$kind", "return"] }, 0, "$total"] } }, r: { $sum: { $cond: [{ $eq: ["$kind", "return"] }, "$total", 0] } } } }]),
+      // Retours = bons « Retour » + articles repris dans un bon de vente ; ventes = le reste (la somme des deux ne change pas).
+      Sale.aggregate([{ $match: { status: "completed", ...range } },
+        { $addFields: { back: { $cond: [{ $eq: ["$kind", "return"] }, "$total", { $sum: { $map: { input: "$items", as: "i", in: { $min: ["$$i.lineTotal", 0] } } } }] } } },
+        { $group: { _id: day("$date"), v: { $sum: { $subtract: ["$total", "$back"] } }, r: { $sum: "$back" } } }]),
       Purchase.aggregate([{ $match: range }, { $group: { _id: day("$date"), a: { $sum: { $cond: ["$isReturn", { $multiply: ["$total", -1] }, "$total"] } } } }]),
       Expense.aggregate([{ $match: range }, { $group: { _id: day("$date"), c: { $sum: "$amount" } } }]),
     ]);

@@ -21,7 +21,7 @@ export const modulesFr = {
     statusCompleted: "Validées", statusCancelled: "Annulées", client: "Client", counter: "Client comptoir", items: "Articles",
     sumTotal: "Total des ventes", sumReste: "Total à crédit", cancel: "Annuler la vente",
     cancelConfirm: "Annuler cette vente ? Le stock et le solde du client seront rétablis. Cette action est définitive.",
-    cancelledOk: "Vente annulée.", returnBadge: "Retour", reprint: "Réimprimer le ticket", versement: "Versement", rendu: "Rendu",
+    cancelledOk: "Vente annulée.", returnBadge: "Retour", withReturn: "Avec retour", good: "Bon état", damaged: "Abîmé", reprint: "Réimprimer le ticket", versement: "Versement", rendu: "Rendu",
     err: { notFound: "Vente introuvable.", alreadyCancelled: "Cette vente est déjà annulée." },
   },
   purchases: {
@@ -169,7 +169,7 @@ export const modulesAr: typeof modulesFr = {
     statusCompleted: "المؤكدة", statusCancelled: "الملغاة", client: "الزبون", counter: "زبون عابر", items: "المنتجات",
     sumTotal: "مجموع المبيعات", sumReste: "مجموع البيع بالدين", cancel: "إلغاء البيع",
     cancelConfirm: "إلغاء هذا البيع؟ سيتم إرجاع المخزون ورصيد الزبون. لا يمكن التراجع عن هذا.",
-    cancelledOk: "تم إلغاء البيع.", returnBadge: "إرجاع", reprint: "إعادة طباعة التيكي", versement: "المدفوع", rendu: "الباقي للزبون",
+    cancelledOk: "تم إلغاء البيع.", returnBadge: "إرجاع", withReturn: "فيه إرجاع", good: "حالة جيدة", damaged: "تالف", reprint: "إعادة طباعة التيكي", versement: "المدفوع", rendu: "الباقي للزبون",
     err: { notFound: "البيع غير موجود.", alreadyCancelled: "هذا البيع ملغى من قبل." },
   },
   purchases: {

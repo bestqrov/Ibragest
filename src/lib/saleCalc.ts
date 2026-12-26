@@ -9,7 +9,8 @@ export function isValidQty(q: number) {
 }
 
 export function grossTotal(l: CalcLine) {
-  return Math.round(l.quantity * l.unitPrice);
+  // Même arrondi dans les deux sens : un retour vaut exactement l'opposé de la vente.
+  return Math.sign(l.quantity) * Math.round(Math.abs(l.quantity) * l.unitPrice);
 }
 
 /** Remise en % d'une ligne → montant en centimes, le seul enregistré. */

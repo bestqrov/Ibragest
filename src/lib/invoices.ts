@@ -18,7 +18,7 @@ export type InvoiceView = InvoiceRow & {
   note: string; by: string; clientIce: string; clientAddress: string; clientPhone: string;
   items: { reference: string; name: string; quantity: number; unitPrice: number; discount: number; lineTotal: number; saleNumber: string }[];
 };
-export type InvoiceError = "clientRequired" | "empty" | "invalidLine" | "productNotFound" | "alreadyBilled" | "server";
+export type InvoiceError = "clientRequired" | "empty" | "invalidLine" | "productNotFound" | "alreadyBilled" | "negative" | "server";
 
 /** Bons validés du client pas encore repris dans une facture (ni facture groupée, ni facture individuelle). */
 export async function unbilledSales(clientId: string): Promise<BonRow[]> {
@@ -66,6 +66,7 @@ export async function createInvoice(user: CurrentUser, input: { clientId: string
     const sales = freeMode ? [] : await Sale.find({ _id: { $in: saleIds }, clientId: input.clientId, status: "completed", kind: "sale", invoiceId: null, invoiceNumber: { $exists: false } })
       .sort({ date: 1 }).session(session).lean();
     if (sales.length !== saleIds.length) { out = { error: "alreadyBilled" }; return; }
+    if (sales.reduce((n, s) => n + s.total, 0) + saleTotal(lines) < 0) { out = { error: "negative" }; return; }
     const year = (Number.isNaN(date.getTime()) ? new Date() : date).getFullYear();
     const number = await nextNumber(`invoice-${year}`, `F${year}-`, session, 4);
     const items = [

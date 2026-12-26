@@ -6,7 +6,10 @@ const itemSchema = new Schema(
     productId: { type: Types.ObjectId, ref: "Product", default: null }, // null = produit additionnel (hors catalogue et hors stock)
     reference: { type: String, default: "" },
     name: { type: String, required: true },
-    quantity: { type: Number, required: true }, // négatif pour un retour
+    quantity: { type: Number, required: true }, // négatif pour un retour (vente « Retour », ou ligne reprise dans un bon de vente)
+    // Ligne de retour : bon état = remise en stock ; abîmé = créditée au client, jamais remise en stock (unitCost = 0 : la marchandise est perdue).
+    // "" = ligne vendue, ou retour d'avant ce choix (remis en stock).
+    condition: { type: String, enum: ["", "good", "damaged"], default: "" },
     unitPrice: { type: Number, required: true, min: 0 },
     discount: { type: Number, default: 0 }, // remise en centimes sur la ligne
     unitCost: { type: Number, default: 0 },

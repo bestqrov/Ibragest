@@ -25,9 +25,9 @@ export async function listPayments(f: { kind: PartyKind; q?: string; from?: stri
       updatedAt: p.updatedAt && p.createdAt && p.updatedAt.getTime() - p.createdAt.getTime() > 1000 ? p.updatedAt.toISOString() : "",
     }))
     .filter((r) => !re || re.test(r.name) || re.test(r.number));
-  // Retour : montants rendus aux clients sur les ventes « Retour » de la période.
+  // Retour : montants rendus aux clients sur la période (bons « Retour », ou bons dont les retours dépassent la vente).
   const ret = f.kind === "client"
-    ? await Sale.aggregate([{ $match: { status: "completed", kind: "return", ...byDate } }, { $group: { _id: null, s: { $sum: { $abs: "$payment.paid" } } } }])
+    ? await Sale.aggregate([{ $match: { status: "completed", "payment.paid": { $lt: 0 }, ...byDate } }, { $group: { _id: null, s: { $sum: { $abs: "$payment.paid" } } } }])
     : [];
   const standard = rows.reduce((s, r) => s + r.amount, 0);
   const retour = ret[0]?.s ?? 0;

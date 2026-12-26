@@ -65,7 +65,7 @@ export function ClientDocs({ t, lang, client, initialDoc, onClose }: {
               )}
               {!failed && data?.rows.map((r) => (
                 <tr key={r.id} className="border-b border-slate-200 hover:bg-blue-50">
-                  <td className="px-4 py-2.5 font-semibold">{r.saleNumber}{r.isReturn && <span className="ms-2 rounded bg-amber-100 px-1.5 text-xs text-amber-900">{V.retour}</span>}</td>
+                  <td className="px-4 py-2.5 font-semibold">{r.saleNumber}{r.isReturn && <span className="ms-2 rounded bg-amber-100 px-1.5 text-xs text-amber-900">{V.retour}</span>}{r.withReturn && <span className="ms-2 rounded bg-amber-100 px-1.5 text-xs text-amber-900">+ {V.retour}</span>}</td>
                   <td className="px-4 py-2.5">{dateFmt(r.date, lang)}</td>
                   <td className="px-4 py-2.5 text-end font-semibold tabular-nums">{m(r.total)}</td>
                   <td className="px-4 py-2.5 text-end tabular-nums">{r.reste ? m(r.reste) : "—"}</td>

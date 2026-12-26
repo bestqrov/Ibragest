@@ -15,7 +15,7 @@ import { createInvoiceAction, unbilledAction } from "../actions";
 type Row = { productId: string; name: string; reference: string; qty: string; price: string; disc: string };
 const ERR: Record<string, string> = {
   clientRequired: "Choisissez un client.", empty: "Cochez au moins un bon ou ajoutez une ligne.", invalidLine: "Une ligne contient une valeur invalide.",
-  productNotFound: "Article introuvable.", alreadyBilled: "Un des bons est déjà facturé : rechargez la page.", server: "Erreur du serveur.",
+  productNotFound: "Article introuvable.", alreadyBilled: "Un des bons est déjà facturé : rechargez la page.", negative: "Les retours dépassent les ventes : ajoutez un autre bon, ou imprimez l'avoir depuis le bon.", server: "Erreur du serveur.",
 };
 
 /** Facture d'un client : on coche ses bons non facturés et on peut ajouter des lignes (qui sortent du stock). */
