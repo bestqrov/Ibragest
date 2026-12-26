@@ -1,4 +1,5 @@
-import { CalendarClock, ArrowLeft, Building2, FileUp, Mail, MapPin, Pencil, Phone, Plus, Search, Truck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
+import { CalendarClock, ArrowLeft, Building2, ClipboardList, FileUp, Mail, MapPin, Pencil, Phone, Plus, Search, Truck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Kpi, ListHead } from "@/components/PageHead";
@@ -7,6 +8,7 @@ import { getDict } from "@/i18n/server";
 import { formatMoney } from "@/lib/money";
 import { getParty, listActivities, listParties, partyLedger, type PartyKind } from "@/lib/parties";
 import { listPriceTypes } from "@/lib/priceTypes";
+import { isPhone } from "@/lib/phone";
 import { getSettings } from "@/lib/settings";
 import { PartyForm } from "./PartyForm";
 import { PartyRow } from "./PartyRow";
@@ -19,6 +21,8 @@ const THEME = {
   client: { grad: "from-rose-500 to-red-600", soft: "bg-rose-50 text-rose-700", ring: "border-rose-600 bg-rose-600 text-white", Icon: Users },
   supplier: { grad: "from-orange-400 to-orange-600", soft: "bg-orange-50 text-orange-700", ring: "border-orange-600 bg-orange-600 text-white", Icon: Truck },
 } as const;
+/** Commandes fournisseur : seulement sur ordinateur, l'écran Achats n'existe pas sur téléphone. */
+const canOrder = async (k: PartyKind) => k === "supplier" && !isPhone((await headers()).get("user-agent"));
 const initials = (n: string) => n.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 
 export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: string; debt?: string; page?: string; activity?: string } }) {
@@ -30,6 +34,7 @@ export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: s
   const q: Record<string, string> = sp.q ? { q: sp.q } : {};
 
   const btn = "btn h-10 text-sm";
+  const order = await canOrder(kind);
   const BAR = { client: "border-s-rose-500", supplier: "border-s-orange-500" }[kind];
 
   return (
@@ -40,6 +45,7 @@ export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: s
           <Kpi label={L.debtTotal} value={m(r.totalDebt)} bar={BAR} tone="text-red-700" />
           <Kpi label={L.withDebt} value={String(r.debtCount)} bar="border-s-amber-500" href={`${base(kind)}?debt=1`} />
         </>}>
+        {order && <Link href="/achats/commandes" className={btn}><ClipboardList className="size-4" aria-hidden />{t.purchases.orders}</Link>}
         <Link href={`/reglements?kind=${kind}`} className={btn}><Wallet className="size-4" aria-hidden />{t.parties.payments.title}</Link>
         <Link href={`/echeances?kind=${kind}`} className={btn}><CalendarClock className="size-4" aria-hidden />{t.dues.title}</Link>
         <Link href={`/import?type=${kind === "client" ? "clients" : "suppliers"}`} className={btn}><FileUp className="size-4" aria-hidden />{t.importer.button}</Link>
@@ -84,6 +90,7 @@ export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: s
                   <th className="hidden px-3 py-2.5 text-start font-semibold xl:table-cell">{t.parties.col.createdBy}</th>
                   <th className="hidden px-3 py-2.5 text-start font-semibold xl:table-cell">{t.parties.col.updatedBy}</th>
                   <th className="px-3 py-2.5 text-end font-semibold">{t.parties.col.balance}</th>
+                  {order && <th className="w-px"><span className="sr-only">{t.common.actions}</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -103,6 +110,9 @@ export async function PartyListView({ kind, sp }: { kind: PartyKind; sp: { q?: s
                     <td className="whitespace-nowrap px-3 py-1.5 text-end">
                       <span className={`inline-block rounded-md px-2 py-0.5 font-bold tabular-nums ${p.balance > 0 ? "bg-red-50 text-red-700" : "text-emerald-700"}`}>{m(p.balance)}</span>
                     </td>
+                    {order && <td className="whitespace-nowrap px-3 py-1.5 text-end">
+                      {p.active && <Link href={`/achats/commandes/new?supplier=${p.id}`} aria-label={`${t.purchases.orderFrom} : ${p.name}`} className="btn h-8 text-xs"><ClipboardList className="size-3.5 text-violet-600" aria-hidden />{t.purchases.orderFrom}</Link>}
+                    </td>}
                   </PartyRow>
                 ))}
               </tbody>
@@ -141,13 +151,17 @@ export async function PartyDetailView({ kind, id, saved }: { kind: PartyKind; id
   const L = t.parties[kind];
   const T = THEME[kind];
   const m = (v: number) => formatMoney(v, lang);
+  const order = party.active && await canOrder(kind);
   const docHref = (type: string, did?: string) => (did ? (type === "purchase" ? `/achats/${did}` : `/ventes/${did}`) : undefined);
 
   return (
     <main className="flex flex-col gap-5 p-5 lg:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href={base(kind)} className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-brand-700"><ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />{L.title}</Link>
-        <Link href={`${base(kind)}/${id}/edit`} className="btn h-10"><Pencil className="size-4" aria-hidden />{t.common.edit}</Link>
+        <div className="flex gap-2">
+          {order && <Link href={`/achats/commandes/new?supplier=${id}`} className="btn h-10"><ClipboardList className="size-4 text-violet-600" aria-hidden />{t.purchases.orderFrom}</Link>}
+          <Link href={`${base(kind)}/${id}/edit`} className="btn h-10"><Pencil className="size-4" aria-hidden />{t.common.edit}</Link>
+        </div>
       </div>
       {saved && <Notice kind="ok">{t.common.saved}</Notice>}
 

@@ -24,12 +24,12 @@ export type PurchaseInit = {
 
 type Row = { p: LiteProduct; qty: string; cost: string; sell: string };
 
-export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "purchase", init }: { t: Dict; lang: Lang; suppliers: { id: string; name: string; code: string }[]; today: string; defaultVat: number; mode?: "purchase" | "order"; init?: PurchaseInit | null }) {
+export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "purchase", init, supplier = "" }: { t: Dict; lang: Lang; suppliers: { id: string; name: string; code: string }[]; today: string; defaultVat: number; mode?: "purchase" | "order"; init?: PurchaseInit | null; /** Fournisseur choisi d'avance (bouton « Commander »). */ supplier?: string }) {
   const a = t.purchases;
   const router = useRouter();
   const isOrder = mode === "order";
   const [rows, setRows] = useState<Row[]>(() => (init?.lines ?? []).map((l) => ({ p: l.p, qty: String(l.quantity), cost: centsToInput(l.p.purchasePrice), sell: "" })));
-  const [supplierId, setSupplierId] = useState(init?.supplierId ?? "");
+  const [supplierId, setSupplierId] = useState(init?.supplierId ?? supplier);
   const [invoice, setInvoice] = useState(init?.edit?.supplierInvoice ?? "");
   const [date, setDate] = useState(init?.edit?.date ?? init?.orderEdit?.date ?? today);
   const [note, setNote] = useState(init?.edit?.note ?? init?.orderEdit?.note ?? "");
