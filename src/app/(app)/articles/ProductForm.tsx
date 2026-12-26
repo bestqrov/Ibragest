@@ -4,10 +4,10 @@ import { Barcode, Boxes, Calculator, ImagePlus, Info, Layers, Save, Tag, X } fro
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { Dict } from "@/i18n/dictionaries";
-import { useProductImage } from "@/lib/productImage";
+import { putImage, useProductImage } from "@/lib/productImage";
 import type { ProductView } from "@/lib/products";
 import { centsToInput, parseMoney } from "@/lib/money";
-import { createPriceTypeAction, saveProductAction } from "./actions";
+import { createPriceTypeAction, saveProductAction, type ProductFormState } from "./actions";
 
 type Tab = "info" | "tarif" | "barcode" | "components";
 const TAB_OF: Record<string, Tab> = {
@@ -21,7 +21,8 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
   /** Fiche ouverte dans une fenêtre (caisse) : appelés à la place des changements de page. */
   onSaved?: () => void; onCancel?: () => void; t: Dict; product: ProductView | null; families: string[]; suppliers: { id: string; name: string }[]; priceTypes: { id: string; name: string }[]; saved: boolean }) {
   const a = t.articles;
-  const [state, action, pending] = useActionState(saveProductAction, undefined);
+  const [image, setImage] = useState(product?.image ?? "");
+  const [state, action, pending] = useActionState((prev: ProductFormState, fd: FormData) => { putImage(fd, image, product?.image ?? ""); return saveProductAction(prev, fd); }, undefined);
   const errs = state?.errors ?? {};
   const inline = Boolean(onSaved);
   const savedCb = useRef(onSaved);
@@ -48,7 +49,6 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
     if ("error" in r) return setTypeErr(a.f.typeErr[r.error]);
     setPriceTypes([...priceTypes, r].sort((x, y) => x.name.localeCompare(y.name))); setNewType("");
   };
-  const [image, setImage] = useState(product?.image ?? "");
   const [cartons, setCartons] = useState(String(product?.cartonQuantity ?? 0));
   const formRef = useRef<HTMLFormElement>(null);
   /** Calculer nbr Carton : quantité en stock ÷ quantité par colis. */
@@ -69,11 +69,10 @@ export function ProductForm({ t, product, families, suppliers, priceTypes: initi
 
   return (
     <form ref={formRef} action={action} className="flex flex-col gap-4">
-      <input type="hidden" name="image" value={image} />
       {inline && <input type="hidden" name="inline" value="1" />}
       {product && <input type="hidden" name="id" value={product.id} />}
       {product?.stockManagementEnabled && <input type="hidden" name="initialQuantity" value={product.quantity} />}
-      {saved && !state && <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">{a.saved}</p>}
+      {saved && !state && image === (product?.image ?? "") && <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">{a.saved}</p>}
       {state?.errors && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{a.formError}</p>}
       {state?.server && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{a.serverError}</p>}
 

@@ -42,6 +42,12 @@ export async function productImage(file: Blob): Promise<string> {
   }
 }
 
+/** Photo prise dans l'état de la page au moment de l'envoi, pas dans un champ caché du formulaire. */
+export function putImage(fd: FormData, image: string, before = "") {
+  if (image === before) fd.set("imageKeep", "1");
+  else { fd.set("image", image); fd.set("imageLength", String(image.length)); }
+}
+
 /** Choix de la photo : `busy` pendant la conversion, `failed` si le fichier n'est pas une image lisible. */
 export function useProductImage(onImage: (dataUrl: string) => void) {
   const [busy, setBusy] = useState(false);

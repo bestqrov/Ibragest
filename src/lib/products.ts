@@ -13,7 +13,7 @@ export const PAGE_SIZE = 25;
 export type ProductErrors = Partial<
   Record<
     "name" | "reference" | "purchasePrice" | "sellingPrice" | "quantity" | "alertQuantity" | "barcodes" | "packBarcode" | "packQuantity" | "components" | "vatRate" | "packPrice" | "cartonQuantity" | "signalDays" | "image" | "supplierId" | "tariffPrices",
-    "required" | "invalidNumber" | "duplicateBarcode" | "duplicateReference" | "componentNotFound" | "componentSelf"
+    "required" | "invalidNumber" | "duplicateBarcode" | "duplicateReference" | "componentNotFound" | "componentSelf" | "imageLost"
   >
 >;
 
@@ -116,6 +116,10 @@ export type ProductInput = {
   stockManagementEnabled: boolean; quantity: string; alertQuantity: string; isFavorite: boolean;
   /** Quantité affichée à l'ouverture de la fiche : si elle n'a pas été modifiée, le stock n'est pas réécrit (ventes faites entre-temps). */
   initialQuantity?: string;
+  /** Photo non touchée dans la fiche : celle de la base est gardée (une fiche ouverte avant n'efface pas une photo ajoutée depuis). */
+  keepImage?: boolean;
+  /** Longueur de la photo au départ du navigateur : si elle n'est pas arrivée entière, l'enregistrement est refusé. */
+  imageLength?: number;
   soldByWeight: boolean; location: string; barcodes: string[]; packBarcode: string; packQuantity: string;
   tariffPrices: Record<string, string>; supplierId: string; unit: string; vatRate: string; packPrice: string; cartonQuantity: string; signalDays: string; image: string;
   components: { reference: string; quantity: string }[];
@@ -161,8 +165,11 @@ export async function saveProduct(id: string | null, input: ProductInput): Promi
   if (cartonQuantity === undefined || (cartonQuantity ?? 0) < 0) errors.cartonQuantity = "invalidNumber";
   const signalDays = parseNum(input.signalDays, false);
   if (signalDays === undefined || !Number.isInteger(signalDays) || (signalDays ?? 0) < 0) errors.signalDays = "invalidNumber";
-  const image = input.image;
-  if (image && (image.length > 400_000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image))) errors.image = "invalidNumber";
+  const image = input.image, keepImage = Boolean(selfId && input.keepImage);
+  if (!keepImage && input.imageLength !== undefined && input.imageLength !== image.length) {
+    console.error("saveProduct: photo incomplète", input.imageLength, "→", image.length);
+    errors.image = "imageLost";
+  } else if (image && (image.length > 400_000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image))) errors.image = "invalidNumber";
   const tariffPrices: { priceTypeId: Types.ObjectId; price: number }[] = [];
   const typeIds = Object.keys(input.tariffPrices).filter((k) => input.tariffPrices[k].trim() && Types.ObjectId.isValid(k));
   const known = new Set((await PriceType.find({ _id: { $in: typeIds } }, "_id").lean()).map((x) => String(x._id)));
@@ -238,10 +245,16 @@ export async function saveProduct(id: string | null, input: ProductInput): Promi
 
   try {
     if (selfId) {
-      const { quantity: newQty, ...rest } = data;
+      const { quantity: newQty, image: newImage, ...base } = data;
+      const rest = keepImage ? base : { ...base, image: newImage };
       const untouched = input.stockManagementEnabled && Boolean(input.initialQuantity) && parseNum(input.initialQuantity!, false) === newQty;
-      const r = await Product.findByIdAndUpdate(selfId, untouched ? rest : data, { runValidators: true });
+      const r = await Product.findByIdAndUpdate(selfId, untouched ? rest : { ...rest, quantity: newQty }, { runValidators: true });
       if (!r) return { errors: { name: "required" } };
+      // « Enregistré » n'est affiché que si la photo est vraiment dans la base
+      if (!keepImage && newImage && !(await Product.exists({ _id: selfId, image: newImage }))) {
+        console.error("saveProduct: photo absente après écriture", String(selfId));
+        return { errors: { image: "imageLost" } };
+      }
       return { id: String(selfId) };
     }
     const created = await Product.create(data);

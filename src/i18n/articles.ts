@@ -26,7 +26,7 @@ export const articlesFr = {
   notSaved: "Pas enregistré", formError: "Veuillez corriger les champs signalés.", serverError: "Erreur lors de l'enregistrement. Réessayez.",
   err: {
     required: "Champ obligatoire.", invalidNumber: "Nombre invalide.",
-    duplicateBarcode: "Ce code-barres est déjà utilisé.", duplicateReference: "Cette référence existe déjà.",
+    duplicateBarcode: "Ce code-barres est déjà utilisé.", duplicateReference: "Cette référence existe déjà.", imageLost: "La photo n'est pas arrivée au serveur : réessayez.",
     componentNotFound: "Référence de composant introuvable.", componentSelf: "Un produit ne peut pas être son propre composant.",
   },
 };
@@ -59,7 +59,7 @@ export const articlesAr: typeof articlesFr = {
   notSaved: "لم يتم الحفظ", formError: "يرجى تصحيح الحقول المشار إليها.", serverError: "حدث خطأ أثناء الحفظ. حاول مرة أخرى.",
   err: {
     required: "حقل إجباري.", invalidNumber: "رقم غير صالح.",
-    duplicateBarcode: "هذا الباركود مستعمل من قبل.", duplicateReference: "هذا المرجع موجود من قبل.",
+    duplicateBarcode: "هذا الباركود مستعمل من قبل.", duplicateReference: "هذا المرجع موجود من قبل.", imageLost: "الصورة لم تصل إلى الخادم: أعد المحاولة.",
     componentNotFound: "مرجع المكون غير موجود.", componentSelf: "لا يمكن أن يكون المنتج مكوناً لنفسه.",
   },
 };

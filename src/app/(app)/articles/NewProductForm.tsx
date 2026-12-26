@@ -4,9 +4,9 @@ import { Check as CheckIcon, ImagePlus, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import type { Dict } from "@/i18n/dictionaries";
-import { useProductImage } from "@/lib/productImage";
+import { putImage, useProductImage } from "@/lib/productImage";
 import type { ProductView } from "@/lib/products";
-import { saveProductAction } from "./actions";
+import { saveProductAction, type ProductFormState } from "./actions";
 
 /**
  * Page « Ajouter produit » : mêmes champs et même présentation que la fiche « Nouveau produit » de la caisse
@@ -16,9 +16,9 @@ export function NewProductForm({ t, families, suppliers }: {
   t: Dict; product?: ProductView | null; families: string[]; suppliers: { id: string; name: string }[]; priceTypes?: { id: string; name: string }[]; saved?: boolean;
 }) {
   const a = t.articles, F = a.f;
-  const [state, action, pending] = useActionState(saveProductAction, undefined);
-  const errs = state?.errors ?? {};
   const [image, setImage] = useState("");
+  const [state, action, pending] = useActionState((prev: ProductFormState, fd: FormData) => { putImage(fd, image); return saveProductAction(prev, fd); }, undefined);
+  const errs = state?.errors ?? {};
   /** Codes-barres en plus du premier (un par couleur / variante). */
   const [more, setMore] = useState<string[]>([]);
   const photo = useProductImage(setImage);
@@ -37,7 +37,6 @@ export function NewProductForm({ t, families, suppliers }: {
 
   return (
     <form action={action} className="w-full overflow-hidden rounded-xl bg-white text-slate-900 shadow-2xl ring-1 ring-black/10">
-      <input type="hidden" name="image" value={image} />
       <input type="hidden" name="stockManagementEnabled" value="on" />
       <h2 className="bg-gradient-to-r from-[#0b1324] to-[#16456b] px-4 py-2 text-base font-bold text-white">{a.newProduct}</h2>
       <div className="flex flex-col gap-3 p-4 sm:flex-row">
