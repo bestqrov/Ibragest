@@ -15,6 +15,46 @@ function Waves({ flip }: { flip?: boolean }) {
   );
 }
 
+/** Au-delà, le document peut déborder d'une feuille : marges d'impression entre les feuilles. */
+const LONG = 15;
+const TAIL = 3;
+// Chrome coupe mal un flex sur plusieurs feuilles : document long = blocs simples, le pied suit le contenu.
+const LONG_CSS = `.letter-doc { display: block !important; min-height: 0 !important } .letter-doc > header ~ * { margin-top: 20px } .letter-doc > .letter-tail { margin-top: -1px !important }`;
+
+export type LetterCol = { label: string; w?: string; end?: boolean; bold?: boolean };
+
+/**
+ * Tableau d'un document à en-tête, suivi de sa fin (totaux, note, pied : children).
+ * Les dernières lignes et la fin forment un bloc que l'impression ne coupe pas : jamais de dernière feuille presque vide.
+ */
+export function LetterTable({ cols, rows, children }: { cols: LetterCol[]; rows: React.ReactNode[][]; children: React.ReactNode }) {
+  const at = rows.length > TAIL ? rows.length - TAIL : 0;
+  const long = rows.length > LONG;
+  const table = (part: React.ReactNode[][], head: boolean, first: number) => (
+    <table className="w-full table-fixed border-collapse">
+      <colgroup>{cols.map((c) => <col key={c.label} style={c.w ? { width: c.w } : undefined} />)}</colgroup>
+      {head && <thead><tr className="bg-[#124464] text-white">{cols.map((c) => <th key={c.label} className={`border border-slate-400 px-2 py-1 ${c.end ? "text-end" : "text-start"}`}>{c.label}</th>)}</tr></thead>}
+      <tbody>{part.map((r, k) => (
+        <tr key={first + k} className="break-inside-avoid">{r.map((v, j) => (
+          <td key={j} className={`border border-slate-300 px-2 py-1 [overflow-wrap:anywhere] ${cols[j].end ? "text-end" : ""} ${cols[j].bold ? "font-semibold" : ""}`}>{v}</td>
+        ))}</tr>
+      ))}</tbody>
+    </table>
+  );
+  return (
+    <>
+      {/* Un seul texte : React glisse un commentaire entre deux textes, ce qui casserait la feuille de style */}
+      <style>{`@page { size: A4 portrait; margin: ${long ? "8mm 0" : "0"} } @page :first { margin-top: 0 }
+@media print { html, body, #app-root { background: #fff !important } ${long ? LONG_CSS : ""} }`}</style>
+      {at > 0 && table(rows.slice(0, at), true, 0)}
+      <div className={`letter-tail flex flex-1 break-inside-avoid flex-col gap-5 ${at > 0 ? "-mt-[21px]" : ""}`}>
+        {table(rows.slice(at), at === 0, at)}
+        {children}
+      </div>
+    </>
+  );
+}
+
 export function LetterTop({ s, showLogo, title }: { s: SettingsData; showLogo: boolean; title?: React.ReactNode }) {
   return (
     <>

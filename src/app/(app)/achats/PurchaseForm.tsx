@@ -79,7 +79,8 @@ export function PurchaseForm({ t, lang, suppliers, today, defaultVat, mode = "pu
       return start(async () => {
         const res = await saveSupplierOrderAction({ supplierId, date, note, vatRate, lines: lines.map(({ productId, quantity, unitCost }) => ({ productId, quantity, unitCost })), key, editId: init?.orderEdit ? init.orderId : null });
         if ("error" in res) return setErr((a.err as Record<string, string>)[res.error] ?? t.common.serverError);
-        router.push(`/achats/commandes/${res.id}?${init?.orderEdit ? "saved" : "created"}=1`);
+        // Nouvelle commande : retour à la liste, où elle est mise en avant avec son aperçu.
+        router.push(init?.orderEdit ? `/achats/commandes/${res.id}?saved=1` : `/achats/commandes?created=${res.id}`);
       });
     }
     start(async () => {

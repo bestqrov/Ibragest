@@ -15,7 +15,7 @@ import { stBadge } from "../badge";
 import { CancelOrder } from "./CancelOrder";
 import { SendOrder } from "./SendOrder";
 
-export default async function SupplierOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; saved?: string }> }) {
+export default async function SupplierOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
   await requirePermission("managePurchases");
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const [{ lang, t }, o] = await Promise.all([getDict(), getSupplierOrder(id)]);
@@ -32,7 +32,6 @@ export default async function SupplierOrderPage({ params, searchParams }: { para
         {o.status === "open" && <CancelOrder id={o.id} label={a.cancelOrder} confirm={a.confirmCancel} />}
         {o.status === "open" && <MainButton href={`/achats/new?order=${o.id}`} grad="from-indigo-500 to-blue-700" icon={PackageCheck}>{a.receive}</MainButton>}
       </PageHead>
-      {sp.created && <Notice kind="ok">{fmt(a.orderCreated, { n: o.number })}</Notice>}
       {sp.saved && <Notice kind="ok">{fmt(a.orderSaved, { n: o.number })}</Notice>}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section className="card flex max-h-[32rem] min-w-0 flex-col overflow-hidden">

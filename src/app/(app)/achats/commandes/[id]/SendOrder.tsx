@@ -16,7 +16,7 @@ export function SendOrder({ t, id, phone, plain, priced }: { t: Dict; id: string
       <h2 className="flex items-center gap-2 text-base font-bold"><Send className="size-5 text-violet-600" aria-hidden />{a.title}</h2>
       <label className="flex items-center gap-2"><input type="checkbox" checked={prices} onChange={(e) => setPrices(e.target.checked)} className="size-4" />{a.prices}</label>
       <div className="grid grid-cols-2 gap-2">
-        <a href={`/achats/commandes/${id}/print?auto=1${prices ? "&prix=1" : ""}`} target="_blank" className="btn h-11 justify-center"><Printer className="size-4" aria-hidden />{a.print}</a>
+        <a href={`/achats/commandes/${id}/print${prices ? "?prix=1" : ""}`} target="_blank" className="btn h-11 justify-center"><Printer className="size-4" aria-hidden />{a.preview}</a>
         <a href={`https://wa.me/${phone}?text=${encodeURIComponent(msg.text)}`} target="_blank" rel="noopener noreferrer"
           className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#128c4b] font-semibold text-white hover:bg-[#0f7a41]"><MessageCircle className="size-4" aria-hidden />{a.whatsapp}</a>
       </div>

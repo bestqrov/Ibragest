@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { LetterBottom, LetterTop } from "@/components/Letterhead";
+import { LetterBottom, LetterTable, LetterTop } from "@/components/Letterhead";
 import { PrintButton } from "@/components/PrintButton";
 import { getDict } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
@@ -23,8 +23,7 @@ export default async function PrintPurchasePage({ params, searchParams }: { para
   return (
     <div className="flex min-h-screen flex-col items-center gap-4 bg-slate-100 py-6 print:block print:min-h-0 print:bg-white print:py-0">
       <div className="print:hidden"><PrintButton label={t.ticket.printAgain} auto={sp.auto === "1"} /></div>
-      <style>{"@page { size: A4 portrait; margin: 0 }"}</style>
-      <article className="relative flex w-[210mm] min-h-[297mm] flex-col gap-5 overflow-hidden bg-white px-[14mm] pt-[6mm] text-[12px] text-black shadow [print-color-adjust:exact] print:min-h-[296mm] print:shadow-none">
+      <article className="letter-doc relative flex w-[210mm] min-h-[297mm] flex-col gap-5 overflow-hidden bg-white px-[14mm] pt-[6mm] text-[12px] text-black shadow [print-color-adjust:exact] print:min-h-[296mm] print:shadow-none">
         <LetterTop s={s} showLogo={s.logoOnInvoice} title={<><span className="text-[1.8em] font-extrabold uppercase leading-tight tracking-wide text-[#0b2a4a]">{p.isReturn ? "BON DE RETOUR" : sp.type === "achat" ? "BON D'ACHAT" : "BON DE RÉCEPTION"}</span>
           <div className="mt-1 text-[12px] font-normal text-black"><p className="font-semibold">N° {p.number}</p><p>Date : {d}</p>{p.supplierInvoice && <p>Facture fournisseur : {p.supplierInvoice}</p>}</div></>} />
         <section className="rounded border border-slate-400 p-3">
@@ -33,16 +32,8 @@ export default async function PrintPurchasePage({ params, searchParams }: { para
           {sup?.address && <p>{sup.address}</p>}{sup?.phone && <p dir="ltr">{sup.phone}</p>}
           {sup && [["RC", sup.rc], ["ICE", sup.ice], ["IF", sup.fiscalId]].some(([, v]) => v) && <p>{[["RC", sup.rc], ["ICE", sup.ice], ["IF", sup.fiscalId]].filter(([, v]) => v).map(([k, v]) => `${k} : ${v}`).join(" · ")}</p>}
         </section>
-        <table className="w-full border-collapse">
-          <thead><tr className="bg-[#124464] text-white">
-            <th className="border border-slate-400 px-2 py-1 text-start">N°</th><th className="border border-slate-400 px-2 py-1 text-start">Désignation</th>
-            <th className="border border-slate-400 px-2 py-1 text-end">Qté</th><th className="border border-slate-400 px-2 py-1 text-end">Prix {p.vatRate ? "HT" : ""}</th><th className="border border-slate-400 px-2 py-1 text-end">Total</th>
-          </tr></thead>
-          <tbody>{p.items.map((i, k) => (
-            <tr key={k}><td className="border border-slate-300 px-2 py-1">{k + 1}</td><td className="border border-slate-300 px-2 py-1">{i.name}<span className="text-slate-500"> {i.reference}</span></td>
-              <td className="border border-slate-300 px-2 py-1 text-end">{i.quantity}</td><td className="border border-slate-300 px-2 py-1 text-end">{m(i.unitCost)}</td><td className="border border-slate-300 px-2 py-1 text-end">{m(i.lineTotal)}</td></tr>
-          ))}</tbody>
-        </table>
+        <LetterTable cols={[{ label: "N°", w: "2.8rem" }, { label: "Désignation" }, { label: "Qté", w: "4.5rem", end: true }, { label: p.vatRate ? "Prix HT" : "Prix", w: "7.5rem", end: true }, { label: "Total", w: "8rem", end: true }]}
+          rows={p.items.map((i, k) => [k + 1, <>{i.name}<span className="text-slate-500"> {i.reference}</span></>, i.quantity, m(i.unitCost), m(i.lineTotal)])}>
         <div className="ms-auto w-72">
           {/* Achat sans TVA (BL fournisseur) : pas de détail HT / TVA / TTC */}
           {p.vatRate > 0 ? <>
@@ -58,6 +49,7 @@ export default async function PrintPurchasePage({ params, searchParams }: { para
         </div>
         {p.note && <p className="rounded bg-slate-50 p-2">{p.note}</p>}
         <LetterBottom s={s} />
+        </LetterTable>
       </article>
     </div>
   );
