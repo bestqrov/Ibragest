@@ -12,6 +12,11 @@ export function grossTotal(l: CalcLine) {
   return Math.round(l.quantity * l.unitPrice);
 }
 
+/** Remise en % d'une ligne → montant en centimes, le seul enregistré. */
+export function pctDiscount(l: CalcLine, pct: number) {
+  return Math.round((grossTotal(l) * pct) / 100);
+}
+
 export function lineTotal(l: CalcLine) {
   const d = l.discount ?? 0;
   return grossTotal(l) - (l.quantity < 0 ? -d : d);

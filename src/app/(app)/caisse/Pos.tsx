@@ -10,7 +10,7 @@ import { AppDialog } from "@/components/AppDialog";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { fmt, type Dict, type Lang } from "@/i18n/dictionaries";
 import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
-import { grossTotal, isValidQty, lineTotal, saleTotal } from "@/lib/saleCalc";
+import { grossTotal, isValidQty, lineTotal, pctDiscount, saleTotal } from "@/lib/saleCalc";
 import type { HeldSummary, PosProduct } from "@/lib/sales";
 import {
   catalogAction, checkoutAction, deleteProductAction, quickEditAction, deleteHeldAction, holdAction, listHeldAction, openHeldAction, openSaleByNumberAction, neighborSaleAction, searchAction,
@@ -22,7 +22,10 @@ import { ClientDocs, DOCS, docUrl, type DocType } from "./ClientDocs";
 import { isNetError, localCatalog, localSearch, useOffline, withTimeout, type TicketSale } from "./offline";
 import { LocalPrint, OfflineBadge } from "./OfflinePanel";
 
-type Line = PosProduct & { quantity: number; discount: number; basePrice?: number };
+/** pct = remise saisie en % : le montant (discount) suit la quantité et le prix. Seul le montant est enregistré. */
+type Line = PosProduct & { quantity: number; discount: number; pct?: number; basePrice?: number };
+const follow = (l: Line): Line => (l.pct ? { ...l, discount: pctDiscount(l, l.pct) } : l);
+const pctText = (n: number) => String(n).replace(".", ",");
 type CellField = "qty" | "name" | "price" | "remise";
 /** local = vente gardée sur ce PC (hors ligne), imprimable sans serveur. */
 type Msg = { kind: "ok" | "err" | "info"; text: string; ticketId?: string; doc?: DocType; local?: TicketSale } | null;
@@ -81,6 +84,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const [autoAdd, setAutoAdd] = useState(true);
   /** Impression après validation (ce PC) : ON = page du document ouverte, OFF = rien n'est ouvert (réimpression possible depuis le message). */
   const [printOn, setPrintOn] = useState(true);
+  /** Remise saisie en % ou en DH (choix gardé sur ce PC). */
+  const [remiseUnit, setRemiseUnit] = useState<"pct" | "dh">("pct");
+  const pickUnit = (u: "pct" | "dh") => { localStorage.setItem("ibragest.remiseUnit", u); setRemiseUnit(u); setMsg(null); };
   const [pad, setPad] = useState("");
   const [edit, setEdit] = useState<null | "qty" | "price" | "remise">(null);
   // Double-clic sur une case du bon : le curseur s'ouvre dans la case elle-même
@@ -151,6 +157,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   useEffect(() => {
     setAutoAdd(localStorage.getItem("ibragest.autoAdd") !== "0");
     setPrintOn(localStorage.getItem("ibragest.print") !== "0");
+    setRemiseUnit(localStorage.getItem("ibragest.remiseUnit") === "dh" ? "dh" : "pct");
     setNow(new Date());
     const h = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(h);
@@ -311,7 +318,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
     if (!pad) return ask("qty");
     if (!isValidQty(padNumber())) return setMsg({ kind: "err", text: c.err.badNumber });
-    setLines(lines.map((l, i) => (i === sel ? { ...l, quantity: padNumber() } : l))); endEdit(next);
+    setLines(lines.map((l, i) => (i === sel ? follow({ ...l, quantity: padNumber() }) : l))); endEdit(next);
   };
   const applyPrice = (next: EditField | null = null) => {
     if (!canEditPrice) return setMsg({ kind: "err", text: c.err.priceLocked });
@@ -319,15 +326,28 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     if (!pad) return ask("price");
     const v = parseMoney(pad);
     if (v === null) return setMsg({ kind: "err", text: c.err.badNumber });
-    setLines(lines.map((l, i) => (i === sel ? { ...l, unitPrice: v } : l))); endEdit(next);
+    setLines(lines.map((l, i) => (i === sel ? follow({ ...l, unitPrice: v }) : l))); endEdit(next);
+  };
+  /** Saisie (% ou DH) → remise de la ligne ; null si invalide ou plus grande que la ligne. */
+  const readRemise = (l: Line, text: string): Pick<Line, "discount" | "pct"> | null => {
+    const v = parseMoney(text);
+    if (v === null) return null;
+    if (remiseUnit === "pct") return v > 10000 ? null : { discount: pctDiscount(l, v / 100), pct: v ? v / 100 : undefined };
+    return v > grossTotal(l) ? null : { discount: v, pct: undefined };
+  };
+  /** Remise actuelle de la ligne, dans l'unité de saisie. */
+  const remiseText = (l: Line) => {
+    if (remiseUnit === "dh") return centsToInput(l.discount);
+    const g = grossTotal(l);
+    return pctText(l.pct ?? (g ? Math.round((l.discount / g) * 10000) / 100 : 0));
   };
   const applyDiscount = (next: EditField | null = null) => {
     if (!canDiscount) return setMsg({ kind: "err", text: c.err.priceLocked });
     if (sel < 0 || sel >= lines.length) return setMsg({ kind: "err", text: c.err.noLine });
     if (!pad) return ask("remise");
-    const v = parseMoney(pad);
-    if (v === null || v > grossTotal(lines[sel])) return setMsg({ kind: "err", text: c.err.badNumber });
-    setLines(lines.map((x, i) => (i === sel ? { ...x, discount: v } : x))); endEdit(next);
+    const d = readRemise(lines[sel], pad);
+    if (!d) return setMsg({ kind: "err", text: c.err.badNumber });
+    setLines(lines.map((x, i) => (i === sel ? { ...x, ...d } : x))); endEdit(next);
   };
   const cellFields = (["qty", "name", "price", "remise"] as CellField[]).filter((k) => k === "qty" || (k === "remise" ? canDiscount : canEditPrice));
   const openCell = (i: number, k: CellField, from = lines) => {
@@ -338,7 +358,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     cellDone.current = false;
     clearTimeout(focusTimer.current); // le 1er clic du double-clic ne doit pas reprendre le curseur
     setMsg(null); setEdit(null); setPad("");
-    setCell({ i, k, v: k === "qty" ? String(l.quantity).replace(".", ",") : k === "name" ? l.name : k === "price" ? centsToInput(l.unitPrice) : l.discount ? centsToInput(l.discount) : "" });
+    setCell({ i, k, v: k === "qty" ? String(l.quantity).replace(".", ",") : k === "name" ? l.name : k === "price" ? centsToInput(l.unitPrice) : l.discount ? remiseText(l) : "" });
   };
   const closeCell = () => { cellDone.current = true; setCell(null); };
   /** Entrée : valide. Tab / Maj+Tab : valide et passe à la case suivante / précédente. Clic ailleurs : valide aussi ; une valeur fausse est abandonnée. */
@@ -349,13 +369,13 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     if (l && cell.k === "name") patch = v ? { name: v.slice(0, 200) } : {};
     else if (l && cell.k === "qty") { const n = Number(v.replace(",", ".")); patch = v && isValidQty(n) ? { quantity: n } : null; }
     else if (l && cell.k === "price") { const n = v ? parseMoney(v) : null; patch = n === null ? null : { unitPrice: n }; }
-    else if (l) { const n = parseMoney(v); patch = n === null || n > grossTotal(l) ? null : { discount: n }; }
+    else if (l) patch = v === (l.discount ? remiseText(l) : "") ? {} : readRemise(l, v); // valeur inchangée : pas d'arrondi en passant par le %
     if (!patch) {
       setMsg({ kind: "err", text: c.err.badNumber });
       if (how === "blur") closeCell(); else setCell({ ...cell, bad: true });
       return;
     }
-    const next = lines.map((x, j) => (j === cell.i ? { ...x, ...patch } : x));
+    const next = lines.map((x, j) => (j === cell.i ? follow({ ...x, ...patch }) : x));
     setLines(next); setMsg(null); closeCell();
     if (how === "enter") return focusScan();
     const to = how === "blur" ? undefined : cellFields[cellFields.indexOf(cell.k) + how];
@@ -719,7 +739,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
           <button type="button" onClick={pause} disabled={!lines.length || pending || isReturn || !live} aria-label={c.pause} title={live ? c.pause : OFF_MSG} className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><Pause className="size-10" fill="currentColor" aria-hidden /></button>
           <button type="button" onClick={() => browse("next")} disabled={pending || !live || !edit0} aria-label="Bon suivant" title="Bon suivant" className={`grid h-[clamp(2.75rem,7vh,4rem)] place-items-center rounded-lg ${PAD}`}><ChevronsRight className="size-10 rtl:rotate-180" aria-hidden /></button>
           <button type="button" onClick={() => { if (sel >= 0 && lines[sel]) setLineDel({ i: sel, name: lines[sel].name }); }} disabled={sel < 0} aria-label={c.del} title={c.del} className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Trash2 className="size-8" aria-hidden /></button>
-          <button type="button" onClick={() => applyDiscount()} disabled={!canDiscount || sel < 0} title={V.remiseHint} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-sm font-bold ${PAD}`}>{V.remise}</button>
+          <button type="button" onClick={() => applyDiscount()} disabled={!canDiscount || sel < 0} title={V.remiseHint} className={`h-[clamp(2.5rem,6vh,3.5rem)] rounded-lg text-sm font-bold ${PAD}`}>{V.remise} {remiseUnit === "pct" ? "%" : "DH"}</button>
           <button type="button" onClick={() => { reset(); setMsg(null); }} disabled={!lines.length && !heldId} aria-label={V.clearCart} title={V.clearCart}
             className={`grid h-[clamp(2.5rem,6vh,3.5rem)] place-items-center rounded-lg ${PAD}`}><Recycle className="size-8" aria-hidden /></button>
           <output className="col-span-3 mt-1 flex h-[clamp(2.25rem,4.5vh,2.75rem)] items-center justify-end rounded-lg bg-black/40 px-3 font-mono text-2xl text-green-300" dir="ltr" aria-live="polite">{pad || "0"}</output>
@@ -787,7 +807,9 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
                       <td className="px-3 py-2" onDoubleClick={() => openCell(i, "name")}>{cellBox(i, "name", V.designation, l.name.trim() || <span className="italic opacity-70">{V.noName}</span>)}{low && <span className={`block text-xs ${i === sel ? "text-amber-200" : "text-amber-700"}`}>{fmt(c.stockLow, { n: String(l.available) })}</span>}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums" onDoubleClick={() => openCell(i, "price")}>{cellBox(i, "price", V.selling, money(l.unitPrice))}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-end font-semibold tabular-nums" onDoubleClick={() => openCell(i, "price")}>{money(lineTotal(l))}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums" onDoubleClick={() => openCell(i, "remise")}>{cellBox(i, "remise", V.remise, l.discount ? money(l.discount) : "—")}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums" onDoubleClick={() => openCell(i, "remise")}>{cell?.i === i && cell.k === "remise"
+                        ? <span className="inline-flex items-center gap-1">{cellBox(i, "remise", V.remise, null)}<b>{remiseUnit === "pct" ? "%" : "DH"}</b></span>
+                        : l.discount ? <>{l.pct ? <span className="block text-xs font-semibold">{pctText(l.pct)} %</span> : null}{money(l.discount)}</> : "—"}</td>
                     </tr>
                   );
                 })}
@@ -929,9 +951,17 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
       {edit && sel >= 0 && lines[sel] && (
         <Modal title={`${edit === "qty" ? c.qty : edit === "price" ? c.price : V.remise} — ${lines[sel].name}`} onClose={() => { setEdit(null); setPad(""); setMsg(null); focusScan(); }} closeLabel={c.close}>
           <form className="flex flex-col gap-3 text-slate-900" onSubmit={(e) => { e.preventDefault(); applyEdit(); }}>
+            {edit === "remise" && (
+              <div role="group" aria-label={V.remiseUnit} className="grid grid-cols-2 gap-1.5">
+                {(["pct", "dh"] as const).map((u) => (
+                  <button key={u} type="button" aria-pressed={remiseUnit === u} onMouseDown={(e) => e.preventDefault()} onClick={() => pickUnit(u)}
+                    className={`h-11 rounded-lg border-2 text-lg font-bold ${remiseUnit === u ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}>{u === "pct" ? "%" : "DH"}</button>
+                ))}
+              </div>
+            )}
             <input autoFocus value={pad} onFocus={(e) => e.target.select()}
               onKeyDown={(e) => { if (e.key === "Tab") { e.preventDefault(); applyEdit(e.shiftKey ? -1 : 1); } }} onChange={(e) => setPad(e.target.value.replace(/[^0-9.,]/g, "").replace(".", ",").slice(0, 12))}
-              placeholder={edit === "qty" ? String(lines[sel].quantity).replace(".", ",") : centsToInput(edit === "price" ? lines[sel].unitPrice : lines[sel].discount)}
+              placeholder={edit === "qty" ? String(lines[sel].quantity).replace(".", ",") : edit === "price" ? centsToInput(lines[sel].unitPrice) : remiseText(lines[sel])}
               inputMode="decimal" dir="ltr" aria-label={edit === "qty" ? c.qty : edit === "price" ? c.price : V.remise}
               className="h-14 w-full rounded-lg border-2 border-blue-500 px-3 text-end font-mono text-3xl" />
             <div className="grid grid-cols-3 gap-1.5">
