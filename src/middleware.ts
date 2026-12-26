@@ -18,4 +18,6 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next({ request: { headers } });
 }
 
-export const config = { runtime: "nodejs", matcher: ["/((?!_next/|favicon.ico|.*\\.(?:png|svg|ico|jpg|webp)$).*)"] };
+// Ne pas remettre runtime: "nodejs" : Next 15.5 n'y attend pas la fin de la copie du corps de la requête, et le début des envois
+// arrivés en plusieurs paquets est perdu (photo ou nom d'article vide, scan refusé). SESSION_SECRET est bien lu au démarrage ici aussi.
+export const config = { matcher: ["/((?!_next/|favicon.ico|.*\\.(?:png|svg|ico|jpg|webp)$).*)"] };
