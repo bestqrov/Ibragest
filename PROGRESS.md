@@ -1,6 +1,9 @@
 # IbraGest — avancement (comparé à DOCUMENTATION.md de Gesfots)
 
-Dernière mise à jour : 2026-12-23
+Dernière mise à jour : 2026-12-30
+
+## Fait le 2026-12-30
+- **Caisse, touche Entrée** (champ code-barres vide ou recherche F7) : 1 fois = quantité de la ligne sélectionnée (avant : 2 fois) ; 2 fois de suite (moins de 0,6 s) = valide la vente, comme ✓. Touche gardée enfoncée et double Entrée envoyé par une douchette : ignorés. Texte en cours de recherche dans F7 : Entrée ne touche pas au bon.
 
 ## Fait le 2026-12-23
 - **« Nouveau produit » (articles et caisse)** : bouton + à côté du code-barres pour ajouter d'autres codes-barres au même article (une couleur = un code ; même nom, prix et stock). ✕ pour en retirer un.

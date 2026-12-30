@@ -43,6 +43,10 @@ const priceFor = (p: { unitPrice: number; tariffs?: Record<string, number> }, ty
 
 const PAD = "bg-[#3b2f6e] hover:bg-[#4a3b88] active:bg-[#5a49a3] text-white disabled:opacity-40 disabled:hover:bg-[#3b2f6e]";
 
+/** Délai maximum (ms) entre deux Entrée pour valider la vente. */
+const DOUBLE_ENTER = 600;
+/** Touche Entrée gardée enfoncée : ne compte qu'une fois. */
+const noRepeat = (e: React.KeyboardEvent) => { if (e.key === "Enter" && e.repeat) e.preventDefault(); };
 const EMPTY_DRAFT = { name: "", quantity: "1", purchasePrice: "", sellingPrice: "" };
 const DRAFT_INPUT = "h-8 w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 text-slate-900 placeholder:text-slate-400";
 
@@ -159,6 +163,11 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const lastEnter = useRef(0);
   const searching = useRef(0);
   const wantQty = useRef(false);
+  /** Heure du dernier code envoyé : certaines douchettes envoient Entrée deux fois. */
+  const lastScan = useRef(0);
+  /** Texte F7 tapé depuis le dernier changement du bon : Entrée concerne alors la recherche, pas la ligne ni la vente. */
+  const qTyped = useRef(false);
+  useEffect(() => { qTyped.current = false; }, [lines, sel]);
 
   useEffect(() => {
     setAutoAdd(localStorage.getItem("ibragest.autoAdd") !== "0");
@@ -253,7 +262,8 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   const onScan = async (e: React.FormEvent) => {
     e.preventDefault();
     const term = scan.trim();
-    if (!term) return emptyEnter();
+    if (!term) return emptyEnter(Date.now());
+    lastScan.current = Date.now();
     // Champ vidé tout de suite : un Entrée de plus pendant la recherche n'ajoute pas l'article deux fois
     setScan(""); lastEnter.current = 0; wantQty.current = false;
     searching.current++;
@@ -265,7 +275,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
     wantQty.current = false;
     if (r.exact && autoAdd) { add(r.exact, r.exactQty); if (openQty) { setPad(""); setEdit("qty"); return; } }
     else if (!r.exact && !r.results.length && canAddProduct && !off.offline) { setMsg(null); setUnknown({ term, typing: false }); return; }
-    else { setQ(term); if (!r.results.length) setMsg({ kind: "err", text: c.noResult }); }
+    else { setQ(term); qTyped.current = true; if (!r.results.length) setMsg({ kind: "err", text: c.noResult }); }
     focusScan();
   };
   /**
@@ -273,20 +283,39 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
    * un code-barres exact, celui d'une douchette, ajoute l'article au bon au lieu de seulement filtrer la liste.
    */
   const listEnter = async (term: string) => {
+    const at = Date.now(), typed = qTyped.current;
+    // Le bon a pu changer pendant la recherche : enterRef lit toujours l'état affiché
+    const noCode = () => { if (!typed) enterRef.current(at); };
     let r: Awaited<ReturnType<typeof searchAny>>;
-    try { r = await searchAny(term); } catch { return emptyEnter(); }
-    if (!r.exact) return emptyEnter();
+    try { r = await searchAny(term); } catch { return noCode(); }
+    if (!r.exact) return noCode();
+    lastScan.current = Date.now();
     add(r.exact, r.exactQty);
     setQ("");
     listRef.current?.focus();
   };
-  /** Entrée 2 fois de suite (champ code-barres vide, ou recherche F7) : ouvre la quantité de la ligne sélectionnée. */
-  const emptyEnter = () => {
-    const at = Date.now(), twice = at - lastEnter.current < 1000;
-    lastEnter.current = twice ? 0 : at;
-    if (!twice) return;
-    if (searching.current) wantQty.current = true;
-    else if (lines[sel]) ask("qty");
+  /**
+   * Entrée sans code à chercher : 1 fois = quantité de la ligne sélectionnée, 2 fois de suite = valide la vente (comme ✓).
+   * Le 2e Entrée arrive en général dans la fenêtre Quantité déjà ouverte : voir submitEdit.
+   */
+  const emptyEnter = (at: number) => {
+    if (pending || at - lastScan.current < 150) return;
+    const twice = at - lastEnter.current < DOUBLE_ENTER;
+    lastEnter.current = at;
+    if (searching.current) { wantQty.current = true; return; } // article pas encore dans le bon : jamais de validation
+    if (twice) return enterValidate();
+    const i = lines[sel] ? sel : lines.length - 1;
+    if (i < 0) return;
+    setSel(i); setPad(""); setMsg(null); setEdit("qty");
+  };
+  const enterRef = useRef(emptyEnter);
+  useEffect(() => { enterRef.current = emptyEnter; });
+  const enterValidate = () => { lastEnter.current = 0; endEdit(); quickValidate(); };
+  /** OK / Entrée dans la fenêtre Qté / Prix / Remise. */
+  const submitEdit = () => {
+    if (edit === "qty" && !pad && Date.now() - lastEnter.current < DOUBLE_ENTER) return enterValidate();
+    lastEnter.current = 0;
+    applyEdit();
   };
 
   const closeDraft = () => { setDraft(null); setDraftErr(""); focusScan(); };
@@ -542,11 +571,11 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
   };
   /** ✓ : validation directe avec le versement saisi (ou le pavé, ou le montant exact). */
   const quickValidate = () => {
-    if (!lines.length) return;
+    if (!lines.length || pending) return;
     if (back) { setPad(""); return doCheckout(crypto.randomUUID(), 0); }
     const amount = pad ? parseMoney(pad) : versementCents;
     if (amount === null) return setMsg({ kind: "err", text: c.err.invalidPayment });
-    if (amount < total && !clientId) { setVersement(centsToInput(amount)); setPad(""); return openPay(); }
+    if (amount < total && !clientId) { clearTimeout(focusTimer.current); setVersement(centsToInput(amount)); setPad(""); return openPay(); }
     setPad("");
     doCheckout(crypto.randomUUID(), amount);
   };
@@ -675,7 +704,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
         {/* Colonne gauche : code-barres + liste des articles */}
         <section className="flex min-h-0 flex-col md:max-lg:max-h-[70vh] gap-2 rounded-xl bg-[#1f2436] p-3">
           <form onSubmit={onScan} className="flex items-center gap-2">
-            <input ref={scanRef} autoFocus={defaultSearch !== "name"} value={scan} onChange={(e) => setScan(e.target.value)} placeholder={c.barcode} aria-label={c.barcode}
+            <input ref={scanRef} onKeyDown={noRepeat} autoFocus={defaultSearch !== "name"} value={scan} onChange={(e) => setScan(e.target.value)} placeholder={c.barcode} aria-label={c.barcode}
               autoComplete="off" className="h-11 flex-1 rounded-md bg-slate-100 px-3 text-lg font-semibold text-slate-900 placeholder:text-slate-400" />
             <button type="button" onClick={() => setAutoAdd((v) => { localStorage.setItem("ibragest.autoAdd", v ? "0" : "1"); return !v; })}
               title={c.autoAddHint} aria-pressed={autoAdd}
@@ -685,7 +714,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
             <h2 className="text-base font-semibold">{V.listF7}</h2>
           </div>
           <div className="flex gap-2">
-            <input ref={listRef} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (q.trim()) void listEnter(q.trim()); else emptyEnter(); } }} autoFocus={defaultSearch === "name"} value={q} onChange={(e) => setQ(e.target.value)} placeholder={V.search} aria-label={V.search}
+            <input ref={listRef} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (e.repeat) return; if (q.trim()) void listEnter(q.trim()); else emptyEnter(Date.now()); } }} autoFocus={defaultSearch === "name"} value={q} onChange={(e) => { qTyped.current = true; setQ(e.target.value); }} placeholder={V.search} aria-label={V.search}
               className="h-9 min-w-0 flex-1 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white placeholder:text-slate-500" />
             <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label={V.byName}
               className="h-9 rounded-md border border-white/10 bg-white/5 px-2 text-sm text-white [&>option]:bg-white [&>option]:text-slate-900">
@@ -828,7 +857,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
                   const low = l.stockTracked && !taken && l.quantity > l.available;
                   const colis = l.packQuantity > 1 ? Math.floor(l.quantity / l.packQuantity) : null;
                   return (
-                    <tr key={i} title={V.cellHint} onMouseDown={(e) => { if (e.detail > 1 && (e.target as HTMLElement).tagName !== "INPUT") e.preventDefault(); }} onClick={(e) => { setSel(i); if (e.detail === 1) focusScan(); }} aria-selected={i === sel}
+                    <tr key={i} title={V.cellHint} onMouseDown={(e) => { if (e.detail > 1 && (e.target as HTMLElement).tagName !== "INPUT") e.preventDefault(); }} onClick={(e) => { setSel(i); qTyped.current = false; if (e.detail === 1) focusScan(); }} aria-selected={i === sel}
                       onContextMenu={(e) => { e.preventDefault(); setSel(i); setCtx(null); setLineMenu({ i, x: e.clientX, y: e.clientY }); }}
                       className={`cursor-pointer border-b border-slate-200 ${i === sel ? "bg-blue-600 text-white" : l.ret ? "bg-amber-100 hover:bg-amber-200" : "hover:bg-blue-50"}`}>
                       <td className="px-3 py-2 text-end font-semibold tabular-nums" onDoubleClick={() => openCell(i, "qty")}>{cellBox(i, "qty", c.qty, l.ret ? `−${l.quantity}` : l.quantity)}</td>
@@ -990,7 +1019,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
 
       {edit && sel >= 0 && lines[sel] && (
         <Modal title={`${edit === "qty" ? c.qty : edit === "price" ? c.price : V.remise} — ${lines[sel].name}`} onClose={() => { setEdit(null); setPad(""); setMsg(null); focusScan(); }} closeLabel={c.close}>
-          <form className="flex flex-col gap-3 text-slate-900" onSubmit={(e) => { e.preventDefault(); applyEdit(); }}>
+          <form className="flex flex-col gap-3 text-slate-900" onSubmit={(e) => { e.preventDefault(); submitEdit(); }}>
             {edit === "remise" && (
               <div role="group" aria-label={V.remiseUnit} className="grid grid-cols-2 gap-1.5">
                 {(["pct", "dh"] as const).map((u) => (
@@ -1000,7 +1029,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
               </div>
             )}
             <input autoFocus value={pad} onFocus={(e) => e.target.select()}
-              onKeyDown={(e) => { if (e.key === "Tab") { e.preventDefault(); applyEdit(e.shiftKey ? -1 : 1); } }} onChange={(e) => setPad(e.target.value.replace(/[^0-9.,]/g, "").replace(".", ",").slice(0, 12))}
+              onKeyDown={(e) => { noRepeat(e); if (e.key === "Tab") { e.preventDefault(); applyEdit(e.shiftKey ? -1 : 1); } }} onChange={(e) => setPad(e.target.value.replace(/[^0-9.,]/g, "").replace(".", ",").slice(0, 12))}
               placeholder={edit === "qty" ? String(lines[sel].quantity).replace(".", ",") : edit === "price" ? centsToInput(lines[sel].unitPrice) : remiseText(lines[sel])}
               inputMode="decimal" dir="ltr" aria-label={edit === "qty" ? c.qty : edit === "price" ? c.price : V.remise}
               className="h-14 w-full rounded-lg border-2 border-blue-500 px-3 text-end font-mono text-3xl" />
