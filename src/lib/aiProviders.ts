@@ -13,7 +13,12 @@ export const AI: Record<AiId, { name: string; model: string; keyPh: string; keyU
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1";
 /** Modèles gratuits d'OpenRouter : nom terminé par « :free », ou choix automatique « openrouter/free ». */
 const isFree = (id: AiId, model: string) => id === "openrouter" && /(:free|^openrouter\/free)$/.test(model);
-export const isModel = (m: string) => /^[\w.:/@-]{1,100}$/.test(m);
+/** Modèles gratuits d'OpenRouter qui lisent les images (vérifiés le 26/12/2026). Les autres modèles gratuits ne lisent que du texte ou du son. */
+export const OPENROUTER_FREE: [string, string][] = [
+  ["google/gemma-4-31b-it:free", "Gemma 4 31B"], ["google/gemma-4-26b-a4b-it:free", "Gemma 4 26B"], ["nvidia/nemotron-3.5-super-vl:free", "Nemotron 3.5 VL"],
+  ["particle-ai/particle-1:free", "Particle 1"], ["openrouter/free", "Auto"],
+];
+export const isModel = (m: string) => /^[\w.:/@~-]{1,100}$/.test(m);
 
 /** Adresse de base d'un service compatible OpenAI (https obligatoire), sans « / » final ; null si invalide. */
 export function cleanBaseUrl(v: string): string | null {

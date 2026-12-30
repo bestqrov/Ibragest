@@ -6,7 +6,7 @@ import { AppDialog } from "@/components/AppDialog";
 import { Field } from "@/components/ui";
 import { fmt, type Dict } from "@/i18n/dictionaries";
 import type { AiCard, AiKeyInfo } from "@/lib/aiKey";
-import { AI, aiPerPage, hostOf, type AiId } from "@/lib/aiProviders";
+import { AI, aiPerPage, hostOf, OPENROUTER_FREE, type AiId } from "@/lib/aiProviders";
 import { applyAiAction, deleteAiAction, testAiAction, type AiForm, type AiKeyResult } from "./aiActions";
 
 const FAIL: AiKeyResult = { info: null, error: "server", detail: "", saved: false, activated: false };
@@ -96,6 +96,12 @@ function Card({ t, lang, c, name, busy, ok, onRun, onDelete }: {
         </div>
       </Field>
       <Field label={a.model} hint={custom ? a.modelHintCustom : fmt(a.modelHint, { m: p.model })}><input value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} onKeyDown={enter} disabled={mine} dir="ltr" spellCheck={false} maxLength={100} placeholder={p.model} className="input" /></Field>
+      {c.id === "openrouter" && <div role="group" aria-label={a.freeModels} className="flex flex-wrap items-center gap-1.5 text-sm">
+        <span className="w-full text-slate-600">{a.freeModels}</span>
+        {OPENROUTER_FREE.map(([id, label]) => (
+          <button key={id} type="button" dir="ltr" title={id} aria-pressed={f.model.trim() === id} disabled={mine} onClick={() => setF({ ...f, model: id })}
+            className={`h-9 rounded-full border px-3 font-semibold ${f.model.trim() === id ? "border-green-700 bg-green-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}>{label}</button>))}
+      </div>}
       <p className="text-sm text-slate-600">{cents === 0 ? a.priceFree : cents === null ? a.priceUnknown : fmt(a.price, { p: (cents / 100).toLocaleString(lang === "ar" ? "ar-MA" : "fr-FR", { minimumFractionDigits: 2 }) })}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={apply} disabled={busy !== null || !ready} className="btn btn-primary h-11 px-5"><Check className="size-5" aria-hidden />{mine ? a.testing : a.apply}</button>
