@@ -807,7 +807,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
               <span className="text-slate-300">{V.scanAs}</span>
               {[false, true].map((r) => (
                 <button key={String(r)} type="button" role="radio" aria-checked={addRet === r} onClick={() => { setAddRet(r); focusScan(); }}
-                  className={`h-8 rounded-md px-4 font-bold ${addRet === r ? (r ? "bg-amber-500 text-slate-900" : "bg-green-600 text-white") : "bg-white/10 text-slate-200 hover:bg-white/20"}`}>{r ? V.asReturn : V.asSale}</button>
+                  className={`h-8 rounded-md px-4 font-bold ${addRet === r ? "bg-green-600 text-white" : "bg-white/10 text-slate-200 hover:bg-white/20"}`}>{r ? V.asReturn : V.asSale}</button>
               ))}
               {addRet && <span className="text-xs text-amber-200">{V.asReturnHint}</span>}
             </div>
@@ -865,7 +865,7 @@ export function Pos({ t, lang, initialCatalog, clients, families, suppliers, ini
                       <td className="px-3 py-2" onDoubleClick={() => openCell(i, "name")}>{cellBox(i, "name", V.designation, l.name.trim() || <span className="italic opacity-70">{V.noName}</span>)}{low && <span className={`block text-xs ${i === sel ? "text-amber-200" : "text-amber-700"}`}>{fmt(c.stockLow, { n: String(l.available) })}</span>}
                         {taken && (
                           <span className="mt-1 flex flex-wrap items-center gap-1 text-xs" onDoubleClick={(e) => e.stopPropagation()}>
-                            {l.ret && <b className="me-1 uppercase">{V.retour}</b>}
+                            {l.ret && <b className="me-1 inline-flex items-center gap-1 rounded-md bg-green-600 px-2 py-1 uppercase text-white ring-1 ring-white"><Check className="size-3.5" aria-hidden />{V.retour}</b>}
                             {[false, true].map((d) => (
                               <button key={String(d)} type="button" aria-pressed={Boolean(l.damaged) === d} title={d ? V.damagedHint : V.goodHint}
                                 onClick={() => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, damaged: d } : x)))}
